@@ -170,6 +170,7 @@ struct ErrorBody {
 #[derive(Clone)]
 pub struct MobileServerClient {
     http: Client,
+    access_key: std::sync::RwLock<Option<String>>,
 }
 
 impl MobileServerClient {
@@ -182,7 +183,29 @@ impl MobileServerClient {
             .timeout(DEFAULT_REQUEST_TIMEOUT)
             .build()
             .map_err(|err| MobileError::network(format!("构建 HTTP 客户端失败：{err}")))?;
-        Ok(Self { http })
+        Ok(Self { http, access_key: std::sync::RwLock::new(None) })
+    }
+
+    /// 设置服务器访问密钥，后续所有 API 请求自动带 `X-Access-Key` 头。
+    pub fn set_access_key(&self, key: Option<String>) {
+        let clean = key.map(|k| k.trim().to_owned()).filter(|k| !k.is_empty());
+        *self.access_key.write().unwrap_or_else(|p| p.into_inner()) = clean;
+    }
+
+    /// 解析自定义 ID：`GET /api/v1/resolve/{alias}`，返回目标 endpoint 与中继信息。
+    pub async fn resolve_alias(
+        &self,
+        server_url: &str,
+        alias: &str,
+    ) -> Result<ServerDeviceDto, MobileError> {
+        let base = Self::normalize_base_url(server_url)?;
+        self.send_json::<(), _>(
+            Method::GET,
+            &format!("{base}/api/v1/resolve/{}", alias.trim()),
+            None,
+            None,
+        )
+        .await
     }
 
     /// 校验并规范化服务器 URL（要求 `http://` 或 `https://`，自动裁剪末尾 `/`）。
@@ -375,6 +398,14 @@ impl MobileServerClient {
         R: for<'de> Deserialize<'de>,
     {
         let mut req = self.http.request(method, url);
+        if let Some(key) = self
+            .access_key
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
+        {
+            req = req.header("X-Access-Key", key);
+        }
         if let Some(bearer) = token {
             req = req.header(AUTHORIZATION, format!("Bearer {bearer}"));
         }
