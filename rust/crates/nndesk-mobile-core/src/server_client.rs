@@ -108,12 +108,16 @@ pub struct ServerDeviceDto {
     pub os: String,
     #[serde(default)]
     pub role: Option<String>,
+    #[serde(default)]
     pub favorite: bool,
+    #[serde(default)]
     pub wol_mac: Option<String>,
+    #[serde(default)]
     pub wol_broadcast: Option<String>,
     pub relay_url: Option<String>,
     #[serde(default)]
     pub direct_addrs: Vec<String>,
+    #[serde(default)]
     pub last_seen_at: String,
     pub online: bool,
 }
