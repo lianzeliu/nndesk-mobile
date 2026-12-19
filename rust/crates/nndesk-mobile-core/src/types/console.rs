@@ -261,8 +261,8 @@ pub enum MobileThemeMode {
 /// 移动端中继寻址策略。
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, uniffi::Enum)]
 pub enum MobileRelayMode {
-    #[default]
     DefaultPublic,
+    #[default]
     CustomServer,
     DirectOnly,
 }
@@ -358,7 +358,7 @@ impl MobileSettings {
                     .filter(|u| !u.is_empty())
                     .collect();
                 if urls.is_empty() {
-                    RelayPolicy::DefaultN0
+                    RelayPolicy::Custom(vec!["http://zeliu.goip.de:21116".to_owned()])
                 } else {
                     RelayPolicy::Custom(urls)
                 }
