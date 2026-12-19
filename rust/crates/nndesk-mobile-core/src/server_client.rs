@@ -174,7 +174,7 @@ struct ErrorBody {
 #[derive(Clone)]
 pub struct MobileServerClient {
     http: Client,
-    access_key: std::sync::RwLock<Option<String>>,
+    access_key: std::sync::Arc<std::sync::RwLock<Option<String>>>,
 }
 
 impl MobileServerClient {
@@ -187,7 +187,7 @@ impl MobileServerClient {
             .timeout(DEFAULT_REQUEST_TIMEOUT)
             .build()
             .map_err(|err| MobileError::network(format!("构建 HTTP 客户端失败：{err}")))?;
-        Ok(Self { http, access_key: std::sync::RwLock::new(None) })
+        Ok(Self { http, access_key: std::sync::Arc::new(std::sync::RwLock::new(None)) })
     }
 
     /// 设置服务器访问密钥，后续所有 API 请求自动带 `X-Access-Key` 头。
