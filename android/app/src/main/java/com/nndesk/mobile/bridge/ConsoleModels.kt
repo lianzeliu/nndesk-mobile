@@ -157,9 +157,9 @@ data class MobilePreferencesUi(
     val defaultAudioEnabled: Boolean = true,
     val autoReadClipboardTicket: Boolean = true,
     val enableLanDiscovery: Boolean = true,
-    val relayStrategy: RelayStrategyUi = RelayStrategyUi.DEFAULT_N0,
-    val customRelayUrl: String = "",
-    val serverUrl: String = "",
+    val relayStrategy: RelayStrategyUi = RelayStrategyUi.CUSTOM_RELAY,
+    val customRelayUrl: String = "http://zeliu.goip.de:21116",
+    val serverUrl: String = "http://zeliu.goip.de:21116",
 )
 
 /**
