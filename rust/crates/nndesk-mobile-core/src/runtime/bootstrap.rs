@@ -183,8 +183,12 @@ impl MobileCoreRuntime {
             .clone();
         let (relay_mode, urls) = match &app.relay_policy {
             RelayPolicy::DefaultN0 => (
-                MobileRelayMode::DefaultPublic,
-                extra.custom_relay_urls.clone(),
+                MobileRelayMode::CustomServer,
+                if extra.custom_relay_urls.is_empty() {
+                    vec!["http://zeliu.goip.de:21116".to_owned()]
+                } else {
+                    extra.custom_relay_urls.clone()
+                },
             ),
             RelayPolicy::Disabled => (MobileRelayMode::DirectOnly, extra.custom_relay_urls.clone()),
             RelayPolicy::Custom(u) => (MobileRelayMode::CustomServer, u.clone()),
