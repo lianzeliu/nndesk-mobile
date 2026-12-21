@@ -34,7 +34,6 @@ class MobileLocalStore(context: Context) {
         return MobilePreferencesUi(
             revision = prefs.getLong(KEY_REVISION, 0L),
             themeMode = themeMode,
-            reduceMotion = prefs.getBoolean(KEY_REDUCE_MOTION, false),
             defaultInteractionMode = interactionMode,
             defaultLandscape = prefs.getBoolean(KEY_DEFAULT_LANDSCAPE, true),
             defaultAudioEnabled = prefs.getBoolean(KEY_DEFAULT_AUDIO, true),
@@ -55,7 +54,6 @@ class MobileLocalStore(context: Context) {
         prefs.edit {
             putLong(KEY_REVISION, nextRev)
             putString(KEY_THEME_MODE, stored.themeMode.name)
-            putBoolean(KEY_REDUCE_MOTION, stored.reduceMotion)
             putString(KEY_DEFAULT_MODE, stored.defaultInteractionMode.name)
             putBoolean(KEY_DEFAULT_LANDSCAPE, stored.defaultLandscape)
             putBoolean(KEY_DEFAULT_AUDIO, stored.defaultAudioEnabled)
@@ -72,7 +70,6 @@ class MobileLocalStore(context: Context) {
         private const val PREFS_FILE = "nndesk_mobile_preferences"
         private const val KEY_REVISION = "revision"
         private const val KEY_THEME_MODE = "theme_mode"
-        private const val KEY_REDUCE_MOTION = "reduce_motion"
         private const val KEY_DEFAULT_MODE = "default_interaction_mode"
         private const val KEY_DEFAULT_LANDSCAPE = "default_landscape"
         private const val KEY_DEFAULT_AUDIO = "default_audio_enabled"

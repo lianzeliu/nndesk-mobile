@@ -10,10 +10,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/**
- * 统一过渡时长常量（`140ms`），严格对齐 `design-mobile.md` §2.4 动效预算。
- */
-const val UI_TRANSITION_DURATION_MS: Int = 140
 
 /**
  * 悬浮球闲置半隐延迟毫秒数（`3000ms`），对齐 `design-mobile.md` §2.4。
@@ -153,15 +149,9 @@ data class NnDeskSpacing(
 )
 
 /**
- * 动效时长与系统减动效门禁令牌。
+ * 动效令牌：动画已关闭，过渡时长恒为 0。
  */
 @Immutable
 data class NnDeskMotion(
-    val reduceMotion: Boolean = false,
-) {
-    /**
-     * 返回尊重用户与系统减动效偏好的过渡毫秒数（启用减动效时立即跳变 `0ms`）。
-     */
-    val transitionDurationMs: Int
-        get() = if (reduceMotion) 0 else UI_TRANSITION_DURATION_MS
-}
+    val transitionDurationMs: Int = 0,
+)

@@ -17,9 +17,8 @@ class ThemePaletteTest {
     }
 
     @Test
-    fun `motion token respects reduceMotion flag`() {
-        assertEquals(UI_TRANSITION_DURATION_MS, NnDeskMotion(reduceMotion = false).transitionDurationMs)
-        assertEquals(0, NnDeskMotion(reduceMotion = true).transitionDurationMs)
+    fun `motion token always disables transitions`() {
+        assertEquals(0, NnDeskMotion().transitionDurationMs)
     }
 
     @Test

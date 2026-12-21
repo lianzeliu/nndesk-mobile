@@ -61,7 +61,6 @@ class MainActivity : ComponentActivity() {
             val consoleState by appBridge.state.collectAsStateWithLifecycle()
             NnDeskTheme(
                 themeMode = consoleState.preferences.themeMode,
-                reduceMotionPreference = consoleState.preferences.reduceMotion,
             ) {
                 NnDeskNavHost(
                     bridge = appBridge,

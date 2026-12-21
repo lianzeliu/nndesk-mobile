@@ -160,10 +160,6 @@ public struct DeviceItem: Identifiable, Equatable, Hashable, Sendable {
     public var favorite: Bool
     public var lanAddresses: [String]
     public var relayUrl: String?
-    public var hasWol: Bool
-    public var wolMac: String?
-    public var wolBroadcast: String?
-    public var wolPort: Int?
     public var sameAccountTrusted: Bool
     public var lastSeenUnixSecs: Int64?
 
@@ -181,10 +177,6 @@ public struct DeviceItem: Identifiable, Equatable, Hashable, Sendable {
         favorite: Bool = false,
         lanAddresses: [String] = [],
         relayUrl: String? = nil,
-        hasWol: Bool = false,
-        wolMac: String? = nil,
-        wolBroadcast: String? = nil,
-        wolPort: Int? = nil,
         sameAccountTrusted: Bool = false,
         lastSeenUnixSecs: Int64? = nil
     ) {
@@ -199,10 +191,6 @@ public struct DeviceItem: Identifiable, Equatable, Hashable, Sendable {
         self.favorite = favorite
         self.lanAddresses = lanAddresses
         self.relayUrl = relayUrl
-        self.hasWol = hasWol
-        self.wolMac = wolMac
-        self.wolBroadcast = wolBroadcast
-        self.wolPort = wolPort
         self.sameAccountTrusted = sameAccountTrusted
         self.lastSeenUnixSecs = lastSeenUnixSecs
     }

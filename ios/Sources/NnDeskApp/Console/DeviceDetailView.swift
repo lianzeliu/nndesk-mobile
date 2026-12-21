@@ -14,21 +14,16 @@ public struct DeviceDetailView: View {
 
     /// 等待「更多」底部弹层完全退场后再顺次拉起的二级弹层动作（避免双 Sheet 同时呈现被 SwiftUI 静默吞掉）。
     private enum PendingSheetAfterMoreDismiss {
-        case wol(DeviceItem)
         case auth(PendingAuthenticatedDeviceAction)
     }
 
     @State private var showMoreSheet: Bool = false
     @State private var pendingSheetAfterMoreDismiss: PendingSheetAfterMoreDismiss?
     @State private var showRenameAlert: Bool = false
-    @State private var showWolSheet: Bool = false
     @State private var showDeleteConfirm: Bool = false
     @State private var pendingAuthAction: PendingAuthenticatedDeviceAction?
     @State private var credentialDraft: String = ""
     @State private var renameDraft: String = ""
-    @State private var wolMacDraft: String = ""
-    @State private var wolBroadcastDraft: String = ""
-    @State private var wolPortDraft: String = "9"
 
     public init(container: AppContainer, deviceId: String) {
         self.container = container
@@ -55,24 +50,19 @@ public struct DeviceDetailView: View {
         .onChange(of: currentDevice?.endpointId) { resetDeviceState() }
     }
 
-    /// 先撤销延迟弹层动作，防止旧抽屉的 onDismiss 在新设备上再次弹出授权或 WoL 表单。
+    /// 先撤销延迟弹层动作，防止旧抽屉的 onDismiss 在新设备上再次弹出授权表单。
     private func resetDeviceState() {
         pendingSheetAfterMoreDismiss = nil
         showMoreSheet = false
         showRenameAlert = false
-        showWolSheet = false
         showDeleteConfirm = false
         pendingAuthAction = nil
         credentialDraft = ""
         renameDraft = ""
-        wolMacDraft = ""
-        wolBroadcastDraft = ""
-        wolPortDraft = "9"
     }
 
     /// 全部远端操作复用同设备授权。
     private func detailContent(for device: DeviceItem) -> some View {
-        let canWol = device.hasWol || !(device.wolMac?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
         let activeSessionForThisPeer = container.hasReusableActiveSession(for: device)
         let reachable = device.reachable(activeSession: activeSessionForThisPeer)
 
@@ -98,14 +88,12 @@ public struct DeviceDetailView: View {
 
             ScrollView {
                 VStack(spacing: 22) {
-                    DeviceCommandCard(device: device, reachable: reachable, active: activeSessionForThisPeer, sessionPhase: container.sessionStore.snapshot.phase, canWake: canWol, primary: {
+                    DeviceCommandCard(device: device, reachable: reachable, active: activeSessionForThisPeer, sessionPhase: container.sessionStore.snapshot.phase, primary: {
                         if activeSessionForThisPeer { container.returnToActiveSession() }
                         else if reachable { requestAuthorizedAction(.enterDesktop(viewOnly: false), for: device) }
-                        else if canWol { triggerWakeOnLan(for: device) }
                     }, secondary: {
                         if activeSessionForThisPeer { Task { await container.exitActiveSession() } }
                         else if reachable { requestAuthorizedAction(.enterDesktop(viewOnly: false, landscape: true), for: device) }
-                        else { prepareWolSheet(for: device) }
                     })
                     DeviceToolCards(online: reachable,
                         watch: { requestAuthorizedAction(.enterDesktop(viewOnly: true), for: device) },
@@ -125,8 +113,6 @@ public struct DeviceDetailView: View {
             guard let pending = pendingSheetAfterMoreDismiss else { return }
             pendingSheetAfterMoreDismiss = nil
             switch pending {
-            case .wol(let target):
-                prepareWolSheet(for: target)
             case .auth(let action):
                 credentialDraft = ""
                 pendingAuthAction = action
@@ -140,14 +126,6 @@ public struct DeviceDetailView: View {
                     requireOnline(device: device, feature: "远程锁屏") {
                         requestAuthorizedAction(.powerAction(.lockScreen), for: device, afterSheetDismiss: true)
                     }
-                },
-                onSendWakeOnLan: {
-                    showMoreSheet = false
-                    triggerWakeOnLan(for: device)
-                },
-                onConfigureWol: {
-                    pendingSheetAfterMoreDismiss = .wol(device)
-                    showMoreSheet = false
                 },
                 onConfirmRestart: {
                     showMoreSheet = false
@@ -179,31 +157,6 @@ public struct DeviceDetailView: View {
                 }
             )
             .presentationDetents([.height(296), .medium])
-        }
-        .sheet(isPresented: $showWolSheet) {
-            DeviceWolConfigSheet(
-                macDraft: $wolMacDraft,
-                broadcastDraft: $wolBroadcastDraft,
-                portDraft: $wolPortDraft,
-                onCancel: { showWolSheet = false },
-                onSave: {
-                    let macVal = wolMacDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-                    let bcastVal = wolBroadcastDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-                    let portVal = Int(wolPortDraft.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 9
-                    Task {
-                        let ok = await consoleStore.configureWol(
-                            deviceId: device.deviceId,
-                            macAddress: macVal.isEmpty ? nil : macVal,
-                            broadcastAddr: bcastVal.isEmpty ? nil : bcastVal,
-                            port: portVal
-                        )
-                        if ok {
-                            showWolSheet = false
-                        }
-                    }
-                }
-            )
-            .presentationDetents([.medium])
         }
         .alert("重命名电脑", isPresented: $showRenameAlert) {
             TextField("输入备注名称", text: $renameDraft)
@@ -303,11 +256,6 @@ public struct DeviceDetailView: View {
                     Label(device.favorite ? "取消收藏置顶" : "设为收藏置顶", systemImage: device.favorite ? "star.slash" : "star")
                 }
 
-                Button {
-                    prepareWolSheet(for: device)
-                } label: {
-                    Label("配置 WoL 物理地址", systemImage: "antenna.radiowaves.left.and.right")
-                }
 
                 Divider()
 
@@ -358,18 +306,7 @@ public struct DeviceDetailView: View {
         }
     }
 
-    private func prepareWolSheet(for device: DeviceItem) {
-        wolMacDraft = device.wolMac ?? ""
-        wolBroadcastDraft = device.wolBroadcast ?? ""
-        wolPortDraft = String(device.wolPort ?? 9)
-        showWolSheet = true
-    }
 
-    private func triggerWakeOnLan(for device: DeviceItem) {
-        Task {
-            _ = await consoleStore.wakeDevice(deviceId: device.deviceId)
-        }
-    }
 
     /// 执行前重新核对端点与在线状态，避免弹层等待期间向已被替换的主机发送凭据。
     private func requestAuthorizedAction(

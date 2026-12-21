@@ -109,9 +109,6 @@ internal object RustCoreMappers {
             lanAddresses = lanAddresses.map(String::trim).filter(String::isNotEmpty),
             relayUrl = relayUrl?.trim()?.ifEmpty { null },
             sameAccountTrusted = sameAccountTrusted,
-            macAddress = wolMac,
-            broadcastAddr = wolBroadcast,
-            wolPort = wolPort ?: 9,
             lastSeenEpochSecs = lastSeenUnixSecs,
             activeSessionOpen = activeEndpointId != null && activeEndpointId.equals(endpointId, ignoreCase = true),
         )

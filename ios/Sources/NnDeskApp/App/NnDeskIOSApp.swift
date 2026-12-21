@@ -37,8 +37,7 @@ public struct NnDeskIOSApp: App {
     public var body: some Scene {
         WindowGroup {
             NnDeskThemeScope(
-                themeMode: container.consoleStore.settings.themeMode,
-                appReduceMotion: container.consoleStore.settings.reduceMotion
+                themeMode: container.consoleStore.settings.themeMode
             ) {
                 RootNavigationHost(container: container)
             }

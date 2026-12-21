@@ -10,7 +10,6 @@ struct DeviceCommandCard: View {
     let reachable: Bool
     let active: Bool
     let sessionPhase: SessionPhaseKind
-    let canWake: Bool
     let primary: () -> Void
     let secondary: () -> Void
 
@@ -30,7 +29,6 @@ struct DeviceCommandCard: View {
         let address = device.lanAddresses.first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         let identity = (reachable ? address : nil) ?? device.shortEndpointId
         if !identity.isEmpty { parts.append(identity) }
-        if canWake { parts.append("已配 WoL") }
         return parts.joined(separator: " · ")
     }
 
@@ -53,12 +51,13 @@ struct DeviceCommandCard: View {
                     Spacer(minLength: 0)
                 }
                 HStack(spacing: 8) {
-                    actionButton(active ? "返回远控画面" : reachable ? "连接桌面" : canWake ? "局域网唤醒" : "设备离线",
+                    actionButton(active ? "返回远控画面" : reachable ? "连接桌面" : "设备离线",
                                  symbol: reachable || active ? "display" : "power", filled: true, action: primary)
-                        .disabled(!active && !reachable && !canWake)
-                    actionButton(active ? "断开连接" : reachable ? "横屏连接" : canWake ? "配置 WoL" : "配置远程开机",
-                                 symbol: active ? "xmark" : reachable ? "rectangle.landscape" : "gearshape",
+                        .disabled(!active && !reachable)
+                    actionButton(active ? "断开连接" : "横屏连接",
+                                 symbol: active ? "xmark" : "rectangle.landscape",
                                  filled: reachable && !active, action: secondary)
+                        .disabled(!active && !reachable)
                 }
             }
             .padding(14)
@@ -81,7 +80,7 @@ struct DeviceCommandCard: View {
 
     /// 主次按钮共享触控尺寸，离线与断连状态分别取中性和危险语义。
     private func actionButton(_ title: String, symbol: String, filled: Bool, action: @escaping () -> Void) -> some View {
-        let disabled = filled && !active && !reachable && !canWake
+        let disabled = !active && !reachable
         let tint = disabled ? colors.subtle : filled ? colors.primaryForeground : active ? colors.danger : colors.foreground
         let fill = disabled ? colors.hover : filled ? colors.accent : active ? colors.dangerSoft : colors.surface
         let border = filled ? fill : active ? colors.danger.opacity(0.35) : colors.borderStrong
@@ -111,7 +110,7 @@ struct DeviceToolCards: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 2), spacing: 8) {
                 tool("观看模式", "只看不控", "eye", action: watch)
                 tool("文件传输", "文件管理", "folder", action: files)
-                tool("电源与运维", "锁屏与唤醒", "power", requiresOnline: false, action: power)
+                tool("电源与运维", "锁屏与电源", "power", requiresOnline: false, action: power)
             }
         }
     }

@@ -61,7 +61,6 @@ internal fun DeviceDetailTopBar(
     onForgetCredential: (() -> Unit)?,
     onRename: () -> Unit,
     onToggleFavorite: () -> Unit,
-    onConfigureWol: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val colors = NnDeskTheme.colors
@@ -168,13 +167,6 @@ internal fun DeviceDetailTopBar(
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text("配置 WoL 物理地址", style = NnDeskTheme.typography.body, color = colors.foreground) },
-                    onClick = {
-                        menuExpanded = false
-                        onConfigureWol()
-                    },
-                )
-                DropdownMenuItem(
                     enabled = !activeSession,
                     text = {
                         Text(
@@ -203,8 +195,6 @@ internal fun DeviceMoreActionsSheet(
     isOnline: Boolean,
     onDismiss: () -> Unit,
     onLockRemoteScreen: () -> Unit,
-    onWakeOnLan: () -> Unit,
-    onConfigureWol: () -> Unit,
     onRequestRestart: () -> Unit,
     onRequestShutdown: () -> Unit,
 ) {
@@ -241,25 +231,7 @@ internal fun DeviceMoreActionsSheet(
                 onClick = onLockRemoteScreen,
             )
 
-            if (!isOnline && device.canWakeOnLan) {
-                MoreSheetActionRow(
-                    icon = Icons.Outlined.PowerSettingsNew,
-                    title = "发送远程开机 (WoL)",
-                    subtitle = "向网卡 ${device.macAddress} 广播唤醒魔术包",
-                    tint = colors.accent,
-                    titleColor = colors.accent,
-                    onClick = onWakeOnLan,
-                )
-            }
 
-            MoreSheetActionRow(
-                icon = Icons.Outlined.PowerSettingsNew,
-                title = "配置远程开机 MAC 地址",
-                subtitle = device.macAddress?.let { "当前已配置：$it" } ?: "设置局域网有线网卡物理地址",
-                tint = colors.muted,
-                titleColor = colors.foreground,
-                onClick = onConfigureWol,
-            )
 
             HorizontalDivider(
                 thickness = 1.dp,
@@ -279,7 +251,7 @@ internal fun DeviceMoreActionsSheet(
             MoreSheetActionRow(
                 icon = Icons.Outlined.PowerSettingsNew,
                 title = "关闭远端电脑…",
-                subtitle = "需二次确认，关机后需物理或 WoL 唤醒",
+                subtitle = "需二次确认，关机后需物理开机",
                 tint = if (isOnline) colors.danger else colors.subtle,
                 titleColor = if (isOnline) colors.danger else colors.subtle,
                 onClick = onRequestShutdown,

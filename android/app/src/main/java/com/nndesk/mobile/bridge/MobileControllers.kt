@@ -258,16 +258,7 @@ interface ConsoleBridge {
     /** 切换设备收藏置顶状态。 */
     fun setDeviceFavorite(deviceId: String, favorite: Boolean)
 
-    /** 配置设备的 Wake-on-LAN MAC 地址与广播地址。 */
-    fun configureDeviceWol(
-        deviceId: String,
-        macAddress: String,
-        broadcastAddr: String = "255.255.255.255",
-        port: Int = 9,
-    )
 
-    /** 发送局域网 WoL 魔术包唤醒离线主机。 */
-    fun wakeDevice(deviceId: String)
 
     /** 删除指定已保存设备。 */
     fun deleteDevice(deviceId: String)
@@ -319,8 +310,6 @@ interface ConsoleBridge {
     /** 更新任意偏好配置项并原子持久化保存。 */
     fun updatePreferences(transform: (MobilePreferencesUi) -> MobilePreferencesUi)
 
-    /** 导出脱敏诊断日志并通过系统 `FileProvider` 调起分享面板。 */
-    fun exportAndShareDiagnostics()
 
     /** 关闭主控台顶部提示条。 */
     fun dismissBanner()

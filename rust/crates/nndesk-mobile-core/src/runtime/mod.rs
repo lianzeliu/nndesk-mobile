@@ -25,7 +25,7 @@ use crate::{
     assist_parser::{RecentPeersStore, parse_assist_input_standalone},
     error::MobileError,
     runtime::lightweight_pool::{LightweightTransportPool, MobileTransportHub},
-    security_adapter::{DiagnosticLogBuffer, MobileExtraPrefs},
+    security_adapter::MobileExtraPrefs,
     session::MobileRemoteSession,
     tools::MobileFileTransferClient,
     types::{
@@ -48,7 +48,6 @@ pub struct MobileCoreRuntime {
     pub(crate) device_repo: Arc<SqliteDeviceRepository>,
     pub(crate) directory: Arc<DeviceDirectoryService>,
     pub(crate) recent_peers: Arc<RecentPeersStore>,
-    pub(crate) diagnostics: Arc<DiagnosticLogBuffer>,
     pub(crate) transport_hub: Arc<MobileTransportHub>,
     pub(crate) account: Arc<MobileAccountManager>,
     pub(crate) lightweight_pool: Arc<LightweightTransportPool>,
@@ -153,29 +152,6 @@ impl MobileCoreRuntime {
             .await
     }
 
-    /// 配置或清除设备的局域网唤醒（Wake-on-LAN）MAC 与广播参数。
-    pub async fn configure_device_wol(
-        self: Arc<Self>,
-        device_id: String,
-        mac_address: Option<String>,
-        broadcast_addr: Option<String>,
-        port: Option<i32>,
-    ) -> Result<MobileDeviceItem, MobileError> {
-        let rt = Arc::clone(&self);
-        self.spawn_on_tokio(async move {
-            rt.configure_device_wol_inner(&device_id, mac_address, broadcast_addr, port)
-                .await
-        })
-        .await
-    }
-
-    /// 向配置了 WoL 的离线电脑发送 102 字节唤醒魔术包。
-    pub async fn wake_device(self: Arc<Self>, device_id: String) -> Result<(), MobileError> {
-        let rt = Arc::clone(&self);
-        self.spawn_on_tokio(async move { rt.wake_device_inner(&device_id).await })
-            .await
-    }
-
     /// 从本地设备簿删除指定设备。
     pub async fn delete_device(self: Arc<Self>, device_id: String) -> Result<bool, MobileError> {
         let rt = Arc::clone(&self);
@@ -256,17 +232,6 @@ impl MobileCoreRuntime {
         settings: MobileSettings,
     ) -> Result<MobileSettings, MobileError> {
         self.save_settings_inner(settings)
-    }
-
-    /// 导出脱敏诊断报告文本。
-    pub fn export_diagnostic_logs(&self) -> String {
-        let short_ep = self
-            .transport_hub
-            .local_peer_address()
-            .endpoint_id
-            .short_label();
-        let relay = self.transport_hub.relay_summary();
-        self.diagnostics.export_report(&short_ep, &relay)
     }
 
     /// 发起远程桌面全功能会话并返回 `MobileRemoteSession` 控制句柄。

@@ -97,20 +97,7 @@ public final class MockMobileBackend: MobileBackendProtocol, @unchecked Sendable
         }
     }
 
-    public func configureDeviceWol(deviceId: String, macAddress: String?, broadcastAddr: String?, port: Int?) async throws -> DeviceItem {
-        try lock.withLock {
-            guard let idx = mockDevices.firstIndex(where: { $0.deviceId == deviceId }) else {
-                throw NSError(domain: "MockBackend", code: 404)
-            }
-            mockDevices[idx].hasWol = (macAddress?.isEmpty == false)
-            mockDevices[idx].wolMac = macAddress
-            mockDevices[idx].wolBroadcast = broadcastAddr
-            mockDevices[idx].wolPort = port
-            return mockDevices[idx]
-        }
-    }
 
-    public func wakeDevice(deviceId: String) async throws {}
 
     public func deleteDevice(deviceId: String) async throws -> Bool {
         lock.withLock {
@@ -148,7 +135,6 @@ public final class MockMobileBackend: MobileBackendProtocol, @unchecked Sendable
         return settings
     }
 
-    public func exportDiagnosticLogs() -> String { "nnDesk iOS Diagnostic Report (Mock)" }
 
     public func connectSession(request: SessionConnectRequest, callbacks: RemoteSessionCallbacks) async throws -> any RemoteSessionClientProtocol {
         let delayMs = lock.withLock { connectSessionDelayMs }

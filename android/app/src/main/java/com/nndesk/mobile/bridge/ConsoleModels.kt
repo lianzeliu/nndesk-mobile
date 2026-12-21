@@ -33,9 +33,6 @@ data class DeviceCardUi(
     val lanAddresses: List<String> = emptyList(),
     val relayUrl: String? = null,
     val sameAccountTrusted: Boolean = false,
-    val macAddress: String? = null,
-    val broadcastAddr: String? = null,
-    val wolPort: Int = 9,
     val lastSeenEpochSecs: Long? = null,
     val activeSessionOpen: Boolean = false,
 ) {
@@ -56,11 +53,6 @@ data class DeviceCardUi(
      */
     fun shortEndpointLabel(): String = shortenEndpointId(endpointId)
 
-    /**
-     * 判断当前设备是否已配置可用的局域网唤醒 MAC 地址。
-     */
-    val canWakeOnLan: Boolean
-        get() = !macAddress.isNullOrBlank()
 
     /** 已建立的本机链路优先于滞后的发现心跳。 */
     fun reachable(activeSessionForThisPeer: Boolean): Boolean =
@@ -150,7 +142,6 @@ data class AccountStateUi(
 data class MobilePreferencesUi(
     val revision: Long = 0L,
     val themeMode: NnDeskThemeMode = NnDeskThemeMode.SYSTEM,
-    val reduceMotion: Boolean = false,
     val defaultInteractionMode: SessionInteractionMode = SessionInteractionMode.POINTER,
     val defaultLandscape: Boolean = true,
     val defaultAudioEnabled: Boolean = true,

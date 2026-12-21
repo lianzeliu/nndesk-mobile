@@ -57,12 +57,4 @@ public struct NnDeskMetricsTokens: Equatable, Sendable {
 
     public init() {}
 
-    /// 根据系统 `accessibilityReduceMotion` 与应用内「减少动态效果」偏好计算动画秒数。
-    /// 命中任一减动效开关时立即归零为 `0.0`，杜绝眩晕与过渡延迟。
-    public func transitionSeconds(systemReduceMotion: Bool, appReduceMotion: Bool) -> Double {
-        if systemReduceMotion || appReduceMotion {
-            return 0.0
-        }
-        return Double(Self.uiTransitionDurationMs) / 1000.0
-    }
 }

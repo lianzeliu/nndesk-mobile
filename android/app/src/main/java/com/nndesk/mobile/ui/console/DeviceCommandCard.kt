@@ -49,7 +49,6 @@ internal fun DeviceCommandCard(
         }
         val identity = device.lanAddress?.takeIf { online } ?: device.shortEndpointLabel()
         if (identity.isNotBlank()) add(identity)
-        if (device.canWakeOnLan) add("已配 WoL")
     }
     Column(
         modifier = Modifier.fillMaxWidth().clip(shape).background(colors.surface)
@@ -98,31 +97,22 @@ internal fun DeviceCommandCard(
                     text = when {
                         active -> "返回远控画面"
                         online -> "连接桌面"
-                        device.canWakeOnLan -> "局域网唤醒"
                         else -> "设备离线"
                     },
                     icon = if (online || active) Icons.Outlined.DesktopWindows else Icons.Outlined.PowerSettingsNew,
                     modifier = Modifier.weight(1f),
                     action = onPrimary,
                     primary = true,
-                    enabled = active || online || device.canWakeOnLan,
+                    enabled = active || online,
                 )
                 CommandAction(
-                    text = when {
-                        active -> "断开连接"
-                        online -> "横屏连接"
-                        device.canWakeOnLan -> "配置 WoL"
-                        else -> "配置远程开机"
-                    },
-                    icon = when {
-                        active -> Icons.Outlined.Close
-                        online -> Icons.Outlined.StayCurrentLandscape
-                        else -> Icons.Outlined.Settings
-                    },
+                    text = if (active) "断开连接" else "横屏连接",
+                    icon = if (active) Icons.Outlined.Close else Icons.Outlined.StayCurrentLandscape,
                     modifier = Modifier.weight(1f),
                     action = onSecondary,
                     primary = online && !active,
                     danger = active,
+                    enabled = active || online,
                 )
             }
         }
@@ -215,7 +205,7 @@ internal fun DeviceToolCards(
             )
         }
         ToolCard(
-            title = "电源与运维", subtitle = "锁屏与唤醒", icon = Icons.Outlined.PowerSettingsNew,
+            title = "电源与运维", subtitle = "锁屏与电源", icon = Icons.Outlined.PowerSettingsNew,
             modifier = Modifier.fillMaxWidth(), dimmed = false, action = onPower,
         )
     }

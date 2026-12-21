@@ -183,8 +183,6 @@ public protocol MobileBackendProtocol: Sendable {
     func clearRecentPeers() throws
     func renameDevice(deviceId: String, newName: String) async throws -> DeviceItem
     func setDeviceFavorite(deviceId: String, favorite: Bool) async throws -> DeviceItem
-    func configureDeviceWol(deviceId: String, macAddress: String?, broadcastAddr: String?, port: Int?) async throws -> DeviceItem
-    func wakeDevice(deviceId: String) async throws
     func deleteDevice(deviceId: String) async throws -> Bool
     func probeServer(serverUrl: String) async throws -> ServerProbeSnapshot
     func loginAccount(serverUrl: String, username: String, password: String) async throws -> AccountSnapshot
@@ -194,7 +192,6 @@ public protocol MobileBackendProtocol: Sendable {
     func accountSnapshot() -> AccountSnapshot
     func loadSettings() -> AppPreferences
     func saveSettings(_ settings: AppPreferences) throws -> AppPreferences
-    func exportDiagnosticLogs() -> String
     func connectSession(request: SessionConnectRequest, callbacks: RemoteSessionCallbacks) async throws -> any RemoteSessionClientProtocol
     func disconnectAllSessions(reason: String) async
     func openFileTransferClient(target: ToolLaunchTarget, onUpdated: @escaping @Sendable ([FileTransferTaskItem]) -> Void) async throws -> any FileTransferClientProtocol

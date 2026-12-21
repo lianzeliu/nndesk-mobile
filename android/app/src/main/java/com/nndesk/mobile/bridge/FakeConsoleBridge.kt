@@ -54,42 +54,7 @@ class FakeConsoleBridge(
         }
     }
 
-    override fun configureDeviceWol(
-        deviceId: String,
-        macAddress: String,
-        broadcastAddr: String,
-        port: Int,
-    ) {
-        val cleanMac = macAddress.trim().uppercase()
-        _state.update { cur ->
-            cur.copy(
-                devices = cur.devices.map {
-                    if (it.deviceId == deviceId) {
-                        it.copy(
-                            macAddress = cleanMac.ifEmpty { null },
-                            broadcastAddr = broadcastAddr.trim().ifEmpty { "255.255.255.255" },
-                            wolPort = port.coerceIn(1, 65535),
-                        )
-                    } else {
-                        it
-                    }
-                },
-                bannerMessage = "已保存远程开机物理地址",
-                bannerIsError = false,
-            )
-        }
-    }
 
-    override fun wakeDevice(deviceId: String) {
-        _state.update { cur ->
-            val dev = cur.devices.find { it.deviceId == deviceId }
-            if (dev == null || !dev.canWakeOnLan) {
-                cur.copy(bannerMessage = "请先为该电脑配置网卡 MAC 地址", bannerIsError = true)
-            } else {
-                cur.copy(bannerMessage = "已向 ${dev.name} 发送唤醒指令，等待电脑上线…", bannerIsError = false)
-            }
-        }
-    }
 
     override fun deleteDevice(deviceId: String) {
         _state.update { cur ->
@@ -250,9 +215,6 @@ class FakeConsoleBridge(
         }
     }
 
-    override fun exportAndShareDiagnostics() {
-        _state.update { it.copy(bannerMessage = "诊断日志已打包准备分享", bannerIsError = false) }
-    }
 
     override fun dismissBanner() {
         _state.update { it.copy(bannerMessage = null, bannerIsError = false) }
@@ -354,7 +316,6 @@ class FakeConsoleBridge(
                         os = DeviceOsKind.LINUX,
                         reachability = DeviceReachability.OFFLINE,
                         favorite = false,
-                        macAddress = "AA:BB:CC:11:22:33",
                         lastSeenEpochSecs = 1_733_300_000L,
                     ),
                 ),

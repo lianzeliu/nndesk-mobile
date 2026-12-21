@@ -150,7 +150,7 @@ fn login_and_sync_gracefully_complete_when_legacy_server_returns_http_422_on_reg
                         "200 OK",
                         "application/json",
                         format!(
-                            r#"{{"devices":[{{"endpoint_id":"{desktop_ep}","name":"Office-Win11","os":"windows","favorite":true,"wol_mac":null,"wol_broadcast":null,"relay_url":null,"direct_addrs":["192.168.1.20:9999"],"last_seen_at":"2026-12-09T00:00:00Z","online":true}}]}}"#
+                            r#"{{"devices":[{{"endpoint_id":"{desktop_ep}","name":"Office-Win11","os":"windows","favorite":true,"relay_url":null,"direct_addrs":["192.168.1.20:9999"],"last_seen_at":"2026-12-09T00:00:00Z","online":true}}]}}"#
                         ),
                     )
                 } else {
@@ -347,14 +347,14 @@ fn cold_restart_hydrates_trusted_hosts_immediately_without_waiting_for_network()
                         } else if first_line.starts_with("POST /api/v1/devices/register") {
                             (
                                 "200 OK",
-                                r#"{"endpoint_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","name":"iPhone","os":"ios","role":"controller","favorite":false,"wol_mac":null,"wol_broadcast":null,"relay_url":null,"direct_addrs":[],"last_seen_at":"2026-12-09T00:00:00Z","online":true}"#
+                                r#"{"endpoint_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","name":"iPhone","os":"ios","role":"controller","favorite":false,"relay_url":null,"direct_addrs":[],"last_seen_at":"2026-12-09T00:00:00Z","online":true}"#
                                     .to_owned(),
                             )
                         } else if first_line.starts_with("GET /api/v1/devices") {
                             (
                                 "200 OK",
                                 format!(
-                                    r#"{{"devices":[{{"endpoint_id":"{desktop_ep_srv}","name":"KONG","os":"windows","role":"host","favorite":false,"wol_mac":null,"wol_broadcast":null,"relay_url":null,"direct_addrs":["192.168.1.88:50000"],"last_seen_at":"2026-12-09T00:00:00Z","online":true}}],"controller_endpoint_ids":[]}}"#
+                                    r#"{{"devices":[{{"endpoint_id":"{desktop_ep_srv}","name":"KONG","os":"windows","role":"host","favorite":false,"relay_url":null,"direct_addrs":["192.168.1.88:50000"],"last_seen_at":"2026-12-09T00:00:00Z","online":true}}],"controller_endpoint_ids":[]}}"#
                                 ),
                             )
                         } else {

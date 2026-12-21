@@ -179,14 +179,14 @@ fn account_sync_registers_android_controller_filters_hosts_and_revokes_on_logout
                     (
                         "200 OK",
                         format!(
-                            r#"{{"endpoint_id":"{mobile_ep_srv}","name":"Pixel 8","os":"android","role":"controller","favorite":false,"wol_mac":null,"wol_broadcast":null,"relay_url":null,"direct_addrs":[],"last_seen_at":"2026-12-05T00:00:00Z","online":true}}"#
+                            r#"{{"endpoint_id":"{mobile_ep_srv}","name":"Pixel 8","os":"android","role":"controller","favorite":false,"relay_url":null,"direct_addrs":[],"last_seen_at":"2026-12-05T00:00:00Z","online":true}}"#
                         ),
                     )
                 } else if first_line.starts_with("GET /api/v1/devices") {
                     (
                         "200 OK",
                         format!(
-                            r#"{{"devices":[{{"endpoint_id":"{desktop_ep}","name":"Studio-PC","os":"windows","role":"host","favorite":true,"wol_mac":"AA:BB:CC:DD:EE:FF","wol_broadcast":"192.168.1.255","relay_url":null,"direct_addrs":["192.168.1.50:9999"],"last_seen_at":"2026-12-05T00:00:00Z","online":true}},{{"endpoint_id":"{mobile_ep_srv}","name":"Pixel 8","os":"android","role":"controller","favorite":false,"wol_mac":null,"wol_broadcast":null,"relay_url":null,"direct_addrs":[],"last_seen_at":"2026-12-05T00:00:00Z","online":true}}],"controller_endpoint_ids":["{mobile_ep_srv}"]}}"#
+                            r#"{{"devices":[{{"endpoint_id":"{desktop_ep}","name":"Studio-PC","os":"windows","role":"host","favorite":true,"relay_url":null,"direct_addrs":["192.168.1.50:9999"],"last_seen_at":"2026-12-05T00:00:00Z","online":true}},{{"endpoint_id":"{mobile_ep_srv}","name":"Pixel 8","os":"android","role":"controller","favorite":false,"relay_url":null,"direct_addrs":[],"last_seen_at":"2026-12-05T00:00:00Z","online":true}}],"controller_endpoint_ids":["{mobile_ep_srv}"]}}"#
                         ),
                     )
                 } else {
@@ -222,7 +222,6 @@ fn account_sync_registers_android_controller_filters_hosts_and_revokes_on_logout
     assert_eq!(devices.len(), 1);
     assert_eq!(devices[0].endpoint_id, desktop_ep);
     assert!(devices[0].same_account_trusted);
-    assert!(devices[0].has_wol);
 
     pollster_block_on(Arc::clone(&rt).logout_account()).expect("logout");
     let calls = call_log.lock().unwrap().clone();
@@ -385,7 +384,7 @@ fn refreshed_health_qad_metadata_persists_to_vault_across_sync() {
                     r#"{"id":"u_qad","username":"kong"}"#.to_owned()
                 } else if first_line.starts_with("POST /api/v1/devices/register") {
                     format!(
-                        r#"{{"endpoint_id":"{mobile_ep_srv}","name":"Pixel QAD","os":"android","role":"controller","favorite":false,"wol_mac":null,"wol_broadcast":null,"relay_url":null,"direct_addrs":[],"last_seen_at":"2026-12-09T00:00:00Z","online":true}}"#
+                        r#"{{"endpoint_id":"{mobile_ep_srv}","name":"Pixel QAD","os":"android","role":"controller","favorite":false,"relay_url":null,"direct_addrs":[],"last_seen_at":"2026-12-09T00:00:00Z","online":true}}"#
                     )
                 } else if first_line.starts_with("GET /api/v1/devices") {
                     r#"{"devices":[],"controller_endpoint_ids":[]}"#.to_owned()

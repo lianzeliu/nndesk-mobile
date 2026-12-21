@@ -32,8 +32,6 @@ interface MobileRuntimeBackend {
     fun refreshDevices()
     fun renameDevice(deviceId: String, newName: String)
     fun setDeviceFavorite(deviceId: String, favorite: Boolean)
-    fun configureDeviceWol(deviceId: String, macAddress: String, broadcastAddr: String, port: Int)
-    fun wakeDevice(deviceId: String)
     fun deleteDevice(deviceId: String)
     fun triggerRemotePower(device: DeviceCardUi, command: RemotePowerCommand, pinOrPassword: String = "")
     fun parseAssistInput(rawText: String): ParsedAssistInputUi
@@ -45,7 +43,6 @@ interface MobileRuntimeBackend {
     fun registerAccount(serverUrl: String, username: String, password: String, inviteCode: String?)
     fun syncAccountDevices()
     fun logoutAccount()
-    fun exportDiagnosticLogs(): String
     fun openRemoteSession(
         params: ConnectSessionParams,
         preferences: MobilePreferencesUi,
@@ -231,10 +228,7 @@ class AndroidConsoleBridge(
     override fun setDeviceFavorite(deviceId: String, favorite: Boolean) =
         withBackendOrRetry { it.setDeviceFavorite(deviceId, favorite) }
 
-    override fun configureDeviceWol(deviceId: String, macAddress: String, broadcastAddr: String, port: Int) =
-        withBackendOrRetry { it.configureDeviceWol(deviceId, macAddress, broadcastAddr, port) }
 
-    override fun wakeDevice(deviceId: String) = withBackendOrRetry { it.wakeDevice(deviceId) }
     override fun deleteDevice(deviceId: String) = withBackendOrRetry { it.deleteDevice(deviceId) }
 
     override fun triggerRemotePower(device: DeviceCardUi, command: RemotePowerCommand, pinOrPassword: String) =
@@ -284,16 +278,6 @@ class AndroidConsoleBridge(
         backendRef?.syncPreferences(saved)
     }
 
-    override fun exportAndShareDiagnostics() {
-        scope.launch(Dispatchers.IO) {
-            runCatching {
-                val logs = backendRef?.exportDiagnosticLogs() ?: buildUnreadyDiagnosticLog()
-                safUriBridge.writeAndShareDiagnosticLog(logs)
-            }.onFailure { err ->
-                postBanner("导出诊断日志失败：${err.message ?: "未知异常"}", isError = true)
-            }
-        }
-    }
 
     /** 同时清除提示来源，使后续业务通知拥有独立的生命周期。 */
     override fun dismissBanner() {
@@ -367,11 +351,6 @@ class AndroidConsoleBridge(
         lastInitFailure?.let { "远控内核初始化失败（${it.message ?: it.javaClass.simpleName}），正在重试初始化" }
             ?: INITIALIZING_NOTICE
 
-    private fun buildUnreadyDiagnosticLog(): String = buildString {
-        appendLine("=== nnDesk Mobile Diagnostics (Core Unready) ===")
-        appendLine("model=${Build.MANUFACTURER} ${Build.MODEL}, sdk=${Build.VERSION.SDK_INT}")
-        lastInitFailure?.let { appendLine("initError=${it.stackTraceToString()}") }
-    }
 
     companion object {
         private const val LOG_TAG = "NnDeskCore"

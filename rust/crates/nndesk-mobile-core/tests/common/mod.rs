@@ -121,11 +121,11 @@ pub fn spawn_mock_ios_account_server(
                 } else if first_line.starts_with("POST /api/v1/devices/register") {
                     *body_ref.lock().unwrap() = req_str.clone();
                     format!(
-                        r#"{{"endpoint_id":"{ios_ep_srv}","name":"nnDesk iOS","os":"ios","role":"controller","favorite":false,"wol_mac":null,"wol_broadcast":null,"relay_url":null,"direct_addrs":[],"last_seen_at":"2026-12-06T00:00:00Z","online":true}}"#
+                        r#"{{"endpoint_id":"{ios_ep_srv}","name":"nnDesk iOS","os":"ios","role":"controller","favorite":false,"relay_url":null,"direct_addrs":[],"last_seen_at":"2026-12-06T00:00:00Z","online":true}}"#
                     )
                 } else if first_line.starts_with("GET /api/v1/devices") {
                     format!(
-                        r#"{{"devices":[{{"endpoint_id":"{mac_host_ep}","name":"Mac-Studio","os":"macos","role":"host","favorite":true,"wol_mac":null,"wol_broadcast":null,"relay_url":null,"direct_addrs":["192.168.1.88:9999"],"last_seen_at":"2026-12-06T00:00:00Z","online":true}},{{"endpoint_id":"{ios_ep_srv}","name":"nnDesk iOS","os":"ios","role":"controller","favorite":false,"wol_mac":null,"wol_broadcast":null,"relay_url":null,"direct_addrs":[],"last_seen_at":"2026-12-06T00:00:00Z","online":true}},{{"endpoint_id":"{android_peer_ep}","name":"Pixel","os":"android","role":"controller","favorite":false,"wol_mac":null,"wol_broadcast":null,"relay_url":null,"direct_addrs":[],"last_seen_at":"2026-12-06T00:00:00Z","online":true}}],"controller_endpoint_ids":["{ios_ep_srv}","{android_peer_ep}"]}}"#
+                        r#"{{"devices":[{{"endpoint_id":"{mac_host_ep}","name":"Mac-Studio","os":"macos","role":"host","favorite":true,"relay_url":null,"direct_addrs":["192.168.1.88:9999"],"last_seen_at":"2026-12-06T00:00:00Z","online":true}},{{"endpoint_id":"{ios_ep_srv}","name":"nnDesk iOS","os":"ios","role":"controller","favorite":false,"relay_url":null,"direct_addrs":[],"last_seen_at":"2026-12-06T00:00:00Z","online":true}},{{"endpoint_id":"{android_peer_ep}","name":"Pixel","os":"android","role":"controller","favorite":false,"relay_url":null,"direct_addrs":[],"last_seen_at":"2026-12-06T00:00:00Z","online":true}}],"controller_endpoint_ids":["{ios_ep_srv}","{android_peer_ep}"]}}"#
                     )
                 } else {
                     r#"{"ok":true}"#.to_owned()

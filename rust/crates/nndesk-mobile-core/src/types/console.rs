@@ -154,10 +154,6 @@ pub struct MobileDeviceItem {
     pub favorite: bool,
     pub lan_addresses: Vec<String>,
     pub relay_url: Option<String>,
-    pub has_wol: bool,
-    pub wol_mac: Option<String>,
-    pub wol_broadcast: Option<String>,
-    pub wol_port: Option<i32>,
     pub same_account_trusted: bool,
     pub last_seen_unix_secs: Option<i64>,
 }
@@ -169,15 +165,6 @@ impl MobileDeviceItem {
         relay_url: Option<String>,
         same_account_trusted: bool,
     ) -> Self {
-        let (has_wol, wol_mac, wol_broadcast, wol_port) = match &device.wol {
-            Some(cfg) => (
-                true,
-                Some(cfg.mac_address.to_string()),
-                Some(cfg.broadcast_addr.clone()),
-                Some(i32::from(cfg.port)),
-            ),
-            None => (false, None, None, None),
-        };
         Self {
             device_id: device.id.to_string(),
             name: device.name.clone(),
@@ -195,10 +182,6 @@ impl MobileDeviceItem {
             favorite: device.favorite,
             lan_addresses: device.lan_addresses.clone(),
             relay_url,
-            has_wol,
-            wol_mac,
-            wol_broadcast,
-            wol_port,
             same_account_trusted,
             last_seen_unix_secs: device.last_seen_at.map(|ts| ts.timestamp()),
         }

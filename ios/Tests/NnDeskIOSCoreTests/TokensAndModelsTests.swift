@@ -43,13 +43,10 @@ final class TokensAndModelsTests: XCTestCase {
         XCTAssertEqual(roundTrip, .customServer)
     }
 
-    /// 验证度量令牌与 140ms 减动效门禁。
+    /// 验证度量令牌。
     func testMetricsTokensAndAdaptiveBreakpoints() {
         let metrics = NnDeskMetricsTokens()
         XCTAssertEqual(metrics.minTouchTarget, 48.0)
-        XCTAssertEqual(metrics.transitionSeconds(systemReduceMotion: false, appReduceMotion: false), 0.14, accuracy: 0.0001)
-        XCTAssertEqual(metrics.transitionSeconds(systemReduceMotion: true, appReduceMotion: false), 0.0)
-        XCTAssertEqual(metrics.transitionSeconds(systemReduceMotion: false, appReduceMotion: true), 0.0)
 
     }
 

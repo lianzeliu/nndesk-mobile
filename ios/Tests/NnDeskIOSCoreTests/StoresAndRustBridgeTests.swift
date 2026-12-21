@@ -171,15 +171,13 @@ final class StoresAndRustBridgeTests: XCTestCase {
         let initialPrefs = backend.loadSettings()
         XCTAssertEqual(initialPrefs.deviceName, "nnDesk iOS")
 
-        // 保存偏好与 reduceMotion 后重新加载保持一致
+        // 保存偏好后重新加载保持一致
         var updatedPrefs = initialPrefs
         updatedPrefs.themeMode = .dark
-        updatedPrefs.reduceMotion = true
         updatedPrefs.defaultTargetFps = 120
         _ = try backend.saveSettings(updatedPrefs)
         let reloaded = backend.loadSettings()
         XCTAssertEqual(reloaded.themeMode, .dark)
-        XCTAssertTrue(reloaded.reduceMotion)
         XCTAssertEqual(reloaded.defaultTargetFps, 120)
 
         // 无效音频会话句柄安全返回空且不崩溃

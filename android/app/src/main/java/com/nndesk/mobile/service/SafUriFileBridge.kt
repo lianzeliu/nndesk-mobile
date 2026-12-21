@@ -30,7 +30,6 @@ class SafUriFileBridge(context: Context) {
     private val cacheRootDir = appContext.cacheDir
     private val uploadStagingDir = File(cacheRootDir, "transfers/upload")
     private val downloadStagingDir = File(cacheRootDir, "transfers/download")
-    private val diagnosticsDir = File(cacheRootDir, "diagnostics")
 
     /**
      * 读取 SAF `Uri` 元数据并流式落盘至临时上传目录（须在后台 IO 线程调用）。
@@ -77,7 +76,7 @@ class SafUriFileBridge(context: Context) {
         safeDeleteUnderRoot(cacheRootDir, file)
 
     /**
-     * 扫描上传、下载与诊断缓存目录，异步清理遗留超过 [maxAgeMillis]（默认 1 小时）的陈旧临时文件。
+     * 扫描上传与下载缓存目录，异步清理遗留超过 [maxAgeMillis]（默认 1 小时）的陈旧临时文件。
      */
     fun cleanupStaleTransferCache(
         maxAgeMillis: Long = STALE_CACHE_MAX_AGE_MS,
@@ -86,7 +85,6 @@ class SafUriFileBridge(context: Context) {
         var deletedCount = 0
         deletedCount += purgeStaleFilesInDirectory(uploadStagingDir, maxAgeMillis, nowMillis)
         deletedCount += purgeStaleFilesInDirectory(downloadStagingDir, maxAgeMillis, nowMillis)
-        deletedCount += purgeStaleFilesInDirectory(diagnosticsDir, maxAgeMillis, nowMillis)
         return deletedCount
     }
 
@@ -103,15 +101,6 @@ class SafUriFileBridge(context: Context) {
         }
     }
 
-    /**
-     * 将脱敏诊断日志文本落盘并调起系统原生分享面板。
-     */
-    fun writeAndShareDiagnosticLog(logContent: String) {
-        if (!diagnosticsDir.exists()) diagnosticsDir.mkdirs()
-        val file = File(diagnosticsDir, "nndesk-mobile-diag-${System.currentTimeMillis()}.log")
-        file.writeText(logContent, Charsets.UTF_8)
-        shareLocalFile(file, mimeType = "text/plain", chooserTitle = "分享 nnDesk 诊断日志")
-    }
 
     /**
      * 通过 `FileProvider` 安全暴露受控文件并拉起系统分享菜单。

@@ -16,7 +16,7 @@ use nndesk_application::{
 };
 use nndesk_infrastructure::{
     DataDirLayout, EncryptedSecretVault, HybridMasterKeyProvider, LocalSealedKeyFileProvider,
-    NodeIdentityStore, SqliteDeviceRepository, TomlSettingsStore, UdpWakeOnLanPort,
+    NodeIdentityStore, SqliteDeviceRepository, TomlSettingsStore,
 };
 
 use crate::{
@@ -28,7 +28,7 @@ use crate::{
         helpers::resolve_effective_relay_policy_and_hint,
         lightweight_pool::{LightweightTransportPool, MobileTransportHub},
     },
-    security_adapter::{DiagnosticLogBuffer, ForeignKeystoreMasterKeyAdapter, MobileExtraPrefs},
+    security_adapter::{ForeignKeystoreMasterKeyAdapter, MobileExtraPrefs},
     server_client::ensure_rustls_ring_provider,
     types::{
         MobileMasterKeyProvider, MobileRelayMode, MobileRuntimeConfig, MobileSettings,
@@ -75,13 +75,11 @@ impl MobileCoreRuntime {
         let identity_store = NodeIdentityStore::new(vault.clone());
         let settings_store = Arc::new(TomlSettingsStore::from_layout(&layout));
         let device_repo = Arc::new(SqliteDeviceRepository::open(layout.devices_db_path())?);
-        let wol_port = Arc::new(UdpWakeOnLanPort::new());
         let directory = Arc::new(DeviceDirectoryService::new(
             device_repo.clone(),
-            Some(wol_port),
+            None,
         ));
         let recent_peers = Arc::new(RecentPeersStore::open(layout.root()));
-        let diagnostics = Arc::new(DiagnosticLogBuffer::new());
         let extra_prefs = MobileExtraPrefs::load(layout.root());
 
         let client_os = resolve_mobile_client_os(config.client_os.as_deref()).to_owned();
@@ -116,7 +114,6 @@ impl MobileCoreRuntime {
             let acct = Arc::new(MobileAccountManager::new(
                 vault.clone(),
                 device_repo.clone(),
-                diagnostics.clone(),
                 hub.local_peer_address().endpoint_id,
                 client_os.clone(),
             )?);
@@ -128,13 +125,6 @@ impl MobileCoreRuntime {
             Ok::<_, MobileError>((settings, hub, acct))
         })?;
 
-        diagnostics.record(
-            "runtime",
-            format!(
-                "移动端内核已启动，节点短标识={}",
-                transport_hub.local_peer_address().endpoint_id.short_label()
-            ),
-        );
 
         let runtime = Arc::new(Self {
             tokio_rt: Arc::clone(&tokio_rt),
@@ -147,7 +137,6 @@ impl MobileCoreRuntime {
             device_repo,
             directory,
             recent_peers,
-            diagnostics,
             transport_hub: Arc::clone(&transport_hub),
             account: Arc::clone(&account),
             lightweight_pool: Arc::new(LightweightTransportPool::new()),
@@ -166,9 +155,6 @@ impl MobileCoreRuntime {
                     .await
                     .is_ok()
                 {
-                    bg_rt
-                        .diagnostics
-                        .record("account", "已恢复自建服务器登录态并完成设备同步");
                 }
             }
         });

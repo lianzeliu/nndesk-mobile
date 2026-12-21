@@ -191,9 +191,6 @@ extension ConsoleStore {
         }
     }
 
-    public func exportDiagnosticLogs() -> String {
-        backend?.exportDiagnosticLogs() ?? "nnDesk iOS Runtime Not Initialized"
-    }
 
     private func performAccountAuth(isRegister: Bool) async -> Bool {
         guard let backend else { return false }

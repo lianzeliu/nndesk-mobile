@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.Configuration
 import android.os.Build
-import android.provider.Settings
 import android.view.View
 import android.view.ViewTreeObserver
 import android.view.Window
@@ -23,7 +22,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
@@ -48,7 +46,6 @@ val LocalNnDeskMotion = staticCompositionLocalOf { NnDeskMotion() }
 @Composable
 fun NnDeskTheme(
     themeMode: NnDeskThemeMode = NnDeskThemeMode.SYSTEM,
-    reduceMotionPreference: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val outerConfiguration = LocalConfiguration.current
@@ -70,19 +67,7 @@ fun NnDeskTheme(
         }
     }
 
-    val context = LocalContext.current
-    val systemAnimatorDisabled = remember(context) {
-        runCatching {
-            Settings.Global.getFloat(
-                context.contentResolver,
-                Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f,
-            ) == 0f
-        }.getOrDefault(false)
-    }
-    val motion = remember(reduceMotionPreference, systemAnimatorDisabled) {
-        NnDeskMotion(reduceMotion = reduceMotionPreference || systemAnimatorDisabled)
-    }
+    val motion = remember { NnDeskMotion() }
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -164,7 +149,7 @@ object NnDeskTheme {
     val motionAllowed: Boolean
         @Composable
         @ReadOnlyComposable
-        get() = !LocalNnDeskMotion.current.reduceMotion
+        get() = false
 }
 
 /**

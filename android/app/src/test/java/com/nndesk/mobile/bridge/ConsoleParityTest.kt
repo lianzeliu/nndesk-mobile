@@ -120,10 +120,6 @@ class ConsoleParityTest {
             favorite = true,
             lanAddresses = listOf(" 192.168.31.18:11204 ", "", "100.64.0.9:11204", "203.0.113.5:11204"),
             relayUrl = " https://relay.company.internal/ ",
-            hasWol = true,
-            wolMac = "AA:BB:CC:DD:EE:FF",
-            wolBroadcast = "192.168.31.255",
-            wolPort = 9,
             sameAccountTrusted = true,
             lastSeenUnixSecs = 1_733_500_000L,
         )

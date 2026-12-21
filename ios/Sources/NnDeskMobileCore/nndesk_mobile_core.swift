@@ -687,11 +687,6 @@ public protocol MobileCoreRuntimeProtocol: AnyObject, Sendable {
     func clientOs()  -> String
     
     /**
-     * 配置或清除设备的局域网唤醒（Wake-on-LAN）MAC 与广播参数。
-     */
-    func configureDeviceWol(deviceId: String, macAddress: String?, broadcastAddr: String?, port: Int32?) async throws  -> MobileDeviceItem
-    
-    /**
      * 发起远程桌面全功能会话并返回 `MobileRemoteSession` 控制句柄。
      */
     func connectSession(req: MobileConnectRequest, listener: MobileSessionListener) async throws  -> MobileRemoteSession
@@ -705,11 +700,6 @@ public protocol MobileCoreRuntimeProtocol: AnyObject, Sendable {
      * 一键优雅断开全部活跃远控会话（供前台服务 `onTaskRemoved` 兜底调用）。
      */
     func disconnectAllSessions(reason: String) async 
-    
-    /**
-     * 导出脱敏诊断报告文本。
-     */
-    func exportDiagnosticLogs()  -> String
     
     /**
      * 返回合并后的「设备」列表（收藏置顶 -> 在线优先，绝不含本机自身）。
@@ -795,11 +785,6 @@ public protocol MobileCoreRuntimeProtocol: AnyObject, Sendable {
      * 立即向自建服刷新本机主控状态并拉取最新受控电脑列表。
      */
     func syncAccountDevices() async throws  -> [MobileDeviceItem]
-    
-    /**
-     * 向配置了 WoL 的离线电脑发送 102 字节唤醒魔术包。
-     */
-    func wakeDevice(deviceId: String) async throws 
     
 }
 /**
@@ -919,25 +904,6 @@ open func clientOs() -> String  {
 }
     
     /**
-     * 配置或清除设备的局域网唤醒（Wake-on-LAN）MAC 与广播参数。
-     */
-open func configureDeviceWol(deviceId: String, macAddress: String?, broadcastAddr: String?, port: Int32?)async throws  -> MobileDeviceItem  {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_configure_device_wol(
-                        self.uniffiCloneHandle(),FfiConverterString.lower(deviceId),FfiConverterOptionString.lower(macAddress),FfiConverterOptionString.lower(broadcastAddr),FfiConverterOptionInt32.lower(port)
-                )
-            },
-            pollFunc: ffi_nndesk_mobile_core_rust_future_poll_rust_buffer,
-            completeFunc: ffi_nndesk_mobile_core_rust_future_complete_rust_buffer,
-            freeFunc: ffi_nndesk_mobile_core_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterTypeMobileDeviceItem_lift,
-            errorHandler: FfiConverterTypeMobileError_lift
-        )
-}
-    
-    /**
      * 发起远程桌面全功能会话并返回 `MobileRemoteSession` 控制句柄。
      */
 open func connectSession(req: MobileConnectRequest, listener: MobileSessionListener)async throws  -> MobileRemoteSession  {
@@ -993,18 +959,6 @@ open func disconnectAllSessions(reason: String)async   {
             errorHandler: nil
             
         )
-}
-    
-    /**
-     * 导出脱敏诊断报告文本。
-     */
-open func exportDiagnosticLogs() -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_export_diagnostic_logs(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
 }
     
     /**
@@ -1270,25 +1224,6 @@ open func syncAccountDevices()async throws  -> [MobileDeviceItem]  {
             completeFunc: ffi_nndesk_mobile_core_rust_future_complete_rust_buffer,
             freeFunc: ffi_nndesk_mobile_core_rust_future_free_rust_buffer,
             liftFunc: FfiConverterSequenceTypeMobileDeviceItem.lift,
-            errorHandler: FfiConverterTypeMobileError_lift
-        )
-}
-    
-    /**
-     * 向配置了 WoL 的离线电脑发送 102 字节唤醒魔术包。
-     */
-open func wakeDevice(deviceId: String)async throws   {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_wake_device(
-                        self.uniffiCloneHandle(),FfiConverterString.lower(deviceId)
-                )
-            },
-            pollFunc: ffi_nndesk_mobile_core_rust_future_poll_void,
-            completeFunc: ffi_nndesk_mobile_core_rust_future_complete_void,
-            freeFunc: ffi_nndesk_mobile_core_rust_future_free_void,
-            liftFunc: { $0 },
             errorHandler: FfiConverterTypeMobileError_lift
         )
 }
@@ -4143,10 +4078,6 @@ public struct MobileDeviceItem: Equatable, Hashable {
     public var favorite: Bool
     public var lanAddresses: [String]
     public var relayUrl: String?
-    public var hasWol: Bool
-    public var wolMac: String?
-    public var wolBroadcast: String?
-    public var wolPort: Int32?
     public var sameAccountTrusted: Bool
     public var lastSeenUnixSecs: Int64?
 
@@ -4155,7 +4086,7 @@ public struct MobileDeviceItem: Equatable, Hashable {
     public init(deviceId: String, name: String, 
         /**
          * 自定义 ID（alias，如 `666`），未设置时为 `None`；卡片据此在电脑名下显示 ID。
-         */customAlias: String?, endpointId: String, shortEndpointId: String, os: MobileDeviceOs, status: MobileDeviceStatus, discoverySource: MobileDiscoverySource, favorite: Bool, lanAddresses: [String], relayUrl: String?, hasWol: Bool, wolMac: String?, wolBroadcast: String?, wolPort: Int32?, sameAccountTrusted: Bool, lastSeenUnixSecs: Int64?) {
+         */customAlias: String?, endpointId: String, shortEndpointId: String, os: MobileDeviceOs, status: MobileDeviceStatus, discoverySource: MobileDiscoverySource, favorite: Bool, lanAddresses: [String], relayUrl: String?, sameAccountTrusted: Bool, lastSeenUnixSecs: Int64?) {
         self.deviceId = deviceId
         self.name = name
         self.customAlias = customAlias
@@ -4167,10 +4098,6 @@ public struct MobileDeviceItem: Equatable, Hashable {
         self.favorite = favorite
         self.lanAddresses = lanAddresses
         self.relayUrl = relayUrl
-        self.hasWol = hasWol
-        self.wolMac = wolMac
-        self.wolBroadcast = wolBroadcast
-        self.wolPort = wolPort
         self.sameAccountTrusted = sameAccountTrusted
         self.lastSeenUnixSecs = lastSeenUnixSecs
     }
@@ -4202,10 +4129,6 @@ public struct FfiConverterTypeMobileDeviceItem: FfiConverterRustBuffer {
                 favorite: FfiConverterBool.read(from: &buf), 
                 lanAddresses: FfiConverterSequenceString.read(from: &buf), 
                 relayUrl: FfiConverterOptionString.read(from: &buf), 
-                hasWol: FfiConverterBool.read(from: &buf), 
-                wolMac: FfiConverterOptionString.read(from: &buf), 
-                wolBroadcast: FfiConverterOptionString.read(from: &buf), 
-                wolPort: FfiConverterOptionInt32.read(from: &buf), 
                 sameAccountTrusted: FfiConverterBool.read(from: &buf), 
                 lastSeenUnixSecs: FfiConverterOptionInt64.read(from: &buf)
         )
@@ -4223,10 +4146,6 @@ public struct FfiConverterTypeMobileDeviceItem: FfiConverterRustBuffer {
         FfiConverterBool.write(value.favorite, into: &buf)
         FfiConverterSequenceString.write(value.lanAddresses, into: &buf)
         FfiConverterOptionString.write(value.relayUrl, into: &buf)
-        FfiConverterBool.write(value.hasWol, into: &buf)
-        FfiConverterOptionString.write(value.wolMac, into: &buf)
-        FfiConverterOptionString.write(value.wolBroadcast, into: &buf)
-        FfiConverterOptionInt32.write(value.wolPort, into: &buf)
         FfiConverterBool.write(value.sameAccountTrusted, into: &buf)
         FfiConverterOptionInt64.write(value.lastSeenUnixSecs, into: &buf)
     }
@@ -7632,9 +7551,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_client_os() != 4581) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_configure_device_wol() != 18972) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_connect_session() != 40631) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -7642,9 +7558,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_disconnect_all_sessions() != 39956) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_export_diagnostic_logs() != 25243) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_list_devices() != 5804) {
@@ -7696,9 +7609,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_sync_account_devices() != 22651) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_wake_device() != 20512) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_adjust_remote_font_zoom() != 34060) {

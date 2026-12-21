@@ -20,7 +20,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     error::MobileError,
-    security_adapter::DiagnosticLogBuffer,
     server_client::{MobileServerClient, parse_pem_certs_to_der},
     types::{MobileAccountSnapshot, MobileServerProbe},
 };
@@ -84,7 +83,6 @@ pub struct MobileAccountManager {
     pub(super) api: MobileServerClient,
     pub(super) vault: Arc<EncryptedSecretVault>,
     pub(super) device_repo: Arc<SqliteDeviceRepository>,
-    pub(super) diagnostics: Arc<DiagnosticLogBuffer>,
     pub(super) local_endpoint: EndpointIdentity,
     pub(super) client_os: String,
     pub(super) state: Mutex<AccountMemoryState>,
@@ -95,7 +93,6 @@ impl MobileAccountManager {
     pub fn new(
         vault: Arc<EncryptedSecretVault>,
         device_repo: Arc<SqliteDeviceRepository>,
-        diagnostics: Arc<DiagnosticLogBuffer>,
         local_endpoint: EndpointIdentity,
         client_os: String,
     ) -> Result<Self, MobileError> {
@@ -103,7 +100,6 @@ impl MobileAccountManager {
             api: MobileServerClient::new(&[])?,
             vault,
             device_repo,
-            diagnostics,
             local_endpoint,
             client_os,
             state: Mutex::new(AccountMemoryState::default()),
@@ -203,16 +199,10 @@ impl MobileAccountManager {
                 };
                 if still_same_token {
                     let _ = self.clear_local_session().await;
-                    self.diagnostics
-                        .record("account", "已保存的账号令牌失效，已自动退出");
                 }
                 false
             }
-            Err(err) => {
-                self.diagnostics
-                    .record("account", format!("启动恢复账号暂未连通服务器：{err}"));
-                false
-            }
+            Err(_) => false,
         }
     }
 
@@ -371,8 +361,6 @@ impl MobileAccountManager {
             let _ = client.logout(&sess.server_url, &sess.token).await;
         }
         self.clear_local_session().await?;
-        self.diagnostics
-            .record("account", "已退出自建服账号并吊销本机主控信任节点");
         Ok(())
     }
 }

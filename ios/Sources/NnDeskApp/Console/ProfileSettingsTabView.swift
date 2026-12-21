@@ -6,7 +6,7 @@ import SwiftUI
 /// Tab 3「我的」与设置页：
 /// - 自建 `nndesk-server` 登录/注册/连通测速/一键同步/二次确认登出吊销凭证；
 /// - 外观主题、减动效、默认操控模式与远控会话偏好；
-/// - 点击一键复制本机主控标识与 `ShareLink` 导出诊断日志。
+/// - 点击一键复制本机主控标识。
 @MainActor
 public struct ProfileSettingsTabView: View {
     @Environment(\.nnDeskColors) private var colors
@@ -393,14 +393,6 @@ public struct ProfileSettingsTabView: View {
                 )
             )
 
-            PreferenceToggleRow(
-                title: "减少动态效果",
-                subtitle: "关闭页面与面板过渡动画，采用瞬时切换",
-                isOn: Binding(
-                    get: { store.settings.reduceMotion },
-                    set: { val in store.updateSettings { $0.reduceMotion = val } }
-                )
-            )
         }
         .padding(16)
         .background(cardShape.fill(colors.surface))

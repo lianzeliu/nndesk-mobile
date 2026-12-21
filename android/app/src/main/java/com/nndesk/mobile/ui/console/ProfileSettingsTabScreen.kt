@@ -364,14 +364,6 @@ fun ProfileSettingsTabScreen(
                     bridge.updatePreferences { it.copy(autoReadClipboardTicket = checked) }
                 },
             )
-            SettingSwitchRow(
-                title = "减少动态效果",
-                subtitle = "关闭过渡动画以获得瞬时界面切换",
-                checked = prefs.reduceMotion,
-                onCheckedChange = { checked ->
-                    bridge.updatePreferences { it.copy(reduceMotion = checked) }
-                },
-            )
         }
 
         // 3. 网络与安全分组
@@ -426,11 +418,6 @@ fun ProfileSettingsTabScreen(
                 )
             }
 
-            OutlineActionButton(
-                text = "导出并分享诊断日志",
-                onClick = bridge::exportAndShareDiagnostics,
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
 
         Text(

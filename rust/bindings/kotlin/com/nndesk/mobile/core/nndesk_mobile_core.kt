@@ -884,15 +884,11 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_client_os(
     ): Int
-    external fun uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_configure_device_wol(
-    ): Int
     external fun uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_connect_session(
     ): Int
     external fun uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_delete_device(
     ): Int
     external fun uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_disconnect_all_sessions(
-    ): Int
-    external fun uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_export_diagnostic_logs(
     ): Int
     external fun uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_list_devices(
     ): Int
@@ -927,8 +923,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_set_device_favorite(
     ): Int
     external fun uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_sync_account_devices(
-    ): Int
-    external fun uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_wake_device(
     ): Int
     external fun uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_adjust_remote_font_zoom(
     ): Int
@@ -1089,16 +1083,12 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_client_os(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
-    external fun uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_configure_device_wol(`ptr`: Long,`deviceId`: RustBuffer.ByValue,`macAddress`: RustBuffer.ByValue,`broadcastAddr`: RustBuffer.ByValue,`port`: RustBuffer.ByValue,
-    ): Long
     external fun uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_connect_session(`ptr`: Long,`req`: RustBuffer.ByValue,`listener`: Long,
     ): Long
     external fun uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_delete_device(`ptr`: Long,`deviceId`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_disconnect_all_sessions(`ptr`: Long,`reason`: RustBuffer.ByValue,
     ): Long
-    external fun uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_export_diagnostic_logs(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
     external fun uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_list_devices(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_list_recent_peers(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -1132,8 +1122,6 @@ internal object UniffiLib {
     external fun uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_set_device_favorite(`ptr`: Long,`deviceId`: RustBuffer.ByValue,`favorite`: Byte,
     ): Long
     external fun uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_sync_account_devices(`ptr`: Long,
-    ): Long
-    external fun uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_wake_device(`ptr`: Long,`deviceId`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_nndesk_mobile_core_fn_clone_mobileremotesession(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
@@ -1431,9 +1419,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_client_os() and 0xFFFF) != 4581) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_configure_device_wol() and 0xFFFF) != 18972) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_connect_session() and 0xFFFF) != 40631) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1441,9 +1426,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_disconnect_all_sessions() and 0xFFFF) != 39956) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_export_diagnostic_logs() and 0xFFFF) != 25243) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_list_devices() and 0xFFFF) != 5804) {
@@ -1495,9 +1477,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_sync_account_devices() and 0xFFFF) != 22651) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_wake_device() and 0xFFFF) != 20512) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_adjust_remote_font_zoom() and 0xFFFF) != 34060) {
@@ -2248,11 +2227,6 @@ public interface MobileCoreRuntimeInterface {
     fun `clientOs`(): kotlin.String
     
     /**
-     * 配置或清除设备的局域网唤醒（Wake-on-LAN）MAC 与广播参数。
-     */
-    suspend fun `configureDeviceWol`(`deviceId`: kotlin.String, `macAddress`: kotlin.String?, `broadcastAddr`: kotlin.String?, `port`: kotlin.Int?): MobileDeviceItem
-    
-    /**
      * 发起远程桌面全功能会话并返回 `MobileRemoteSession` 控制句柄。
      */
     suspend fun `connectSession`(`req`: MobileConnectRequest, `listener`: MobileSessionListener): MobileRemoteSession
@@ -2266,11 +2240,6 @@ public interface MobileCoreRuntimeInterface {
      * 一键优雅断开全部活跃远控会话（供前台服务 `onTaskRemoved` 兜底调用）。
      */
     suspend fun `disconnectAllSessions`(`reason`: kotlin.String)
-    
-    /**
-     * 导出脱敏诊断报告文本。
-     */
-    fun `exportDiagnosticLogs`(): kotlin.String
     
     /**
      * 返回合并后的「设备」列表（收藏置顶 -> 在线优先，绝不含本机自身）。
@@ -2356,11 +2325,6 @@ public interface MobileCoreRuntimeInterface {
      * 立即向自建服刷新本机主控状态并拉取最新受控电脑列表。
      */
     suspend fun `syncAccountDevices`(): List<MobileDeviceItem>
-    
-    /**
-     * 向配置了 WoL 的离线电脑发送 102 字节唤醒魔术包。
-     */
-    suspend fun `wakeDevice`(`deviceId`: kotlin.String)
     
     companion object
 }
@@ -2540,34 +2504,6 @@ open class MobileCoreRuntime: Disposable, AutoCloseable, MobileCoreRuntimeInterf
 
     
     /**
-     * 配置或清除设备的局域网唤醒（Wake-on-LAN）MAC 与广播参数。
-     */
-    @Throws(MobileException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `configureDeviceWol`(`deviceId`: kotlin.String, `macAddress`: kotlin.String?, `broadcastAddr`: kotlin.String?, `port`: kotlin.Int?) : MobileDeviceItem {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_configure_device_wol(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`deviceId`),
-        FfiConverterOptionalString.lower(`macAddress`),
-        FfiConverterOptionalString.lower(`broadcastAddr`),
-        FfiConverterOptionalInt.lower(`port`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_nndesk_mobile_core_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_nndesk_mobile_core_rust_future_complete_rust_buffer(future, continuation) },
-        { future -> UniffiLib.ffi_nndesk_mobile_core_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterTypeMobileDeviceItem.lift(it) },
-        // Error FFI converter
-        MobileException.ErrorHandler,
-    )
-    }
-
-    
-    /**
      * 发起远程桌面全功能会话并返回 `MobileRemoteSession` 控制句柄。
      */
     @Throws(MobileException::class)
@@ -2641,22 +2577,6 @@ open class MobileCoreRuntime: Disposable, AutoCloseable, MobileCoreRuntimeInterf
         UniffiNullRustCallStatusErrorHandler,
     )
     }
-
-    
-    /**
-     * 导出脱敏诊断报告文本。
-     */override fun `exportDiagnosticLogs`(): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_export_diagnostic_logs(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
 
     
     /**
@@ -3015,32 +2935,6 @@ open class MobileCoreRuntime: Disposable, AutoCloseable, MobileCoreRuntimeInterf
         { future -> UniffiLib.ffi_nndesk_mobile_core_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterSequenceTypeMobileDeviceItem.lift(it) },
-        // Error FFI converter
-        MobileException.ErrorHandler,
-    )
-    }
-
-    
-    /**
-     * 向配置了 WoL 的离线电脑发送 102 字节唤醒魔术包。
-     */
-    @Throws(MobileException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `wakeDevice`(`deviceId`: kotlin.String) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_wake_device(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`deviceId`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_nndesk_mobile_core_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_nndesk_mobile_core_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_nndesk_mobile_core_rust_future_free_void(future) },
-        // lift function
-        { },
-        
         // Error FFI converter
         MobileException.ErrorHandler,
     )
@@ -6792,14 +6686,6 @@ data class MobileDeviceItem (
     , 
     var `relayUrl`: kotlin.String?
     , 
-    var `hasWol`: kotlin.Boolean
-    , 
-    var `wolMac`: kotlin.String?
-    , 
-    var `wolBroadcast`: kotlin.String?
-    , 
-    var `wolPort`: kotlin.Int?
-    , 
     var `sameAccountTrusted`: kotlin.Boolean
     , 
     var `lastSeenUnixSecs`: kotlin.Long?
@@ -6831,10 +6717,6 @@ public object FfiConverterTypeMobileDeviceItem: FfiConverterRustBuffer<MobileDev
             FfiConverterSequenceString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterOptionalInt.read(buf),
-            FfiConverterBoolean.read(buf),
             FfiConverterOptionalLong.read(buf),
         )
     }
@@ -6851,10 +6733,6 @@ public object FfiConverterTypeMobileDeviceItem: FfiConverterRustBuffer<MobileDev
             FfiConverterBoolean.allocationSize(value.`favorite`) +
             FfiConverterSequenceString.allocationSize(value.`lanAddresses`) +
             FfiConverterOptionalString.allocationSize(value.`relayUrl`) +
-            FfiConverterBoolean.allocationSize(value.`hasWol`) +
-            FfiConverterOptionalString.allocationSize(value.`wolMac`) +
-            FfiConverterOptionalString.allocationSize(value.`wolBroadcast`) +
-            FfiConverterOptionalInt.allocationSize(value.`wolPort`) +
             FfiConverterBoolean.allocationSize(value.`sameAccountTrusted`) +
             FfiConverterOptionalLong.allocationSize(value.`lastSeenUnixSecs`)
     )
@@ -6871,10 +6749,6 @@ public object FfiConverterTypeMobileDeviceItem: FfiConverterRustBuffer<MobileDev
             FfiConverterBoolean.write(value.`favorite`, buf)
             FfiConverterSequenceString.write(value.`lanAddresses`, buf)
             FfiConverterOptionalString.write(value.`relayUrl`, buf)
-            FfiConverterBoolean.write(value.`hasWol`, buf)
-            FfiConverterOptionalString.write(value.`wolMac`, buf)
-            FfiConverterOptionalString.write(value.`wolBroadcast`, buf)
-            FfiConverterOptionalInt.write(value.`wolPort`, buf)
             FfiConverterBoolean.write(value.`sameAccountTrusted`, buf)
             FfiConverterOptionalLong.write(value.`lastSeenUnixSecs`, buf)
     }

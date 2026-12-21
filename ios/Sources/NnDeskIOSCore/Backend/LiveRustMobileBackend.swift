@@ -86,9 +86,6 @@ final class MasterKeyProviderBridge: MobileMasterKeyProvider {
 /// 真实连接 `nndesk-mobile-core` Rust 静态库 / `.xcframework` 的生产后端。
 public final class LiveRustMobileBackend: MobileBackendProtocol, @unchecked Sendable {
     private let runtime: MobileCoreRuntime
-    private let prefsFileURL: URL
-    private let lock = NSLock()
-    private var reduceMotionFlag: Bool
 
     /// 在后台线程初始化 `MobileCoreRuntime`，显式绑定 `clientOs = "ios"`。
     public init(
@@ -108,8 +105,6 @@ public final class LiveRustMobileBackend: MobileBackendProtocol, @unchecked Send
         )
         let keyBridge = MasterKeyProviderBridge(storage: masterKeyStorage)
         self.runtime = try MobileCoreRuntime.create(config: config, keyProvider: keyBridge)
-        self.prefsFileURL = URL(fileURLWithPath: filesDir).appendingPathComponent("ios_ui_prefs.json")
-        self.reduceMotionFlag = Self.readReduceMotion(from: self.prefsFileURL)
     }
 
     /// 返回底层 Rust 运行时实际上报的操作系统标识（供集成测试核验 `"ios"`）。
@@ -165,20 +160,7 @@ public final class LiveRustMobileBackend: MobileBackendProtocol, @unchecked Send
         LiveRustTypeMappers.toDeviceItem(try await runtime.setDeviceFavorite(deviceId: deviceId, favorite: favorite))
     }
 
-    public func configureDeviceWol(deviceId: String, macAddress: String?, broadcastAddr: String?, port: Int?) async throws -> DeviceItem {
-        LiveRustTypeMappers.toDeviceItem(
-            try await runtime.configureDeviceWol(
-                deviceId: deviceId,
-                macAddress: macAddress,
-                broadcastAddr: broadcastAddr,
-                port: port.map(Int32.init)
-            )
-        )
-    }
 
-    public func wakeDevice(deviceId: String) async throws {
-        try await runtime.wakeDevice(deviceId: deviceId)
-    }
 
     public func deleteDevice(deviceId: String) async throws -> Bool {
         try await runtime.deleteDevice(deviceId: deviceId)
@@ -217,23 +199,16 @@ public final class LiveRustMobileBackend: MobileBackendProtocol, @unchecked Send
         LiveRustTypeMappers.toAccountSnapshot(runtime.accountSnapshot())
     }
 
+
     public func loadSettings() -> AppPreferences {
-        lock.lock()
-        let rm = reduceMotionFlag
-        lock.unlock()
-        return LiveRustTypeMappers.toAppPreferences(runtime.loadSettings(), reduceMotion: rm)
+        LiveRustTypeMappers.toAppPreferences(runtime.loadSettings())
     }
 
     public func saveSettings(_ settings: AppPreferences) throws -> AppPreferences {
-        lock.lock()
-        reduceMotionFlag = settings.reduceMotion
-        Self.writeReduceMotion(settings.reduceMotion, to: prefsFileURL)
-        lock.unlock()
         let saved = try runtime.saveSettings(settings: LiveRustTypeMappers.fromAppPreferences(settings))
-        return LiveRustTypeMappers.toAppPreferences(saved, reduceMotion: settings.reduceMotion)
+        return LiveRustTypeMappers.toAppPreferences(saved)
     }
 
-    public func exportDiagnosticLogs() -> String { runtime.exportDiagnosticLogs() }
 
     public func connectSession(request: SessionConnectRequest, callbacks: RemoteSessionCallbacks) async throws -> any RemoteSessionClientProtocol {
         let listener = RustSessionListenerBridge(callbacks: callbacks)
@@ -260,16 +235,5 @@ public final class LiveRustMobileBackend: MobileBackendProtocol, @unchecked Send
         return LiveRustFileTransferAdapter(inner: client)
     }
 
-    private static func readReduceMotion(from url: URL) -> Bool {
-        guard let data = try? Data(contentsOf: url),
-              let dict = try? JSONDecoder().decode([String: Bool].self, from: data)
-        else { return false }
-        return dict["reduceMotion"] ?? false
-    }
 
-    private static func writeReduceMotion(_ value: Bool, to url: URL) {
-        if let data = try? JSONEncoder().encode(["reduceMotion": value]) {
-            try? data.write(to: url, options: .atomic)
-        }
-    }
 }

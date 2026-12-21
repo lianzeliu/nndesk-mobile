@@ -161,35 +161,7 @@ public final class ConsoleStore {
         }
     }
 
-    public func configureWol(deviceId: String, macAddress: String?, broadcastAddr: String?, port: Int?) async -> Bool {
-        guard let backend else { return false }
-        do {
-            let updated = try await backend.configureDeviceWol(
-                deviceId: deviceId,
-                macAddress: macAddress,
-                broadcastAddr: broadcastAddr,
-                port: port
-            )
-            replaceDeviceInList(updated)
-            onToast?(updated.hasWol ? "已保存远程开机 MAC 配置" : "已清除远程开机配置", .success)
-            return true
-        } catch {
-            onToast?(LiveRustTypeMappers.describeError(error), .error)
-            return false
-        }
-    }
 
-    public func wakeDevice(deviceId: String) async -> Bool {
-        guard let backend else { return false }
-        do {
-            try await backend.wakeDevice(deviceId: deviceId)
-            onToast?("已发送 Wake-on-LAN 唤醒魔术包", .success)
-            return true
-        } catch {
-            onToast?(LiveRustTypeMappers.describeError(error), .error)
-            return false
-        }
-    }
 
     public func deleteDevice(deviceId: String) async -> Bool {
         guard let backend else { return false }

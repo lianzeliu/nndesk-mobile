@@ -13,7 +13,7 @@ pub use self::helpers_addr::{
 use std::sync::Arc;
 
 use nndesk_application::ports::storage::{DeviceRepository, SettingsStore};
-use nndesk_domain::{Device, DeviceStatus, MacAddress, WakeOnLanConfig};
+use nndesk_domain::{Device, DeviceStatus};
 
 use crate::{
     error::MobileError,
@@ -37,33 +37,20 @@ impl MobileCoreRuntime {
 
     /// 后台执行 Wi-Fi ↔ 5G 切网端点重绑与活跃远控会话平滑重连。
     pub(crate) fn handle_network_changed_bg(self: Arc<Self>) {
-        self.diagnostics.record(
-            "network",
-            "收到宿主网络切换通知，启动端点重绑与会话平滑重连",
-        );
         let rt_clone = Arc::clone(&self);
         self.tokio_rt.spawn(async move {
             rt_clone.lightweight_pool.clear_all().await;
             let (policy, hint) = rt_clone.effective_relay_policy_and_hint();
-            if let Err(err) = rt_clone.transport_hub.force_rebind(policy, hint).await {
-                rt_clone
-                    .diagnostics
-                    .record("network", format!("切网重绑端点异常：{err}"));
-            }
+            let _ = rt_clone.transport_hub.force_rebind(policy, hint).await;
             // 重绑后本机直连地址已变：已登录则立即同步一次，把新地址上报
             // 服务端并刷新主机列表，否则对端仍按旧地址找本机。
             if rt_clone.account.snapshot().signed_in {
                 let dev_name = rt_clone.current_device_name();
                 let local_addr = rt_clone.transport_hub.local_peer_address();
-                if let Err(err) = rt_clone
+                let _ = rt_clone
                     .account
                     .sync_devices_internal(&dev_name, &local_addr)
-                    .await
-                {
-                    rt_clone
-                        .diagnostics
-                        .record("network", format!("切网后账号同步异常：{err}"));
-                }
+                    .await;
             }
             for sess in rt_clone.live_sessions() {
                 let _ = sess.trigger_network_reconnect().await;
@@ -130,52 +117,6 @@ impl MobileCoreRuntime {
             hint.and_then(|h| h.relay_url),
             trusted,
         ))
-    }
-
-    pub(crate) async fn configure_device_wol_inner(
-        &self,
-        device_id: &str,
-        mac_address: Option<String>,
-        broadcast_addr: Option<String>,
-        port: Option<i32>,
-    ) -> Result<MobileDeviceItem, MobileError> {
-        let id = parse_device_uuid(device_id)?;
-        let wol = match mac_address
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            Some(raw_mac) => {
-                let mac = MacAddress::parse(raw_mac)?;
-                let mut cfg = WakeOnLanConfig::new(mac);
-                if let Some(b) = broadcast_addr.filter(|s| !s.trim().is_empty()) {
-                    cfg.broadcast_addr = b.trim().to_owned();
-                }
-                if let Some(p) = port.filter(|&p| (1..=65535).contains(&p)) {
-                    cfg.port = p as u16;
-                }
-                cfg.validate()?;
-                Some(cfg)
-            }
-            None => None,
-        };
-        let updated = self.directory.configure_wol(id, wol).await?;
-        let (hint, trusted) = self
-            .account
-            .lookup_peer_context(updated.endpoint_id.as_str());
-        Ok(MobileDeviceItem::from_domain(
-            &updated,
-            hint.and_then(|h| h.relay_url),
-            trusted,
-        ))
-    }
-
-    pub(crate) async fn wake_device_inner(&self, device_id: &str) -> Result<(), MobileError> {
-        let id = parse_device_uuid(device_id)?;
-        self.directory.wake_device(id).await?;
-        self.diagnostics
-            .record("wol", format!("已发送局域网唤醒魔术包 device_id={id}"));
-        Ok(())
     }
 
     pub(crate) async fn delete_device_inner(&self, device_id: &str) -> Result<bool, MobileError> {

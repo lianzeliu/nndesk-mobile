@@ -8,8 +8,7 @@ use nndesk_application::ports::{
     transport::PeerAddress,
 };
 use nndesk_domain::{
-    Device, DeviceDiscoverySource, DeviceOs, DeviceStatus, EndpointIdentity, MacAddress,
-    WakeOnLanConfig,
+    Device, DeviceDiscoverySource, DeviceOs, DeviceStatus, EndpointIdentity,
 };
 
 use super::{MOBILE_ACCOUNT_VAULT_KEY, MobileAccountManager, StoredMobileAccount};
@@ -81,10 +80,6 @@ impl MobileAccountManager {
 
         let legacy_mode = outcome == ControllerRegisterOutcome::LegacyServerFallback;
         if legacy_mode {
-            self.diagnostics.record(
-                "account",
-                "自建服务端拒绝移动端 controller 注册，已降级为兼容旧服只读列表模式（请升级 nndesk-server 至 v0.1.1+ 开启同账号免密直连）",
-            );
         }
 
         let now_secs = Utc::now().timestamp();
@@ -125,15 +120,11 @@ impl MobileAccountManager {
 
         if let Some(updated) = updated_to_persist
             && let Ok(encoded) = serde_json::to_vec(&updated)
-            && let Err(err) = self
+            && let Err(_) = self
                 .vault
                 .store_secret(MOBILE_ACCOUNT_VAULT_KEY, &encoded)
                 .await
         {
-            self.diagnostics.record(
-                "account",
-                format!("持久化账号同步与免密信任快照失败：{err}"),
-            );
         }
         Ok(())
     }
@@ -176,10 +167,6 @@ impl MobileAccountManager {
         self.vault
             .store_secret(MOBILE_ACCOUNT_VAULT_KEY, &encoded)
             .await?;
-        self.diagnostics.record(
-            "account",
-            format!("账号 {} 鉴权完成并已保存会话凭据", stored.username),
-        );
         Ok(())
     }
 
@@ -253,19 +240,6 @@ impl MobileAccountManager {
         if dto.online {
             device.last_seen_at = Some(now);
         }
-        if let Some(raw_mac) = dto.wol_mac.as_deref()
-            && let Ok(mac) = MacAddress::parse(raw_mac)
-        {
-            let mut wol = WakeOnLanConfig::new(mac);
-            if let Some(bcast) = dto
-                .wol_broadcast
-                .as_deref()
-                .filter(|s| !s.trim().is_empty())
-            {
-                wol.broadcast_addr = bcast.trim().to_owned();
-            }
-            let _ = device.set_wol(Some(wol), now);
-        }
         // 同步服务端自定义 ID 到本地记录，设备卡片据此在电脑名下显示 ID。
         // 本函数只处理账号同步集内的设备，alias 以服务端为准：服务端为空
         // （ID 已被清除）时本地旧 ID 一并清掉，避免仍显示旧 ID。
@@ -338,13 +312,11 @@ impl MobileAccountManager {
 
         if let Some(updated) = updated_to_persist
             && let Ok(encoded) = serde_json::to_vec(&updated)
-            && let Err(err) = self
+            && let Err(_) = self
                 .vault
                 .store_secret(MOBILE_ACCOUNT_VAULT_KEY, &encoded)
                 .await
         {
-            self.diagnostics
-                .record("account", format!("持久化刷新后的 QAD 证书提示失败：{err}"));
         }
     }
 

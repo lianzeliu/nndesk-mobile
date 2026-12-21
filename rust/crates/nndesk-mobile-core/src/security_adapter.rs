@@ -1,15 +1,13 @@
-//! 移动端跨语言安全密钥库（Android Keystore / iOS Keychain）主密钥提供器适配层、移动端补充偏好存储与脱敏诊断日志缓冲。
+//! 移动端跨语言安全密钥库（Android Keystore / iOS Keychain）主密钥提供器适配层、移动端补充偏好存储。
 //!
 //! @author kongweiguang
 
 use std::{
-    collections::VecDeque,
     fs,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::Arc,
 };
 
-use chrono::Utc;
 use nndesk_infrastructure::{InfraError, MasterKeyProvider};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
@@ -21,8 +19,6 @@ use crate::{
 
 /// Vault 主密钥固定字节长度（256-bit）。
 const MASTER_KEY_LEN: usize = 32;
-/// 内存脱敏诊断日志环形缓冲最大保留行数。
-const MAX_DIAGNOSTIC_LINES: usize = 400;
 
 /// 将 UniFFI 注入的 `MobileMasterKeyProvider`（底层由 Android Keystore 或 iOS Keychain 安全封装）
 /// 适配为 `nndesk-infrastructure::MasterKeyProvider`。
@@ -186,48 +182,3 @@ impl MobileExtraPrefs {
     }
 }
 
-/// 线程安全的内存环形脱敏诊断日志收集器，供「我的 -> 导出诊断日志」直接生成可读排查报告。
-#[derive(Default)]
-pub struct DiagnosticLogBuffer {
-    lines: Mutex<VecDeque<String>>,
-}
-
-impl DiagnosticLogBuffer {
-    /// 创建空的诊断日志缓冲。
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// 追加一条带 UTC 时间戳的诊断记录（调用方不得传入明文 Token、密码或 PIN）。
-    pub fn record(&self, category: &str, message: impl AsRef<str>) {
-        let entry = format!(
-            "[{}] [{}] {}",
-            Utc::now().to_rfc3339(),
-            category,
-            message.as_ref()
-        );
-        let mut guard = self.lines.lock().unwrap_or_else(|p| p.into_inner());
-        if guard.len() >= MAX_DIAGNOSTIC_LINES {
-            guard.pop_front();
-        }
-        guard.push_back(entry);
-    }
-
-    /// 导出包含版本、平台与最近事件序列的完整脱敏诊断文本。
-    pub fn export_report(&self, local_endpoint_short: &str, relay_summary: &str) -> String {
-        let guard = self.lines.lock().unwrap_or_else(|p| p.into_inner());
-        let mut out = String::new();
-        out.push_str("=== nnDesk Mobile Diagnostic Report ===\n");
-        out.push_str(&format!("version: {}\n", env!("CARGO_PKG_VERSION")));
-        out.push_str(&format!("target_os: {}\n", std::env::consts::OS));
-        out.push_str(&format!("target_arch: {}\n", std::env::consts::ARCH));
-        out.push_str(&format!("endpoint: {local_endpoint_short}\n"));
-        out.push_str(&format!("relay: {relay_summary}\n"));
-        out.push_str("--- recent events ---\n");
-        for line in guard.iter() {
-            out.push_str(line);
-            out.push('\n');
-        }
-        out
-    }
-}

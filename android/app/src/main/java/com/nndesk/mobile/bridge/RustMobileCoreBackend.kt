@@ -135,31 +135,7 @@ class RustMobileCoreBackend(
         }
     }
 
-    override fun configureDeviceWol(
-        deviceId: String,
-        macAddress: String,
-        broadcastAddr: String,
-        port: Int,
-    ) {
-        scope.launch {
-            val macOpt = macAddress.trim().ifEmpty { null }
-            val bcastOpt = broadcastAddr.trim().ifEmpty { null }
-            runCatching { runtime.configureDeviceWol(deviceId, macOpt, bcastOpt, port) }
-                .onSuccess {
-                    reloadSnapshotFromCore(autoSelectFirstOnline = false)
-                    emitBanner("已保存远程开机物理地址", isError = false)
-                }
-                .onFailure { emitBanner(readableError(it), isError = true) }
-        }
-    }
 
-    override fun wakeDevice(deviceId: String) {
-        scope.launch {
-            runCatching { runtime.wakeDevice(deviceId) }
-                .onSuccess { emitBanner("已发送 WoL 唤醒指令，等待电脑上线…", isError = false) }
-                .onFailure { emitBanner(readableError(it), isError = true) }
-        }
-    }
 
     /** 与详情页共用端点归属判定，避免删除正在连接的设备。 */
     override fun deleteDevice(deviceId: String) {
@@ -257,7 +233,6 @@ class RustMobileCoreBackend(
     override fun logoutAccount() =
         accountCoordinator.logoutAccount()
 
-    override fun exportDiagnosticLogs(): String = runtime.exportDiagnosticLogs()
 
     override fun openRemoteSession(
         params: ConnectSessionParams,

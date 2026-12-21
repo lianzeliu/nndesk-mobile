@@ -76,7 +76,6 @@ internal fun DeviceDetailScreen(
     var showMoreDrawer by remember(device.deviceId) { mutableStateOf(false) }
     var showRenameDialog by remember(device.deviceId) { mutableStateOf(false) }
     var showDeleteConfirm by remember(device.deviceId, activeSessionForThisPeer) { mutableStateOf(false) }
-    var showWolDialog by remember(device.deviceId) { mutableStateOf(false) }
     var pendingPowerConfirm by remember(device.deviceId, reachable) { mutableStateOf<RemotePowerCommand?>(null) }
     var pendingCredentialAction by remember(device.deviceId, device.endpointId, reachable) {
         mutableStateOf<PendingDeviceCredentialAction?>(null)
@@ -122,7 +121,6 @@ internal fun DeviceDetailScreen(
             onRefreshAll = { bridge.refreshDevices() },
             onRename = { showRenameDialog = true },
             onToggleFavorite = { bridge.setDeviceFavorite(device.deviceId, !device.favorite) },
-            onConfigureWol = { showWolDialog = true },
             onDelete = { showDeleteConfirm = true },
         )
 
@@ -166,14 +164,12 @@ internal fun DeviceDetailScreen(
                         when {
                             activeSessionForThisPeer -> onReturnActiveSession()
                             reachable -> runWithCredential(PendingDeviceCredentialAction.EnterDesktop(null))
-                            device.canWakeOnLan -> bridge.wakeDevice(device.deviceId)
                         }
                     },
                     onSecondary = {
                         when {
                             activeSessionForThisPeer -> bridge.disconnectAllSessions("detail_disconnect")
                             reachable -> runWithCredential(PendingDeviceCredentialAction.EnterDesktop(null, forceLandscape = true))
-                            else -> showWolDialog = true
                         }
                     },
                 )
@@ -196,14 +192,6 @@ internal fun DeviceDetailScreen(
                 requireOnlineOrHint("远程锁屏") {
                     runWithCredential(PendingDeviceCredentialAction.PowerAction(RemotePowerCommand.LOCK_SCREEN))
                 }
-            },
-            onWakeOnLan = {
-                showMoreDrawer = false
-                bridge.wakeDevice(device.deviceId)
-            },
-            onConfigureWol = {
-                showMoreDrawer = false
-                showWolDialog = true
             },
             onRequestRestart = {
                 showMoreDrawer = false
@@ -247,16 +235,6 @@ internal fun DeviceDetailScreen(
         )
     }
 
-    if (showWolDialog) {
-        WolConfigurationDialog(
-            device = device,
-            onSave = { mac, broadcast ->
-                bridge.configureDeviceWol(device.deviceId, mac, broadcast, device.wolPort)
-                showWolDialog = false
-            },
-            onDismiss = { showWolDialog = false },
-        )
-    }
 
     pendingCredentialAction?.takeIf { reachable }?.let { action ->
         DeviceCredentialSheet(

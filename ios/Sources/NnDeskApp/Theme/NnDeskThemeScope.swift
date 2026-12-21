@@ -4,23 +4,15 @@ import NnDeskIOSCore
 import SwiftUI
 import UIKit
 
-/// 动效门禁上下文：同时尊重系统 `accessibilityReduceMotion` 与应用内「减少动态效果」设置。
+/// 动效上下文：动画已关闭，全部瞬时切换。
 public struct NnDeskMotionContext: Equatable, Sendable {
-    public let reduceMotion: Bool
-    public let transitionDurationSeconds: Double
+    public let transitionDurationSeconds: Double = 0
 
-    public var motionAllowed: Bool { !reduceMotion }
+    public var motionAllowed: Bool { false }
 
-    /// 减动效开启时返回 `nil` 瞬时切换，正常状态返回 `140ms` 平滑曲线。
-    public var transitionAnimation: Animation? {
-        guard motionAllowed, transitionDurationSeconds > 0 else { return nil }
-        return .easeInOut(duration: transitionDurationSeconds)
-    }
+    public var transitionAnimation: Animation? { nil }
 
-    public init(reduceMotion: Bool = false, transitionDurationSeconds: Double = 0.14) {
-        self.reduceMotion = reduceMotion
-        self.transitionDurationSeconds = reduceMotion ? 0.0 : transitionDurationSeconds
-    }
+    public init() {}
 }
 
 /// 聚合主题上下文：统一承载语义色板、度量令牌、明暗状态与动效预算。
@@ -33,7 +25,6 @@ public struct NnDeskThemeContext: Equatable, Sendable {
 
     /// 与 Android `NnDeskTheme.colors` 保持同名习惯。
     public var colors: NnDeskPalette { palette }
-    public var reduceMotion: Bool { motion.reduceMotion }
     public var motionAllowed: Bool { motion.motionAllowed }
     public var transitionAnimation: Animation? { motion.transitionAnimation }
 
@@ -107,19 +98,15 @@ public extension EnvironmentValues {
 @MainActor
 public struct NnDeskThemeScope<Content: View>: View {
     @Environment(\.colorScheme) private var environmentColorScheme
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 
     private let themeMode: NnDeskThemeMode
-    private let appReduceMotion: Bool
     private let content: () -> Content
 
     public init(
         themeMode: NnDeskThemeMode,
-        appReduceMotion: Bool,
         @ViewBuilder content: @escaping () -> Content
     ) {
         self.themeMode = themeMode
-        self.appReduceMotion = appReduceMotion
         self.content = content
     }
 
@@ -146,15 +133,7 @@ public struct NnDeskThemeScope<Content: View>: View {
         let isDark = resolvedIsDark
         let metrics = NnDeskMetricsTokens()
         let palette = NnDeskPalette.resolve(isDark: isDark)
-        let effectiveReduceMotion = systemReduceMotion || appReduceMotion
-        let duration = metrics.transitionSeconds(
-            systemReduceMotion: systemReduceMotion,
-            appReduceMotion: appReduceMotion
-        )
-        let motion = NnDeskMotionContext(
-            reduceMotion: effectiveReduceMotion,
-            transitionDurationSeconds: duration
-        )
+        let motion = NnDeskMotionContext()
         let themeContext = NnDeskThemeContext(
             themeMode: themeMode,
             isDark: isDark,

@@ -74,10 +74,6 @@ enum LiveRustTypeMappers {
             favorite: item.favorite,
             lanAddresses: item.lanAddresses,
             relayUrl: item.relayUrl,
-            hasWol: item.hasWol,
-            wolMac: item.wolMac,
-            wolBroadcast: item.wolBroadcast,
-            wolPort: item.wolPort.map(Int.init),
             sameAccountTrusted: item.sameAccountTrusted,
             lastSeenUnixSecs: item.lastSeenUnixSecs
         )
@@ -177,7 +173,7 @@ enum LiveRustTypeMappers {
         }
     }
 
-    static func toAppPreferences(_ s: MobileSettings, reduceMotion: Bool) -> AppPreferences {
+    static func toAppPreferences(_ s: MobileSettings) -> AppPreferences {
         let theme: NnDeskThemeMode = switch s.themeMode {
         case .light: .light
         case .dark: .dark
@@ -187,7 +183,6 @@ enum LiveRustTypeMappers {
         return AppPreferences(
             deviceName: s.deviceName,
             themeMode: theme,
-            reduceMotion: reduceMotion,
             defaultInteractionMode: toInteractionMode(s.defaultInteractionMode),
             defaultQualityPreset: toQualityPreset(s.defaultQualityPreset),
             defaultTargetFps: Int(s.defaultTargetFps),

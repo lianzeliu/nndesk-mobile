@@ -91,7 +91,6 @@ public struct AccountSnapshot: Equatable, Sendable {
 public struct AppPreferences: Equatable, Codable, Sendable {
     public var deviceName: String
     public var themeMode: NnDeskThemeMode
-    public var reduceMotion: Bool
     public var defaultInteractionMode: SessionInteractionMode
     public var defaultQualityPreset: StreamQualityPreset
     public var defaultTargetFps: Int
@@ -106,7 +105,6 @@ public struct AppPreferences: Equatable, Codable, Sendable {
     public init(
         deviceName: String = "nnDesk iOS",
         themeMode: NnDeskThemeMode = .system,
-        reduceMotion: Bool = false,
         defaultInteractionMode: SessionInteractionMode = .mousePointer,
         defaultQualityPreset: StreamQualityPreset = .auto,
         defaultTargetFps: Int = 60,
@@ -120,7 +118,6 @@ public struct AppPreferences: Equatable, Codable, Sendable {
     ) {
         self.deviceName = deviceName
         self.themeMode = themeMode
-        self.reduceMotion = reduceMotion
         self.defaultInteractionMode = defaultInteractionMode
         self.defaultQualityPreset = defaultQualityPreset
         self.defaultTargetFps = defaultTargetFps
