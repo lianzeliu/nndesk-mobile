@@ -22,11 +22,15 @@ pub fn build_viewer_only_endpoint_config(
     secret_key: [u8; 32],
     relay_policy: RelayPolicy,
     custom_hint: CustomRelayHint,
+    access_key: Option<String>,
 ) -> EndpointConfig {
     let mut cfg = EndpointConfig::default()
         .with_secret_key(secret_key)
         .with_relay_policy(relay_policy)
         .with_custom_relay_hint(custom_hint)
+        // 自建服务器访问密钥同时作为 iroh relay auth_token，与桌面端一致；
+        // 只带 API 请求头不带中继鉴权会被服务端拒绝（relay denied authentication）。
+        .with_relay_auth_token(access_key)
         .with_online_timeout(Duration::from_millis(2_500))
         .with_strict_online_check(false);
     cfg.accept_incoming = false;
@@ -38,6 +42,8 @@ pub struct MobileTransportHub {
     secret_key: [u8; 32],
     local_id: EndpointIdentity,
     active_endpoint: RwLock<Arc<IrohTransportEndpoint>>,
+    /// 当前生效的自建服务器访问密钥（中继 auth_token），切网重绑时复用，避免重绑后丢鉴权。
+    relay_auth_token: RwLock<Option<String>>,
     rebind_lock: AsyncMutex<()>,
 }
 
@@ -47,16 +53,35 @@ impl MobileTransportHub {
         secret_key: [u8; 32],
         relay_policy: RelayPolicy,
         custom_hint: CustomRelayHint,
+        access_key: Option<String>,
     ) -> Result<Arc<Self>, AppError> {
-        let cfg = build_viewer_only_endpoint_config(secret_key, relay_policy, custom_hint);
+        let cfg =
+            build_viewer_only_endpoint_config(secret_key, relay_policy, custom_hint, access_key);
+        let relay_auth_token = cfg.relay_auth_token.clone();
         let endpoint = Arc::new(IrohTransportEndpoint::bind(cfg).await?);
         let local_id = endpoint.local_endpoint_id();
         Ok(Arc::new(Self {
             secret_key,
             local_id,
             active_endpoint: RwLock::new(endpoint),
+            relay_auth_token: RwLock::new(relay_auth_token),
             rebind_lock: AsyncMutex::new(()),
         }))
+    }
+
+    /// 热更新自建服务器访问密钥：同步存档供切网重绑复用，并立即重绑当前端点中继鉴权。
+    pub async fn set_relay_auth_token(&self, token: Option<String>) -> Result<(), AppError> {
+        let normalized = token
+            .map(|value| value.trim().to_owned())
+            .filter(|value| !value.is_empty());
+        let _guard = self.rebind_lock.lock().await;
+        *self
+            .relay_auth_token
+            .write()
+            .unwrap_or_else(|p| p.into_inner()) = normalized.clone();
+        self.current_transport()
+            .set_relay_auth_token(normalized)
+            .await
     }
 
     /// 返回当前活跃的底层 `IrohTransportEndpoint` 引用。
@@ -94,7 +119,17 @@ impl MobileTransportHub {
         custom_hint: CustomRelayHint,
     ) -> Result<(), AppError> {
         let _guard = self.rebind_lock.lock().await;
-        let mut cfg = build_viewer_only_endpoint_config(self.secret_key, relay_policy, custom_hint);
+        let access_key = self
+            .relay_auth_token
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone();
+        let mut cfg = build_viewer_only_endpoint_config(
+            self.secret_key,
+            relay_policy,
+            custom_hint,
+            access_key,
+        );
         cfg.online_timeout = Duration::from_millis(1_500);
         let next = Arc::new(IrohTransportEndpoint::bind(cfg).await?);
 

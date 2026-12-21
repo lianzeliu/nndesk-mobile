@@ -251,6 +251,7 @@ impl MobileCoreRuntime {
             .api
             .set_access_key(Some(next_extra.access_key.clone()));
         next_extra.save(self.layout.root())?;
+        let relay_token = next_extra.access_key.clone();
         *self.extra_prefs.lock().unwrap_or_else(|p| p.into_inner()) = next_extra;
 
         let rt = Arc::clone(&self);
@@ -273,6 +274,12 @@ impl MobileCoreRuntime {
                 .transport_hub
                 .current_transport()
                 .apply_relay_policy_with_hint(policy, hint)
+                .await;
+            // 访问密钥热生效到中继 auth_token（保存/清除都走这里），
+            // 否则 API 能通但中继鉴权仍用旧值或为空。
+            let _ = rt
+                .transport_hub
+                .set_relay_auth_token(Some(relay_token))
                 .await;
             Ok::<_, MobileError>(())
         })?;

@@ -52,11 +52,24 @@ fn viewer_only_endpoint_config_strictly_disables_incoming_connections() {
         [7u8; 32],
         RelayPolicy::Disabled,
         CustomRelayHint::default(),
+        Some("test-key-123".to_owned()),
     );
     assert!(
         !cfg.accept_incoming,
         "mobile endpoint must never accept incoming host connections"
     );
+    assert_eq!(
+        cfg.relay_auth_token.as_deref(),
+        Some("test-key-123"),
+        "saved access key must be carried as relay auth_token"
+    );
+    let blank = build_viewer_only_endpoint_config(
+        [7u8; 32],
+        RelayPolicy::Disabled,
+        CustomRelayHint::default(),
+        Some("  ".to_owned()),
+    );
+    assert_eq!(blank.relay_auth_token, None);
 }
 
 #[test]
@@ -231,6 +244,7 @@ fn account_sync_registers_android_controller_filters_hosts_and_revokes_on_logout
             [9u8; 32],
             RelayPolicy::Disabled,
             CustomRelayHint::default(),
+            None,
         )
         .await
         .expect("bind hub");

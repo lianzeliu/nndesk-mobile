@@ -106,7 +106,13 @@ impl MobileCoreRuntime {
                 cached_relay_url,
                 cached_relay_hint,
             );
-            let hub = MobileTransportHub::bind_initial(*seed, initial_policy, initial_hint).await?;
+            let hub = MobileTransportHub::bind_initial(
+                *seed,
+                initial_policy,
+                initial_hint,
+                Some(extra_prefs.access_key.clone()),
+            )
+            .await?;
             let acct = Arc::new(MobileAccountManager::new(
                 vault.clone(),
                 device_repo.clone(),
