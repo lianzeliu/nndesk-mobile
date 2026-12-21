@@ -89,3 +89,26 @@ fn login_register_and_delete_requests_all_carry_access_key() {
         assert_access_key_header(&cap.await.unwrap(), "设备解绑");
     });
 }
+
+#[test]
+fn resolve_alias_request_carries_access_key_and_parses_endpoint() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    rt.block_on(async {
+        let client = MobileServerClient::new(&[]).expect("client");
+        client.set_access_key(Some("test-key-123".to_owned()));
+        let (base, cap) = capture_server(
+            "200 OK",
+            r#"{"endpoint_id":"abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvwxyz23","name":"pc","os":"windows","relay_url":"http://zeliu.goip.de:21116","direct_addrs":[],"online":true}"#,
+        )
+        .await;
+        let dto = client.resolve_alias(&base, "666").await.expect("resolve");
+        assert_eq!(dto.name, "pc");
+        assert!(dto.online);
+        let raw = cap.await.unwrap();
+        assert!(raw.contains("/api/v1/resolve/666"), "请求路径不对：\n{raw}");
+        assert_access_key_header(&raw, "resolve");
+    });
+}

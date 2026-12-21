@@ -237,3 +237,27 @@ fn auth_wire_credential_matches_host_verifier_for_trusted_peer_and_grouped_pin()
         ));
     }
 }
+
+#[test]
+fn custom_alias_input_is_valid_assist_target() {
+    use nndesk_mobile_core::assist_parser::normalize_custom_alias;
+    // 短自定义 ID 不应被 endpoint_id 8-128 校验拦下
+    for raw in ["666", "1", "A006", "my-pc_1", "12345678901234567890"] {
+        assert!(normalize_custom_alias(raw).is_some(), "{raw}");
+        let parsed = parse_assist_input_standalone(raw.to_owned());
+        assert!(parsed.valid, "{raw}: {:?}", parsed.error_message);
+        assert_eq!(
+            parsed.normalized_ticket.as_deref(),
+            Some(raw.to_ascii_lowercase().as_str())
+        );
+    }
+    // 首位 0 / 超长 / 非法字符不是自定义 ID
+    for raw in ["0123", "123456789012345678901", "a b!", ""] {
+        assert!(normalize_custom_alias(raw).is_none(), "{raw}");
+    }
+    // 自定义 ID + PIN 拆填
+    let parsed = parse_assist_input_standalone("666 847291".to_owned());
+    assert!(parsed.valid);
+    assert_eq!(parsed.normalized_ticket.as_deref(), Some("666"));
+    assert_eq!(parsed.extracted_pin.as_deref(), Some("847291"));
+}

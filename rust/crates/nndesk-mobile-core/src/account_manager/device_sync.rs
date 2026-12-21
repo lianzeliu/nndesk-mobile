@@ -337,4 +337,37 @@ impl MobileAccountManager {
         client.set_access_key(self.api.access_key());
         client
     }
+
+    /// 按自定义 ID 经服务端免登录 resolve 解析目标寻址（带访问密钥头）。
+    /// `fallback_server_url` 为未登录时设置里的自建服务器/中继地址；都缺时用默认服务器。
+    pub(crate) async fn resolve_alias_peer(
+        &self,
+        alias: &str,
+        fallback_server_url: Option<&str>,
+    ) -> Result<PeerAddress, MobileError> {
+        let server_url = {
+            let guard = self.state.lock().unwrap_or_else(|p| p.into_inner());
+            guard
+                .session
+                .as_ref()
+                .map(|s| s.server_url.clone())
+                .filter(|u| !u.trim().is_empty())
+        }
+        .or_else(|| {
+            fallback_server_url
+                .map(str::trim)
+                .filter(|u| !u.is_empty())
+                .map(str::to_owned)
+        })
+        .unwrap_or_else(|| "http://zeliu.goip.de:21116".to_owned());
+        let dto = self
+            .client_for_current_certs()
+            .resolve_alias(&server_url, alias)
+            .await?;
+        Ok(PeerAddress {
+            endpoint_id: EndpointIdentity::parse(&dto.endpoint_id)?,
+            direct_addrs: dto.direct_addrs,
+            relay_url: dto.relay_url,
+        })
+    }
 }

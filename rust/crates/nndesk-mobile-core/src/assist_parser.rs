@@ -24,6 +24,22 @@ use crate::{
 /// 最近连接历史记录最大保留条数，避免列表无限膨胀。
 const MAX_RECENT_PEERS: usize = 20;
 
+/// 校验并规范化自定义 ID（alias）：1–20 位，ASCII 字母/数字/`-`/`_`，首位不能为 `0`，
+/// 统一小写（与服务端 `normalize_device_alias` 同规则）。不符合返回 `None`。
+pub fn normalize_custom_alias(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.len() > 20 || trimmed.starts_with('0') {
+        return None;
+    }
+    if !trimmed
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+    {
+        return None;
+    }
+    Some(trimmed.to_ascii_lowercase())
+}
+
 /// 从用户单框输入或剪贴板整段分享文案中智能提取 `nnd1:` 票据（或裸 `EndpointId`）与独立 6 位数字 PIN。
 ///
 /// 设计约束：
@@ -72,7 +88,8 @@ pub fn parse_assist_input_standalone(raw_text: String) -> MobileParsedAssistInpu
     if ticket_candidate.is_none() {
         for (idx, &tok) in tokens.iter().enumerate() {
             let cleaned = strip_label_prefix(tok);
-            if cleaned.len() >= 16 && EndpointIdentity::parse(cleaned).is_ok() {
+            // 真实 endpoint_id 远长于自定义 ID 上限 20 位；<=20 位按自定义 ID 处理
+            if cleaned.len() > 20 && EndpointIdentity::parse(cleaned).is_ok() {
                 ticket_candidate = Some((cleaned, idx));
                 break;
             }
@@ -80,7 +97,23 @@ pub fn parse_assist_input_standalone(raw_text: String) -> MobileParsedAssistInpu
     }
 
     let Some((raw_target, used_idx)) = ticket_candidate else {
-        return invalid_assist_result("未识别到有效的 nnd1: 协助票据或合法节点 ID");
+        // 自定义 ID（1–20 位）：不是票据也不是 endpoint，连接时经服务端 resolve 解析。
+        for (idx, &tok) in tokens.iter().enumerate() {
+            if let Some(alias) = normalize_custom_alias(strip_label_prefix(tok)) {
+                return MobileParsedAssistInput {
+                    valid: true,
+                    normalized_ticket: Some(alias),
+                    endpoint_id: None,
+                    device_name: None,
+                    os: MobileDeviceOs::Unknown,
+                    direct_addrs: Vec::new(),
+                    relay_url: None,
+                    extracted_pin: extract_standalone_six_digit_pin(&tokens, idx),
+                    error_message: None,
+                };
+            }
+        }
+        return invalid_assist_result("未识别到有效的 nnd1: 协助票据、自定义 ID 或合法节点 ID");
     };
 
     let parsed_ticket = match parse_share_ticket(raw_target) {

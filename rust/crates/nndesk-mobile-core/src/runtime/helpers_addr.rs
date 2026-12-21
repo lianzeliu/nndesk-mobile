@@ -16,6 +16,7 @@ use nndesk_transport::{CustomRelayHint, parse_share_ticket};
 use uuid::Uuid;
 
 use crate::{
+    assist_parser::normalize_custom_alias,
     error::MobileError,
     runtime::MobileCoreRuntime,
     types::{MobileToolTarget, resolve_auth_wire_credential},
@@ -77,8 +78,26 @@ impl MobileCoreRuntime {
         extra_direct: &[String],
         extra_relay: Option<&str>,
     ) -> Result<PeerAddress, MobileError> {
-        let ticket = parse_share_ticket(ticket_or_endpoint)?;
-        let mut addr = ticket.address;
+        // 自定义 ID（1–20 位、非 nnd1: 票据）：先经服务端免登录 resolve 解析，
+        // 不能直接当 endpoint_id 校验（短 ID 会被 8–128 长度规则拦下）。
+        // 真实 endpoint_id 远长于 20 位，不会误判。
+        let trimmed = ticket_or_endpoint.trim();
+        let mut addr = if !trimmed.starts_with("nnd1:")
+            && let Some(alias) = normalize_custom_alias(trimmed)
+        {
+            let fallback = self
+                .extra_prefs
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .custom_relay_urls
+                .first()
+                .cloned();
+            self.account
+                .resolve_alias_peer(&alias, fallback.as_deref())
+                .await?
+        } else {
+            parse_share_ticket(trimmed)?.address
+        };
         if addr.relay_url.is_none()
             && let Some(r) = extra_relay.map(str::trim).filter(|s| !s.is_empty())
         {
