@@ -332,6 +332,9 @@ impl MobileAccountManager {
             });
             parse_pem_certs_to_der(pem)
         };
-        MobileServerClient::new(&extra_der).unwrap_or_else(|_| self.api.clone())
+        let client = MobileServerClient::new(&extra_der).unwrap_or_else(|_| self.api.clone());
+        // 新建客户端默认无密钥，必须继承已保存的访问密钥，否则登录/同步不带 X-Access-Key。
+        client.set_access_key(self.api.access_key());
+        client
     }
 }

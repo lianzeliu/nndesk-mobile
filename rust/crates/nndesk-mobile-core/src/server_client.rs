@@ -190,6 +190,14 @@ impl MobileServerClient {
         Ok(Self { http, access_key: std::sync::Arc::new(std::sync::RwLock::new(None)) })
     }
 
+    /// 读取当前访问密钥（新建带证书客户端时继承，避免丢密钥）。
+    pub fn access_key(&self) -> Option<String> {
+        self.access_key
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
+    }
+
     /// 设置服务器访问密钥，后续所有 API 请求自动带 `X-Access-Key` 头。
     pub fn set_access_key(&self, key: Option<String>) {
         let clean = key.map(|k| k.trim().to_owned()).filter(|k| !k.is_empty());

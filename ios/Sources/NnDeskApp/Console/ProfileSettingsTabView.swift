@@ -62,7 +62,11 @@ public struct ProfileSettingsTabView: View {
             accessKeyDraft = store.settings.accessKey
         }
         .onDisappear {
-            commitAccessKeyDraft()
+            // 空草稿不自动提交，防止页面重建/后端未绑定时把已保存密钥清掉；
+            // 清除密钥走「保存密钥」按钮显式操作。
+            if !accessKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                commitAccessKeyDraft()
+            }
         }
         .onChange(of: store.settings.accessKey) { _, persisted in
             if persisted != accessKeyDraft {
