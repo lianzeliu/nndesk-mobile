@@ -737,7 +737,7 @@ public protocol MobileCoreRuntimeProtocol: AnyObject, Sendable {
     func launchRemoteApp(target: MobileToolTarget, app: MobileRemoteAppItem) async throws 
     
     /**
-     * 返回合并后的「设备」与局域网受控主机列表（收藏置顶 -> 在线优先，绝不含本机自身）。
+     * 返回合并后的「设备」列表（收藏置顶 -> 在线优先，绝不含本机自身）。
      */
     func listDevices() throws  -> [MobileDeviceItem]
     
@@ -792,11 +792,6 @@ public protocol MobileCoreRuntimeProtocol: AnyObject, Sendable {
     func openPortForwardClient(target: MobileToolTarget, listener: MobilePortForwardListener) async throws  -> MobilePortForwardClient
     
     /**
-     * 打开远程持久化终端客户端。
-     */
-    func openTerminalClient(target: MobileToolTarget, listener: MobileTerminalListener) async throws  -> MobileTerminalClient
-    
-    /**
      * 智能拆填单框或剪贴板中的 `nnd1:` 分享口令与 6 位临时 PIN。
      */
     func parseAssistInput(rawText: String)  -> MobileParsedAssistInput
@@ -835,11 +830,6 @@ public protocol MobileCoreRuntimeProtocol: AnyObject, Sendable {
      * 切换指定设备的收藏置顶状态。
      */
     func setDeviceFavorite(deviceId: String, favorite: Bool) async throws  -> MobileDeviceItem
-    
-    /**
-     * 动态开关 Wi-Fi 局域网被动 mDNS 发现（仅在「远程协助」页可见且持有 `MulticastLock` 时开启）。
-     */
-    func setLanDiscoveryEnabled(enabled: Bool) 
     
     /**
      * 立即向自建服刷新本机主控状态并拉取最新受控电脑列表。
@@ -1147,7 +1137,7 @@ open func launchRemoteApp(target: MobileToolTarget, app: MobileRemoteAppItem)asy
 }
     
     /**
-     * 返回合并后的「设备」与局域网受控主机列表（收藏置顶 -> 在线优先，绝不含本机自身）。
+     * 返回合并后的「设备」列表（收藏置顶 -> 在线优先，绝不含本机自身）。
      */
 open func listDevices()throws  -> [MobileDeviceItem]  {
     return try  FfiConverterSequenceTypeMobileDeviceItem.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
@@ -1320,25 +1310,6 @@ open func openPortForwardClient(target: MobileToolTarget, listener: MobilePortFo
 }
     
     /**
-     * 打开远程持久化终端客户端。
-     */
-open func openTerminalClient(target: MobileToolTarget, listener: MobileTerminalListener)async throws  -> MobileTerminalClient  {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_open_terminal_client(
-                        self.uniffiCloneHandle(),FfiConverterTypeMobileToolTarget_lower(target),FfiConverterTypeMobileTerminalListener_lower(listener)
-                )
-            },
-            pollFunc: ffi_nndesk_mobile_core_rust_future_poll_u64,
-            completeFunc: ffi_nndesk_mobile_core_rust_future_complete_u64,
-            freeFunc: ffi_nndesk_mobile_core_rust_future_free_u64,
-            liftFunc: FfiConverterTypeMobileTerminalClient_lift,
-            errorHandler: FfiConverterTypeMobileError_lift
-        )
-}
-    
-    /**
      * 智能拆填单框或剪贴板中的 `nnd1:` 分享口令与 6 位临时 PIN。
      */
 open func parseAssistInput(rawText: String) -> MobileParsedAssistInput  {
@@ -1468,18 +1439,6 @@ open func setDeviceFavorite(deviceId: String, favorite: Bool)async throws  -> Mo
             liftFunc: FfiConverterTypeMobileDeviceItem_lift,
             errorHandler: FfiConverterTypeMobileError_lift
         )
-}
-    
-    /**
-     * 动态开关 Wi-Fi 局域网被动 mDNS 发现（仅在「远程协助」页可见且持有 `MulticastLock` 时开启）。
-     */
-open func setLanDiscoveryEnabled(enabled: Bool)  {try! rustCall() {
-        uniffiCallStatus in
-    uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_set_lan_discovery_enabled(
-            self.uniffiCloneHandle(),
-        FfiConverterBool.lower(enabled),uniffiCallStatus
-    )
-}
 }
     
     /**
@@ -2730,8 +2689,8 @@ public protocol MobileRemoteSessionProtocol: AnyObject, Sendable {
      * 接收宿主渲染器对已实际输出视频帧的确认，推进对应代次的光标呈现边界。
      * 该回执与输入/触点反馈无关；无效显示器、已关闭会话及旧代次事件不会进入当前泵。
      */
-    func notifyVideoFrameRendered(displayId: Int32, frameSeq: UInt64, connectionGeneration: UInt64)
-
+    func notifyVideoFrameRendered(displayId: Int32, frameSeq: UInt64, connectionGeneration: UInt64) 
+    
     /**
      * 手动触发断线重连。
      */
@@ -3135,7 +3094,7 @@ open func notifyVideoFrameRendered(displayId: Int32, frameSeq: UInt64, connectio
     )
 }
 }
-
+    
     /**
      * 手动触发断线重连。
      */
@@ -4127,691 +4086,6 @@ public func FfiConverterTypeMobileSessionListener_lift(_ handle: UInt64) throws 
 
 
 /**
- * 移动端持久化远程终端客户端对象（UniFFI 导出）。
- */
-public protocol MobileTerminalClientProtocol: AnyObject, Sendable {
-    
-    /**
-     * 附着既有持久化终端会话并接收服务端历史缓冲回放。
-     */
-    func attachSession(sessionId: String, rows: Int32, cols: Int32) async throws 
-    
-    /**
-     * 关闭本地终端桥接流（远端未 Kill 的持久化 PTY 会话继续后台保活）。
-     */
-    func closeClient() async 
-    
-    /**
-     * 提取长按拖拽选区的纯文本内容供一键复制。
-     */
-    func extractSelectionText(sessionId: String, startRow: Int32, startCol: Int32, endRow: Int32, endCol: Int32)  -> String
-    
-    /**
-     * 读取指定终端会话当前视口可见行列字符与颜色属性快照。
-     */
-    func gridSnapshot(sessionId: String)  -> MobileTerminalGridSnapshot?
-    
-    /**
-     * 终止并销毁指定远端持久化终端会话。
-     */
-    func killSession(sessionId: String) async throws 
-    
-    /**
-     * 读取被控端当前全部持久化终端会话列表。
-     */
-    func listSessions()  -> [MobileTerminalSessionInfo]
-    
-    /**
-     * 新建命名持久化终端会话（受控上限 5 个）。
-     */
-    func openSession(name: String, shell: String?, rows: Int32, cols: Int32) async throws  -> String
-    
-    /**
-     * 重命名持久化终端会话标签。
-     */
-    func renameSession(sessionId: String, newName: String) async throws 
-    
-    /**
-     * 0ms 非阻塞调整指定终端会话的行列尺寸。
-     */
-    func resizeSession(sessionId: String, rows: Int32, cols: Int32) 
-    
-    /**
-     * 按行增量上下回溯历史滚屏。
-     */
-    func scrollBy(sessionId: String, deltaLines: Int32) 
-    
-    /**
-     * 一键跳回终端最新输出底部。
-     */
-    func scrollToBottom(sessionId: String) 
-    
-    /**
-     * 0ms 非阻塞写入原始标准输入字节流（同时将滚屏位置归底）。
-     */
-    func sendStdin(sessionId: String, data: Data) 
-    
-    /**
-     * 0ms 非阻塞发送 UTF-8 文本或 ANSI 快捷转义序列。
-     */
-    func sendText(sessionId: String, text: String) 
-    
-}
-/**
- * 移动端持久化远程终端客户端对象（UniFFI 导出）。
- */
-open class MobileTerminalClient: MobileTerminalClientProtocol, @unchecked Sendable {
-    fileprivate let handle: UInt64
-
-    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public struct NoHandle {
-        public init() {}
-    }
-
-    // TODO: We'd like this to be `private` but for Swifty reasons,
-    // we can't implement `FfiConverter` without making this `required` and we can't
-    // make it `required` without making it `public`.
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    required public init(unsafeFromHandle handle: UInt64) {
-        self.handle = handle
-    }
-
-    // This constructor can be used to instantiate a fake object.
-    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
-    //
-    // - Warning:
-    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public init(noHandle: NoHandle) {
-        self.handle = 0
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public func uniffiCloneHandle() -> UInt64 {
-        return try! rustCall { uniffi_nndesk_mobile_core_fn_clone_mobileterminalclient(self.handle, $0) }
-    }
-    // No primary constructor declared for this class.
-
-    deinit {
-        if handle == 0 {
-            // Mock objects have handle=0 don't try to free them
-            return
-        }
-
-        try! rustCall { uniffi_nndesk_mobile_core_fn_free_mobileterminalclient(handle, $0) }
-    }
-
-    
-
-    
-    /**
-     * 附着既有持久化终端会话并接收服务端历史缓冲回放。
-     */
-open func attachSession(sessionId: String, rows: Int32, cols: Int32)async throws   {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_attach_session(
-                        self.uniffiCloneHandle(),FfiConverterString.lower(sessionId),FfiConverterInt32.lower(rows),FfiConverterInt32.lower(cols)
-                )
-            },
-            pollFunc: ffi_nndesk_mobile_core_rust_future_poll_void,
-            completeFunc: ffi_nndesk_mobile_core_rust_future_complete_void,
-            freeFunc: ffi_nndesk_mobile_core_rust_future_free_void,
-            liftFunc: { $0 },
-            errorHandler: FfiConverterTypeMobileError_lift
-        )
-}
-    
-    /**
-     * 关闭本地终端桥接流（远端未 Kill 的持久化 PTY 会话继续后台保活）。
-     */
-open func closeClient()async   {
-    return
-        try!  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_close_client(
-                        self.uniffiCloneHandle()
-                )
-            },
-            pollFunc: ffi_nndesk_mobile_core_rust_future_poll_void,
-            completeFunc: ffi_nndesk_mobile_core_rust_future_complete_void,
-            freeFunc: ffi_nndesk_mobile_core_rust_future_free_void,
-            liftFunc: { $0 },
-            errorHandler: nil
-            
-        )
-}
-    
-    /**
-     * 提取长按拖拽选区的纯文本内容供一键复制。
-     */
-open func extractSelectionText(sessionId: String, startRow: Int32, startCol: Int32, endRow: Int32, endCol: Int32) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_extract_selection_text(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(sessionId),
-        FfiConverterInt32.lower(startRow),
-        FfiConverterInt32.lower(startCol),
-        FfiConverterInt32.lower(endRow),
-        FfiConverterInt32.lower(endCol),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * 读取指定终端会话当前视口可见行列字符与颜色属性快照。
-     */
-open func gridSnapshot(sessionId: String) -> MobileTerminalGridSnapshot?  {
-    return try!  FfiConverterOptionTypeMobileTerminalGridSnapshot.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_grid_snapshot(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(sessionId),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * 终止并销毁指定远端持久化终端会话。
-     */
-open func killSession(sessionId: String)async throws   {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_kill_session(
-                        self.uniffiCloneHandle(),FfiConverterString.lower(sessionId)
-                )
-            },
-            pollFunc: ffi_nndesk_mobile_core_rust_future_poll_void,
-            completeFunc: ffi_nndesk_mobile_core_rust_future_complete_void,
-            freeFunc: ffi_nndesk_mobile_core_rust_future_free_void,
-            liftFunc: { $0 },
-            errorHandler: FfiConverterTypeMobileError_lift
-        )
-}
-    
-    /**
-     * 读取被控端当前全部持久化终端会话列表。
-     */
-open func listSessions() -> [MobileTerminalSessionInfo]  {
-    return try!  FfiConverterSequenceTypeMobileTerminalSessionInfo.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_list_sessions(
-            self.uniffiCloneHandle(),uniffiCallStatus
-    )
-})
-}
-    
-    /**
-     * 新建命名持久化终端会话（受控上限 5 个）。
-     */
-open func openSession(name: String, shell: String?, rows: Int32, cols: Int32)async throws  -> String  {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_open_session(
-                        self.uniffiCloneHandle(),FfiConverterString.lower(name),FfiConverterOptionString.lower(shell),FfiConverterInt32.lower(rows),FfiConverterInt32.lower(cols)
-                )
-            },
-            pollFunc: ffi_nndesk_mobile_core_rust_future_poll_rust_buffer,
-            completeFunc: ffi_nndesk_mobile_core_rust_future_complete_rust_buffer,
-            freeFunc: ffi_nndesk_mobile_core_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterString.lift,
-            errorHandler: FfiConverterTypeMobileError_lift
-        )
-}
-    
-    /**
-     * 重命名持久化终端会话标签。
-     */
-open func renameSession(sessionId: String, newName: String)async throws   {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_rename_session(
-                        self.uniffiCloneHandle(),FfiConverterString.lower(sessionId),FfiConverterString.lower(newName)
-                )
-            },
-            pollFunc: ffi_nndesk_mobile_core_rust_future_poll_void,
-            completeFunc: ffi_nndesk_mobile_core_rust_future_complete_void,
-            freeFunc: ffi_nndesk_mobile_core_rust_future_free_void,
-            liftFunc: { $0 },
-            errorHandler: FfiConverterTypeMobileError_lift
-        )
-}
-    
-    /**
-     * 0ms 非阻塞调整指定终端会话的行列尺寸。
-     */
-open func resizeSession(sessionId: String, rows: Int32, cols: Int32)  {try! rustCall() {
-        uniffiCallStatus in
-    uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_resize_session(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(sessionId),
-        FfiConverterInt32.lower(rows),
-        FfiConverterInt32.lower(cols),uniffiCallStatus
-    )
-}
-}
-    
-    /**
-     * 按行增量上下回溯历史滚屏。
-     */
-open func scrollBy(sessionId: String, deltaLines: Int32)  {try! rustCall() {
-        uniffiCallStatus in
-    uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_scroll_by(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(sessionId),
-        FfiConverterInt32.lower(deltaLines),uniffiCallStatus
-    )
-}
-}
-    
-    /**
-     * 一键跳回终端最新输出底部。
-     */
-open func scrollToBottom(sessionId: String)  {try! rustCall() {
-        uniffiCallStatus in
-    uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_scroll_to_bottom(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(sessionId),uniffiCallStatus
-    )
-}
-}
-    
-    /**
-     * 0ms 非阻塞写入原始标准输入字节流（同时将滚屏位置归底）。
-     */
-open func sendStdin(sessionId: String, data: Data)  {try! rustCall() {
-        uniffiCallStatus in
-    uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_send_stdin(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(sessionId),
-        FfiConverterData.lower(data),uniffiCallStatus
-    )
-}
-}
-    
-    /**
-     * 0ms 非阻塞发送 UTF-8 文本或 ANSI 快捷转义序列。
-     */
-open func sendText(sessionId: String, text: String)  {try! rustCall() {
-        uniffiCallStatus in
-    uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_send_text(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(sessionId),
-        FfiConverterString.lower(text),uniffiCallStatus
-    )
-}
-}
-    
-
-    
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeMobileTerminalClient: FfiConverter {
-    typealias FfiType = UInt64
-    typealias SwiftType = MobileTerminalClient
-
-    public static func lift(_ handle: UInt64) throws -> MobileTerminalClient {
-        return MobileTerminalClient(unsafeFromHandle: handle)
-    }
-
-    public static func lower(_ value: MobileTerminalClient) -> UInt64 {
-        return value.uniffiCloneHandle()
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileTerminalClient {
-        let handle: UInt64 = try readInt(&buf)
-        return try lift(handle)
-    }
-
-    public static func write(_ value: MobileTerminalClient, into buf: inout [UInt8]) {
-        writeInt(&buf, lower(value))
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMobileTerminalClient_lift(_ handle: UInt64) throws -> MobileTerminalClient {
-    return try FfiConverterTypeMobileTerminalClient.lift(handle)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeMobileTerminalClient_lower(_ value: MobileTerminalClient) -> UInt64 {
-    return FfiConverterTypeMobileTerminalClient.lower(value)
-}
-
-
-
-
-
-
-/**
- * 远程终端事件推送回调接口（供 `@android-tools` 终端视图实时刷新会话页签与画布）。
- */
-public protocol MobileTerminalListener: AnyObject, Sendable {
-    
-    /**
-     * 被控端持久化终端会话列表变更（最多 5 个）。
-     */
-    func onSessionsUpdated(sessions: [MobileTerminalSessionInfo]) 
-    
-    /**
-     * 指定会话收到新 PTY 输出并已完成 `vte` 字符网格更新。
-     */
-    func onGridUpdated(sessionId: String) 
-    
-    /**
-     * 指定终端子进程退出或报错回执。
-     */
-    func onSessionExited(sessionId: String, exitCode: Int32, reason: String?) 
-    
-}
-/**
- * 远程终端事件推送回调接口（供 `@android-tools` 终端视图实时刷新会话页签与画布）。
- */
-open class MobileTerminalListenerImpl: MobileTerminalListener, @unchecked Sendable {
-    fileprivate let handle: UInt64
-
-    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public struct NoHandle {
-        public init() {}
-    }
-
-    // TODO: We'd like this to be `private` but for Swifty reasons,
-    // we can't implement `FfiConverter` without making this `required` and we can't
-    // make it `required` without making it `public`.
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    required public init(unsafeFromHandle handle: UInt64) {
-        self.handle = handle
-    }
-
-    // This constructor can be used to instantiate a fake object.
-    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
-    //
-    // - Warning:
-    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public init(noHandle: NoHandle) {
-        self.handle = 0
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public func uniffiCloneHandle() -> UInt64 {
-        return try! rustCall { uniffi_nndesk_mobile_core_fn_clone_mobileterminallistener(self.handle, $0) }
-    }
-    // No primary constructor declared for this class.
-
-    deinit {
-        if handle == 0 {
-            // Mock objects have handle=0 don't try to free them
-            return
-        }
-
-        try! rustCall { uniffi_nndesk_mobile_core_fn_free_mobileterminallistener(handle, $0) }
-    }
-
-    
-
-    
-    /**
-     * 被控端持久化终端会话列表变更（最多 5 个）。
-     */
-open func onSessionsUpdated(sessions: [MobileTerminalSessionInfo])  {try! rustCall() {
-        uniffiCallStatus in
-    uniffi_nndesk_mobile_core_fn_method_mobileterminallistener_on_sessions_updated(
-            self.uniffiCloneHandle(),
-        FfiConverterSequenceTypeMobileTerminalSessionInfo.lower(sessions),uniffiCallStatus
-    )
-}
-}
-    
-    /**
-     * 指定会话收到新 PTY 输出并已完成 `vte` 字符网格更新。
-     */
-open func onGridUpdated(sessionId: String)  {try! rustCall() {
-        uniffiCallStatus in
-    uniffi_nndesk_mobile_core_fn_method_mobileterminallistener_on_grid_updated(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(sessionId),uniffiCallStatus
-    )
-}
-}
-    
-    /**
-     * 指定终端子进程退出或报错回执。
-     */
-open func onSessionExited(sessionId: String, exitCode: Int32, reason: String?)  {try! rustCall() {
-        uniffiCallStatus in
-    uniffi_nndesk_mobile_core_fn_method_mobileterminallistener_on_session_exited(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(sessionId),
-        FfiConverterInt32.lower(exitCode),
-        FfiConverterOptionString.lower(reason),uniffiCallStatus
-    )
-}
-}
-    
-
-    
-}
-
-
-
-// Put the implementation in a struct so we don't pollute the top-level namespace
-fileprivate struct UniffiCallbackInterfaceMobileTerminalListener {
-
-    // Create the VTable using a series of closures.
-    // Swift automatically converts these into C callback functions.
-    //
-    // Store the vtable directly.
-    static let vtable: UniffiVTableCallbackInterfaceMobileTerminalListener = UniffiVTableCallbackInterfaceMobileTerminalListener(
-        uniffiFree: { (uniffiHandle: UInt64) -> () in
-            do {
-                try FfiConverterTypeMobileTerminalListener.handleMap.remove(handle: uniffiHandle)
-            } catch {
-                print("Uniffi callback interface MobileTerminalListener: handle missing in uniffiFree")
-            }
-        },
-        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
-            do {
-                return try FfiConverterTypeMobileTerminalListener.handleMap.clone(handle: uniffiHandle)
-            } catch {
-                fatalError("Uniffi callback interface MobileTerminalListener: handle missing in uniffiClone")
-            }
-        },
-        onSessionsUpdated: { (
-            uniffiHandle: UInt64,
-            sessions: RustBuffer,
-            uniffiOutReturn: UnsafeMutableRawPointer,
-            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
-        ) in
-            nonisolated(unsafe) let sessions = sessions
-
-            let makeCall: @Sendable () throws -> () = {
-                () throws -> () in
-                guard let uniffiObj = try? FfiConverterTypeMobileTerminalListener.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return uniffiObj.onSessionsUpdated(
-                     sessions: try FfiConverterSequenceTypeMobileTerminalSessionInfo.lift(sessions)
-                )
-            }
-
-            
-            let writeReturn = { () }
-            uniffiTraitInterfaceCall(
-                callStatus: uniffiCallStatus,
-                makeCall: makeCall,
-                writeReturn: writeReturn
-            )
-        },
-        onGridUpdated: { (
-            uniffiHandle: UInt64,
-            sessionId: RustBuffer,
-            uniffiOutReturn: UnsafeMutableRawPointer,
-            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
-        ) in
-            nonisolated(unsafe) let sessionId = sessionId
-
-            let makeCall: @Sendable () throws -> () = {
-                () throws -> () in
-                guard let uniffiObj = try? FfiConverterTypeMobileTerminalListener.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return uniffiObj.onGridUpdated(
-                     sessionId: try FfiConverterString.lift(sessionId)
-                )
-            }
-
-            
-            let writeReturn = { () }
-            uniffiTraitInterfaceCall(
-                callStatus: uniffiCallStatus,
-                makeCall: makeCall,
-                writeReturn: writeReturn
-            )
-        },
-        onSessionExited: { (
-            uniffiHandle: UInt64,
-            sessionId: RustBuffer,
-            exitCode: Int32,
-            reason: RustBuffer,
-            uniffiOutReturn: UnsafeMutableRawPointer,
-            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
-        ) in
-            nonisolated(unsafe) let sessionId = sessionId
-            nonisolated(unsafe) let reason = reason
-
-            let makeCall: @Sendable () throws -> () = {
-                () throws -> () in
-                guard let uniffiObj = try? FfiConverterTypeMobileTerminalListener.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return uniffiObj.onSessionExited(
-                     sessionId: try FfiConverterString.lift(sessionId),
-                     exitCode: try FfiConverterInt32.lift(exitCode),
-                     reason: try FfiConverterOptionString.lift(reason)
-                )
-            }
-
-            
-            let writeReturn = { () }
-            uniffiTraitInterfaceCall(
-                callStatus: uniffiCallStatus,
-                makeCall: makeCall,
-                writeReturn: writeReturn
-            )
-        }
-    )
-
-    // Rust stores this pointer for future callback invocations, so it must live
-    // for the process lifetime (not just for the init function call).
-    //
-    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
-    // This is safe because the pointee is initialized once during static init
-    // and never mutated by either side of the FFI.  Its fields are C function pointers.
-    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceMobileTerminalListener> = {
-        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceMobileTerminalListener>.allocate(capacity: 1)
-        ptr.initialize(to: vtable)
-        return UnsafePointer(ptr)
-    }()
-}
-
-private func uniffiCallbackInitMobileTerminalListener() {
-    uniffi_nndesk_mobile_core_fn_init_callback_vtable_mobileterminallistener(UniffiCallbackInterfaceMobileTerminalListener.vtablePtr)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeMobileTerminalListener: FfiConverter {
-    fileprivate static let handleMap = UniffiHandleMap<MobileTerminalListener>()
-
-    typealias FfiType = UInt64
-    typealias SwiftType = MobileTerminalListener
-
-    public static func lift(_ handle: UInt64) throws -> MobileTerminalListener {
-        if ((handle & 1) == 0) {
-            // Rust-generated handle, construct a new class that uses the handle to implement the
-            // interface
-            return MobileTerminalListenerImpl(unsafeFromHandle: handle)
-        } else {
-            // Swift-generated handle, get the object from the handle map
-            return try handleMap.remove(handle: handle)
-        }
-    }
-
-    public static func lower(_ value: MobileTerminalListener) -> UInt64 {
-         if let rustImpl = value as? MobileTerminalListenerImpl {
-             // Rust-implemented object.  Clone the handle and return it
-            return rustImpl.uniffiCloneHandle()
-         } else {
-            // Swift object, generate a new vtable handle and return that.
-            return handleMap.insert(obj: value)
-         }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileTerminalListener {
-        let handle: UInt64 = try readInt(&buf)
-        return try lift(handle)
-    }
-
-    public static func write(_ value: MobileTerminalListener, into buf: inout [UInt8]) {
-        writeInt(&buf, lower(value))
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMobileTerminalListener_lift(_ handle: UInt64) throws -> MobileTerminalListener {
-    return try FfiConverterTypeMobileTerminalListener.lift(handle)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeMobileTerminalListener_lower(_ value: MobileTerminalListener) -> UInt64 {
-    return FfiConverterTypeMobileTerminalListener.lower(value)
-}
-
-
-
-
-
-
-/**
  * 双向文件传输任务队列实时回调接口。
  */
 public protocol MobileTransferListener: AnyObject, Sendable {
@@ -5608,7 +4882,7 @@ public func FfiConverterTypeMobileCursorSnapshot_lift(_ buf: RustBuffer) throws 
 
 
 /**
- * 底部主控台「设备」与「局域网发现」统一卡片视图模型。
+ * 底部主控台「设备」卡片视图模型。
  */
 public struct MobileDeviceItem: Equatable, Hashable {
     public var deviceId: String
@@ -5824,7 +5098,7 @@ public struct MobileEncodedVideoFrame: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(codec: MobileVideoCodec, width: UInt32, height: UInt32, isKeyframe: Bool, timestampUs: UInt64, annexBData: Data,
+    public init(codec: MobileVideoCodec, width: UInt32, height: UInt32, isKeyframe: Bool, timestampUs: UInt64, annexBData: Data, 
         /**
          * 渲染回执所需的线缆帧身份；代次防止旧渲染器在重连后推进新光标状态。
          */displayId: Int32, frameSeq: UInt64, connectionGeneration: UInt64) {
@@ -5860,9 +5134,9 @@ public struct FfiConverterTypeMobileEncodedVideoFrame: FfiConverterRustBuffer {
                 height: FfiConverterUInt32.read(from: &buf), 
                 isKeyframe: FfiConverterBool.read(from: &buf), 
                 timestampUs: FfiConverterUInt64.read(from: &buf), 
-                annexBData: FfiConverterData.read(from: &buf),
-                displayId: FfiConverterInt32.read(from: &buf),
-                frameSeq: FfiConverterUInt64.read(from: &buf),
+                annexBData: FfiConverterData.read(from: &buf), 
+                displayId: FfiConverterInt32.read(from: &buf), 
+                frameSeq: FfiConverterUInt64.read(from: &buf), 
                 connectionGeneration: FfiConverterUInt64.read(from: &buf)
         )
     }
@@ -6038,7 +5312,6 @@ public struct MobileHostCapabilities: Equatable, Hashable {
     public var supportsClipboard: Bool
     public var supportsMicPassthrough: Bool
     public var supportsDisplayScaleSwitch: Bool
-    public var supportsRemoteTerminal: Bool
     public var missingPermissions: [String]
     /**
      * 被控端是否已通过 v3 `PeerCapabilitiesExt` 宣告支持免驱动「单窗就地自适应」（`FEAT_MOBILE_VIEWPORT_FIT`）。
@@ -6047,7 +5320,7 @@ public struct MobileHostCapabilities: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(supportsPrivacyScreen: Bool, supportsHostMute: Bool, supportsVirtualDisplay: Bool, supportsCtrlAltDel: Bool, supportsSystemAudio: Bool, supportsClipboard: Bool, supportsMicPassthrough: Bool, supportsDisplayScaleSwitch: Bool, supportsRemoteTerminal: Bool, missingPermissions: [String], 
+    public init(supportsPrivacyScreen: Bool, supportsHostMute: Bool, supportsVirtualDisplay: Bool, supportsCtrlAltDel: Bool, supportsSystemAudio: Bool, supportsClipboard: Bool, supportsMicPassthrough: Bool, supportsDisplayScaleSwitch: Bool, missingPermissions: [String], 
         /**
          * 被控端是否已通过 v3 `PeerCapabilitiesExt` 宣告支持免驱动「单窗就地自适应」（`FEAT_MOBILE_VIEWPORT_FIT`）。
          */supportsMobileViewportFit: Bool = false) {
@@ -6059,7 +5332,6 @@ public struct MobileHostCapabilities: Equatable, Hashable {
         self.supportsClipboard = supportsClipboard
         self.supportsMicPassthrough = supportsMicPassthrough
         self.supportsDisplayScaleSwitch = supportsDisplayScaleSwitch
-        self.supportsRemoteTerminal = supportsRemoteTerminal
         self.missingPermissions = missingPermissions
         self.supportsMobileViewportFit = supportsMobileViewportFit
     }
@@ -6088,7 +5360,6 @@ public struct FfiConverterTypeMobileHostCapabilities: FfiConverterRustBuffer {
                 supportsClipboard: FfiConverterBool.read(from: &buf), 
                 supportsMicPassthrough: FfiConverterBool.read(from: &buf), 
                 supportsDisplayScaleSwitch: FfiConverterBool.read(from: &buf), 
-                supportsRemoteTerminal: FfiConverterBool.read(from: &buf), 
                 missingPermissions: FfiConverterSequenceString.read(from: &buf), 
                 supportsMobileViewportFit: FfiConverterBool.read(from: &buf)
         )
@@ -6103,7 +5374,6 @@ public struct FfiConverterTypeMobileHostCapabilities: FfiConverterRustBuffer {
         FfiConverterBool.write(value.supportsClipboard, into: &buf)
         FfiConverterBool.write(value.supportsMicPassthrough, into: &buf)
         FfiConverterBool.write(value.supportsDisplayScaleSwitch, into: &buf)
-        FfiConverterBool.write(value.supportsRemoteTerminal, into: &buf)
         FfiConverterSequenceString.write(value.missingPermissions, into: &buf)
         FfiConverterBool.write(value.supportsMobileViewportFit, into: &buf)
     }
@@ -6145,7 +5415,7 @@ public struct MobileLinkDiagnosis: Equatable, Hashable {
     public var uplinkMbps: Float
     public var downlinkMbps: Float
     public var lossPercent: Float
-    public var sameLanMdnsMissed: Bool
+    public var sameLanMissed: Bool
     public var localEnv: MobilePeerNetEnv
     public var remoteEnv: MobilePeerNetEnv
     /**
@@ -6175,7 +5445,7 @@ public struct MobileLinkDiagnosis: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(cause: MobileLinkRootCause, level: MobileDiagHealthLevel, qualityVerdict: MobileLinkQualityVerdict, headline: String, detail: String, suggestGuides: Bool, pathMode: MobileLinkPathMode, remoteAddr: String?, localAddr: String?, rttAvgMs: Int32, rttMinMs: Int32, rttMaxMs: Int32, jitterMs: Int32, uplinkMbps: Float, downlinkMbps: Float, lossPercent: Float, sameLanMdnsMissed: Bool, localEnv: MobilePeerNetEnv, remoteEnv: MobilePeerNetEnv, 
+    public init(cause: MobileLinkRootCause, level: MobileDiagHealthLevel, qualityVerdict: MobileLinkQualityVerdict, headline: String, detail: String, suggestGuides: Bool, pathMode: MobileLinkPathMode, remoteAddr: String?, localAddr: String?, rttAvgMs: Int32, rttMinMs: Int32, rttMaxMs: Int32, jitterMs: Int32, uplinkMbps: Float, downlinkMbps: Float, lossPercent: Float, sameLanMissed: Bool, localEnv: MobilePeerNetEnv, remoteEnv: MobilePeerNetEnv, 
         /**
          * Clash / Clash Verge / Mihomo `DIRECT` + `fake-ip-filter` 完整规则片段。
          */clashMihomoRules: String, 
@@ -6210,7 +5480,7 @@ public struct MobileLinkDiagnosis: Equatable, Hashable {
         self.uplinkMbps = uplinkMbps
         self.downlinkMbps = downlinkMbps
         self.lossPercent = lossPercent
-        self.sameLanMdnsMissed = sameLanMdnsMissed
+        self.sameLanMissed = sameLanMissed
         self.localEnv = localEnv
         self.remoteEnv = remoteEnv
         self.clashMihomoRules = clashMihomoRules
@@ -6253,7 +5523,7 @@ public struct FfiConverterTypeMobileLinkDiagnosis: FfiConverterRustBuffer {
                 uplinkMbps: FfiConverterFloat.read(from: &buf), 
                 downlinkMbps: FfiConverterFloat.read(from: &buf), 
                 lossPercent: FfiConverterFloat.read(from: &buf), 
-                sameLanMdnsMissed: FfiConverterBool.read(from: &buf), 
+                sameLanMissed: FfiConverterBool.read(from: &buf), 
                 localEnv: FfiConverterTypeMobilePeerNetEnv.read(from: &buf), 
                 remoteEnv: FfiConverterTypeMobilePeerNetEnv.read(from: &buf), 
                 clashMihomoRules: FfiConverterString.read(from: &buf), 
@@ -6282,7 +5552,7 @@ public struct FfiConverterTypeMobileLinkDiagnosis: FfiConverterRustBuffer {
         FfiConverterFloat.write(value.uplinkMbps, into: &buf)
         FfiConverterFloat.write(value.downlinkMbps, into: &buf)
         FfiConverterFloat.write(value.lossPercent, into: &buf)
-        FfiConverterBool.write(value.sameLanMdnsMissed, into: &buf)
+        FfiConverterBool.write(value.sameLanMissed, into: &buf)
         FfiConverterTypeMobilePeerNetEnv.write(value.localEnv, into: &buf)
         FfiConverterTypeMobilePeerNetEnv.write(value.remoteEnv, into: &buf)
         FfiConverterString.write(value.clashMihomoRules, into: &buf)
@@ -7330,10 +6600,17 @@ public struct MobileSettings: Equatable, Hashable {
     public var autoReadClipboardAssist: Bool
     public var relayMode: MobileRelayMode
     public var customRelayUrls: [String]
+    /**
+     * 自建服务器访问密钥（空串表示未设置）。
+     */
+    public var accessKey: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(deviceName: String, themeMode: MobileThemeMode, defaultInteractionMode: MobileInteractionMode, defaultQualityPreset: MobileQualityPreset, defaultTargetFps: Int32, defaultLandscape: Bool, audioEnabled: Bool, clipboardSyncEnabled: Bool, autoReadClipboardAssist: Bool, relayMode: MobileRelayMode, customRelayUrls: [String]) {
+    public init(deviceName: String, themeMode: MobileThemeMode, defaultInteractionMode: MobileInteractionMode, defaultQualityPreset: MobileQualityPreset, defaultTargetFps: Int32, defaultLandscape: Bool, audioEnabled: Bool, clipboardSyncEnabled: Bool, autoReadClipboardAssist: Bool, relayMode: MobileRelayMode, customRelayUrls: [String], 
+        /**
+         * 自建服务器访问密钥（空串表示未设置）。
+         */accessKey: String) {
         self.deviceName = deviceName
         self.themeMode = themeMode
         self.defaultInteractionMode = defaultInteractionMode
@@ -7345,6 +6622,7 @@ public struct MobileSettings: Equatable, Hashable {
         self.autoReadClipboardAssist = autoReadClipboardAssist
         self.relayMode = relayMode
         self.customRelayUrls = customRelayUrls
+        self.accessKey = accessKey
     }
 
     
@@ -7373,7 +6651,8 @@ public struct FfiConverterTypeMobileSettings: FfiConverterRustBuffer {
                 clipboardSyncEnabled: FfiConverterBool.read(from: &buf), 
                 autoReadClipboardAssist: FfiConverterBool.read(from: &buf), 
                 relayMode: FfiConverterTypeMobileRelayMode.read(from: &buf), 
-                customRelayUrls: FfiConverterSequenceString.read(from: &buf)
+                customRelayUrls: FfiConverterSequenceString.read(from: &buf), 
+                accessKey: FfiConverterString.read(from: &buf)
         )
     }
 
@@ -7389,6 +6668,7 @@ public struct FfiConverterTypeMobileSettings: FfiConverterRustBuffer {
         FfiConverterBool.write(value.autoReadClipboardAssist, into: &buf)
         FfiConverterTypeMobileRelayMode.write(value.relayMode, into: &buf)
         FfiConverterSequenceString.write(value.customRelayUrls, into: &buf)
+        FfiConverterString.write(value.accessKey, into: &buf)
     }
 }
 
@@ -7554,273 +6834,6 @@ public func FfiConverterTypeMobileTelemetry_lift(_ buf: RustBuffer) throws -> Mo
 #endif
 @Sendable public func FfiConverterTypeMobileTelemetry_lower(_ value: MobileTelemetry) -> RustBuffer {
     return FfiConverterTypeMobileTelemetry.lower(value)
-}
-
-
-/**
- * 终端可见网格单个单元快照。
- */
-public struct MobileTerminalCell: Equatable, Hashable {
-    public var text: String
-    public var fgKind: MobileColorKind
-    public var fgAnsiIndex: Int32
-    public var fgR: Int32
-    public var fgG: Int32
-    public var fgB: Int32
-    public var bgKind: MobileColorKind
-    public var bgAnsiIndex: Int32
-    public var bgR: Int32
-    public var bgG: Int32
-    public var bgB: Int32
-    public var flagsBitmask: Int32
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(text: String, fgKind: MobileColorKind, fgAnsiIndex: Int32, fgR: Int32, fgG: Int32, fgB: Int32, bgKind: MobileColorKind, bgAnsiIndex: Int32, bgR: Int32, bgG: Int32, bgB: Int32, flagsBitmask: Int32) {
-        self.text = text
-        self.fgKind = fgKind
-        self.fgAnsiIndex = fgAnsiIndex
-        self.fgR = fgR
-        self.fgG = fgG
-        self.fgB = fgB
-        self.bgKind = bgKind
-        self.bgAnsiIndex = bgAnsiIndex
-        self.bgR = bgR
-        self.bgG = bgG
-        self.bgB = bgB
-        self.flagsBitmask = flagsBitmask
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension MobileTerminalCell: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeMobileTerminalCell: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileTerminalCell {
-        return
-            try MobileTerminalCell(
-                text: FfiConverterString.read(from: &buf), 
-                fgKind: FfiConverterTypeMobileColorKind.read(from: &buf), 
-                fgAnsiIndex: FfiConverterInt32.read(from: &buf), 
-                fgR: FfiConverterInt32.read(from: &buf), 
-                fgG: FfiConverterInt32.read(from: &buf), 
-                fgB: FfiConverterInt32.read(from: &buf), 
-                bgKind: FfiConverterTypeMobileColorKind.read(from: &buf), 
-                bgAnsiIndex: FfiConverterInt32.read(from: &buf), 
-                bgR: FfiConverterInt32.read(from: &buf), 
-                bgG: FfiConverterInt32.read(from: &buf), 
-                bgB: FfiConverterInt32.read(from: &buf), 
-                flagsBitmask: FfiConverterInt32.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: MobileTerminalCell, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.text, into: &buf)
-        FfiConverterTypeMobileColorKind.write(value.fgKind, into: &buf)
-        FfiConverterInt32.write(value.fgAnsiIndex, into: &buf)
-        FfiConverterInt32.write(value.fgR, into: &buf)
-        FfiConverterInt32.write(value.fgG, into: &buf)
-        FfiConverterInt32.write(value.fgB, into: &buf)
-        FfiConverterTypeMobileColorKind.write(value.bgKind, into: &buf)
-        FfiConverterInt32.write(value.bgAnsiIndex, into: &buf)
-        FfiConverterInt32.write(value.bgR, into: &buf)
-        FfiConverterInt32.write(value.bgG, into: &buf)
-        FfiConverterInt32.write(value.bgB, into: &buf)
-        FfiConverterInt32.write(value.flagsBitmask, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMobileTerminalCell_lift(_ buf: RustBuffer) throws -> MobileTerminalCell {
-    return try FfiConverterTypeMobileTerminalCell.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeMobileTerminalCell_lower(_ value: MobileTerminalCell) -> RustBuffer {
-    return FfiConverterTypeMobileTerminalCell.lower(value)
-}
-
-
-/**
- * 单个终端会话的当前可见屏幕网格快照（按行主序展平 `cells`，长度为 `rows * cols`）。
- */
-public struct MobileTerminalGridSnapshot: Equatable, Hashable {
-    public var sessionId: String
-    public var rows: Int32
-    public var cols: Int32
-    public var cursorRow: Int32
-    public var cursorCol: Int32
-    public var cursorVisible: Bool
-    public var isAlternateScreen: Bool
-    public var scrollOffset: Int32
-    public var scrollbackLen: Int32
-    public var title: String?
-    public var cells: [MobileTerminalCell]
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(sessionId: String, rows: Int32, cols: Int32, cursorRow: Int32, cursorCol: Int32, cursorVisible: Bool, isAlternateScreen: Bool, scrollOffset: Int32, scrollbackLen: Int32, title: String?, cells: [MobileTerminalCell]) {
-        self.sessionId = sessionId
-        self.rows = rows
-        self.cols = cols
-        self.cursorRow = cursorRow
-        self.cursorCol = cursorCol
-        self.cursorVisible = cursorVisible
-        self.isAlternateScreen = isAlternateScreen
-        self.scrollOffset = scrollOffset
-        self.scrollbackLen = scrollbackLen
-        self.title = title
-        self.cells = cells
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension MobileTerminalGridSnapshot: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeMobileTerminalGridSnapshot: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileTerminalGridSnapshot {
-        return
-            try MobileTerminalGridSnapshot(
-                sessionId: FfiConverterString.read(from: &buf), 
-                rows: FfiConverterInt32.read(from: &buf), 
-                cols: FfiConverterInt32.read(from: &buf), 
-                cursorRow: FfiConverterInt32.read(from: &buf), 
-                cursorCol: FfiConverterInt32.read(from: &buf), 
-                cursorVisible: FfiConverterBool.read(from: &buf), 
-                isAlternateScreen: FfiConverterBool.read(from: &buf), 
-                scrollOffset: FfiConverterInt32.read(from: &buf), 
-                scrollbackLen: FfiConverterInt32.read(from: &buf), 
-                title: FfiConverterOptionString.read(from: &buf), 
-                cells: FfiConverterSequenceTypeMobileTerminalCell.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: MobileTerminalGridSnapshot, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.sessionId, into: &buf)
-        FfiConverterInt32.write(value.rows, into: &buf)
-        FfiConverterInt32.write(value.cols, into: &buf)
-        FfiConverterInt32.write(value.cursorRow, into: &buf)
-        FfiConverterInt32.write(value.cursorCol, into: &buf)
-        FfiConverterBool.write(value.cursorVisible, into: &buf)
-        FfiConverterBool.write(value.isAlternateScreen, into: &buf)
-        FfiConverterInt32.write(value.scrollOffset, into: &buf)
-        FfiConverterInt32.write(value.scrollbackLen, into: &buf)
-        FfiConverterOptionString.write(value.title, into: &buf)
-        FfiConverterSequenceTypeMobileTerminalCell.write(value.cells, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMobileTerminalGridSnapshot_lift(_ buf: RustBuffer) throws -> MobileTerminalGridSnapshot {
-    return try FfiConverterTypeMobileTerminalGridSnapshot.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeMobileTerminalGridSnapshot_lower(_ value: MobileTerminalGridSnapshot) -> RustBuffer {
-    return FfiConverterTypeMobileTerminalGridSnapshot.lower(value)
-}
-
-
-/**
- * 远端命名持久化终端会话摘要。
- */
-public struct MobileTerminalSessionInfo: Equatable, Hashable {
-    public var sessionId: String
-    public var name: String
-    public var shell: String
-    public var rows: Int32
-    public var cols: Int32
-    public var createdAtUnixSecs: Int64
-    public var alive: Bool
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(sessionId: String, name: String, shell: String, rows: Int32, cols: Int32, createdAtUnixSecs: Int64, alive: Bool) {
-        self.sessionId = sessionId
-        self.name = name
-        self.shell = shell
-        self.rows = rows
-        self.cols = cols
-        self.createdAtUnixSecs = createdAtUnixSecs
-        self.alive = alive
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension MobileTerminalSessionInfo: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeMobileTerminalSessionInfo: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileTerminalSessionInfo {
-        return
-            try MobileTerminalSessionInfo(
-                sessionId: FfiConverterString.read(from: &buf), 
-                name: FfiConverterString.read(from: &buf), 
-                shell: FfiConverterString.read(from: &buf), 
-                rows: FfiConverterInt32.read(from: &buf), 
-                cols: FfiConverterInt32.read(from: &buf), 
-                createdAtUnixSecs: FfiConverterInt64.read(from: &buf), 
-                alive: FfiConverterBool.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: MobileTerminalSessionInfo, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.sessionId, into: &buf)
-        FfiConverterString.write(value.name, into: &buf)
-        FfiConverterString.write(value.shell, into: &buf)
-        FfiConverterInt32.write(value.rows, into: &buf)
-        FfiConverterInt32.write(value.cols, into: &buf)
-        FfiConverterInt64.write(value.createdAtUnixSecs, into: &buf)
-        FfiConverterBool.write(value.alive, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMobileTerminalSessionInfo_lift(_ buf: RustBuffer) throws -> MobileTerminalSessionInfo {
-    return try FfiConverterTypeMobileTerminalSessionInfo.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeMobileTerminalSessionInfo_lower(_ value: MobileTerminalSessionInfo) -> RustBuffer {
-    return FfiConverterTypeMobileTerminalSessionInfo.lower(value)
 }
 
 
@@ -8130,82 +7143,6 @@ public func FfiConverterTypeMobileAuthKind_lift(_ buf: RustBuffer) throws -> Mob
 
 
 /**
- * 终端单元格颜色语义类型（16 色 ANSI 交由 Compose `theme/` 深浅色板解析，避免 Rust 硬编码主题色）。
- */
-
-public enum MobileColorKind: Equatable, Hashable {
-    
-    case `default`
-    case ansi16
-    case rgb
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension MobileColorKind: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeMobileColorKind: FfiConverterRustBuffer {
-    typealias SwiftType = MobileColorKind
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileColorKind {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .`default`
-        
-        case 2: return .ansi16
-        
-        case 3: return .rgb
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: MobileColorKind, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .`default`:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .ansi16:
-            writeInt(&buf, Int32(2))
-        
-        
-        case .rgb:
-            writeInt(&buf, Int32(3))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMobileColorKind_lift(_ buf: RustBuffer) throws -> MobileColorKind {
-    return try FfiConverterTypeMobileColorKind.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeMobileColorKind_lower(_ value: MobileColorKind) -> RustBuffer {
-    return FfiConverterTypeMobileColorKind.lower(value)
-}
-
-
-
-/**
  * 远端受控主机操作系统枚举（供 UI 绘制原创几何 OS 图标与适配修饰键映射）。
  */
 
@@ -8447,7 +7384,6 @@ public func FfiConverterTypeMobileDiagHealthLevel_lift(_ buf: RustBuffer) throws
 public enum MobileDiscoverySource: Equatable, Hashable {
     
     case saved
-    case lanMdns
     case quickAssist
 
 
@@ -8472,9 +7408,7 @@ public struct FfiConverterTypeMobileDiscoverySource: FfiConverterRustBuffer {
         
         case 1: return .saved
         
-        case 2: return .lanMdns
-        
-        case 3: return .quickAssist
+        case 2: return .quickAssist
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -8488,12 +7422,8 @@ public struct FfiConverterTypeMobileDiscoverySource: FfiConverterRustBuffer {
             writeInt(&buf, Int32(1))
         
         
-        case .lanMdns:
-            writeInt(&buf, Int32(2))
-        
-        
         case .quickAssist:
-            writeInt(&buf, Int32(3))
+            writeInt(&buf, Int32(2))
         
         }
     }
@@ -9599,9 +8529,7 @@ public func FfiConverterTypeMobileQualityPreset_lift(_ buf: RustBuffer) throws -
 
 public enum MobileRelayMode: Equatable, Hashable {
     
-    case defaultPublic
     case customServer
-    case directOnly
 
 
 
@@ -9623,11 +8551,7 @@ public struct FfiConverterTypeMobileRelayMode: FfiConverterRustBuffer {
         let variant: Int32 = try readInt(&buf)
         switch variant {
         
-        case 1: return .defaultPublic
-        
-        case 2: return .customServer
-        
-        case 3: return .directOnly
+        case 1: return .customServer
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -9637,16 +8561,8 @@ public struct FfiConverterTypeMobileRelayMode: FfiConverterRustBuffer {
         switch value {
         
         
-        case .defaultPublic:
-            writeInt(&buf, Int32(1))
-        
-        
         case .customServer:
-            writeInt(&buf, Int32(2))
-        
-        
-        case .directOnly:
-            writeInt(&buf, Int32(3))
+            writeInt(&buf, Int32(1))
         
         }
     }
@@ -10365,30 +9281,6 @@ fileprivate struct FfiConverterOptionTypeMobileAsciiHidCombo: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterOptionTypeMobileTerminalGridSnapshot: FfiConverterRustBuffer {
-    typealias SwiftType = MobileTerminalGridSnapshot?
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        guard let value = value else {
-            writeInt(&buf, Int8(0))
-            return
-        }
-        writeInt(&buf, Int8(1))
-        FfiConverterTypeMobileTerminalGridSnapshot.write(value, into: &buf)
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        switch try readInt(&buf) as Int8 {
-        case 0: return nil
-        case 1: return try FfiConverterTypeMobileTerminalGridSnapshot.read(from: &buf)
-        default: throw UniffiInternalError.unexpectedOptionalTag
-        }
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterSequenceInt32: FfiConverterRustBuffer {
     typealias SwiftType = [Int32]
 
@@ -10589,56 +9481,6 @@ fileprivate struct FfiConverterSequenceTypeMobileRemoteAppItem: FfiConverterRust
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterSequenceTypeMobileTerminalCell: FfiConverterRustBuffer {
-    typealias SwiftType = [MobileTerminalCell]
-
-    public static func write(_ value: [MobileTerminalCell], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypeMobileTerminalCell.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MobileTerminalCell] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [MobileTerminalCell]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeMobileTerminalCell.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterSequenceTypeMobileTerminalSessionInfo: FfiConverterRustBuffer {
-    typealias SwiftType = [MobileTerminalSessionInfo]
-
-    public static func write(_ value: [MobileTerminalSessionInfo], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypeMobileTerminalSessionInfo.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MobileTerminalSessionInfo] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [MobileTerminalSessionInfo]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeMobileTerminalSessionInfo.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterSequenceTypeMobileTransferItem: FfiConverterRustBuffer {
     typealias SwiftType = [MobileTransferItem]
 
@@ -10746,10 +9588,7 @@ public func lookupHidUsageByName(keyName: String) -> Int32?  {
 })
 }
 /**
- * 使用纯 Rust 零依赖拼音/首字母/英文名/窗口标题联合匹配引擎过滤远端应用列表，并保持运行中应用稳定置顶。
- *
- * 设计原因与约束：直接委托 `nndesk_domain::pinyin::matches_app_query`（支持中文全拼如 `weixin`、
- * 首字母如 `wx`、多音字 DP、大小写不敏感英文与活动窗口标题），双端 UI 零第三方拼音库依赖。
+ * 按名称、英文原名与窗口标题做大小写不敏感包含匹配过滤远端应用列表，并保持运行中应用稳定置顶。
  */
 public func filterRemoteAppsQuery(apps: [MobileRemoteAppItem], query: String) -> [MobileRemoteAppItem]  {
     return try!  FfiConverterSequenceTypeMobileRemoteAppItem.lift(try! rustCall() {
@@ -10785,7 +9624,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nndesk_mobile_core_checksum_func_lookup_hid_usage_by_name() != 40065) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nndesk_mobile_core_checksum_func_filter_remote_apps_query() != 39648) {
+    if (uniffi_nndesk_mobile_core_checksum_func_filter_remote_apps_query() != 60935) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_account_snapshot() != 41823) {
@@ -10830,7 +9669,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_launch_remote_app() != 30785) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_list_devices() != 714) {
+    if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_list_devices() != 5804) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_list_recent_peers() != 49675) {
@@ -10863,9 +9702,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_open_port_forward_client() != 27527) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_open_terminal_client() != 34711) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_parse_assist_input() != 40557) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -10888,9 +9724,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_set_device_favorite() != 3111) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_set_lan_discovery_enabled() != 64965) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_sync_account_devices() != 22651) {
@@ -11076,45 +9909,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nndesk_mobile_core_checksum_method_mobileportforwardclient_suggest_local_port() != 16890) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_attach_session() != 59789) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_close_client() != 20649) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_extract_selection_text() != 65491) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_grid_snapshot() != 59217) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_kill_session() != 38554) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_list_sessions() != 50894) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_open_session() != 60853) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_rename_session() != 38136) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_resize_session() != 27061) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_scroll_by() != 43606) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_scroll_to_bottom() != 64199) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_send_stdin() != 17959) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_send_text() != 23966) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_nndesk_mobile_core_checksum_method_mobileportforwardlistener_on_tunnels_updated() != 35673) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -11148,15 +9942,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nndesk_mobile_core_checksum_method_mobilevideoframesink_on_video_frame() != 34767) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobileterminallistener_on_sessions_updated() != 54701) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobileterminallistener_on_grid_updated() != 23976) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobileterminallistener_on_session_exited() != 41718) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_nndesk_mobile_core_checksum_method_mobiletransferlistener_on_transfers_updated() != 48258) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -11167,7 +9952,6 @@ private let initializationResult: InitializationResult = {
     uniffiCallbackInitMobileMasterKeyProvider()
     uniffiCallbackInitMobilePortForwardListener()
     uniffiCallbackInitMobileSessionListener()
-    uniffiCallbackInitMobileTerminalListener()
     uniffiCallbackInitMobileTransferListener()
     uniffiCallbackInitMobileVideoFrameSink()
     return InitializationResult.ok

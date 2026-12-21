@@ -21,7 +21,7 @@ const val UI_TRANSITION_DURATION_MS: Int = 140
 const val CONTROL_BALL_IDLE_DELAY_MS: Long = 3_000L
 
 /**
- * 字号与排版层级定义源：无衬线 UI 文本与等宽终端/票据/遥测文本统一由此读取。
+ * 字号与排版层级定义源：无衬线 UI 文本与等宽票据/遥测文本统一由此读取。
  */
 @Immutable
 data class NnDeskTypography(

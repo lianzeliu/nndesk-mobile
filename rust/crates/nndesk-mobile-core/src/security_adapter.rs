@@ -96,6 +96,8 @@ pub struct MobileExtraPrefs {
     pub default_landscape: bool,
     pub auto_read_clipboard_assist: bool,
     pub custom_relay_urls: Vec<String>,
+    #[serde(default)]
+    pub access_key: String,
 }
 
 impl Default for MobileExtraPrefs {
@@ -106,6 +108,7 @@ impl Default for MobileExtraPrefs {
             default_landscape: true,
             auto_read_clipboard_assist: false,
             custom_relay_urls: Vec::new(),
+            access_key: String::new(),
         }
     }
 }

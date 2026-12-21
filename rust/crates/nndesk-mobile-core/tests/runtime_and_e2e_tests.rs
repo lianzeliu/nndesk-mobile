@@ -57,10 +57,6 @@ fn viewer_only_endpoint_config_strictly_disables_incoming_connections() {
         !cfg.accept_incoming,
         "mobile endpoint must never accept incoming host connections"
     );
-    assert!(
-        !cfg.enable_mdns,
-        "mdns must start disabled until MulticastLock screen is visible"
-    );
 }
 
 #[test]
@@ -90,8 +86,9 @@ fn runtime_persists_ed25519_identity_and_settings_with_keystore_provider() {
             audio_enabled: true,
             clipboard_sync_enabled: true,
             auto_read_clipboard_assist: true,
-            relay_mode: MobileRelayMode::DirectOnly,
+            relay_mode: MobileRelayMode::CustomServer,
             custom_relay_urls: Vec::new(),
+            access_key: String::new(),
         })
         .expect("save settings");
     assert_eq!(updated.device_name, "Kong Pixel");
@@ -296,15 +293,7 @@ fn effective_relay_policy_only_attaches_hint_when_custom_urls_match_advertised_r
     );
     assert_eq!(unmatched_hint, CustomRelayHint::default());
 
-    // 3. DefaultN0 模式下自动接管自建服通告中继与证书提示；Disabled 模式清空提示
-    let (auto_policy, auto_hint) = resolve_effective_relay_policy_and_hint(
-        RelayPolicy::DefaultN0,
-        Some(adv_url.clone()),
-        adv_hint.clone(),
-    );
-    assert_eq!(auto_policy, RelayPolicy::Custom(vec![adv_url.clone()]));
-    assert_eq!(auto_hint, adv_hint);
-
+    // Disabled 模式清空提示
     let (disabled_policy, disabled_hint) =
         resolve_effective_relay_policy_and_hint(RelayPolicy::Disabled, Some(adv_url), adv_hint);
     assert_eq!(disabled_policy, RelayPolicy::Disabled);
@@ -312,8 +301,7 @@ fn effective_relay_policy_only_attaches_hint_when_custom_urls_match_advertised_r
 }
 
 #[test]
-fn resolve_peer_direct_addrs_prioritizes_live_mdns_and_lan_ahead_of_stale_wan() {
-    let live_mdns = vec!["192.168.50.22:51000".to_owned()];
+fn resolve_peer_direct_addrs_prioritizes_lan_ahead_of_stale_wan() {
     let ticket_addrs = vec![
         "203.0.113.45:40001".to_owned(),
         "10.0.0.15:40002".to_owned(),
@@ -324,12 +312,12 @@ fn resolve_peer_direct_addrs_prioritizes_live_mdns_and_lan_ahead_of_stale_wan() 
         "172.16.8.4:40003".to_owned(),
     ];
 
-    let ordered = merge_and_prioritize_direct_addrs(&live_mdns, &[&ticket_addrs, &cloud_addrs]);
+    let ordered = merge_and_prioritize_direct_addrs(&[&ticket_addrs, &cloud_addrs]);
     assert_eq!(
         ordered,
         vec![
-            "192.168.50.22:51000".to_owned(),
             "10.0.0.15:40002".to_owned(),
+            "192.168.50.22:51000".to_owned(),
             "172.16.8.4:40003".to_owned(),
             "203.0.113.45:40001".to_owned(),
             "198.51.100.9:49999".to_owned(),

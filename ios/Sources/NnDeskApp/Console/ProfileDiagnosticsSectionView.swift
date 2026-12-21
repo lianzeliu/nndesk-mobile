@@ -19,7 +19,7 @@ struct LazyDiagnosticLogPayload: Transferable {
 }
 
 /// Tab 3「我的」页第 3 分组「网络、链路白话诊断与日志导出」卡片：
-/// - 中继传输策略与自定义 `iroh-relay` 地址保存；
+/// - 自建服务器访问密钥保存；
 /// - 白话链路智能诊断卡片（活跃远控会话存在时执行端到端诊断，否则免凭据执行本机 NAT/IPv6/TUN 体检）+ **`[复制代理规则]`** / **`[复制 AI 排障提示词]`**；
 /// - 本机主控节点标识一键复制与 `ShareLink` 惰性脱敏诊断日志导出。
 @MainActor
@@ -27,8 +27,8 @@ struct ProfileDiagnosticsSectionView: View {
     @Environment(\.nnDeskColors) private var colors
 
     @Bindable var container: AppContainer
-    @Binding var customRelayDraft: String
-    let onCommitCustomRelay: (Bool) -> Void
+    @Binding var accessKeyDraft: String
+    let onCommitAccessKey: (Bool) -> Void
 
     private var store: ConsoleStore {
         container.consoleStore
@@ -63,57 +63,33 @@ struct ProfileDiagnosticsSectionView: View {
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(colors.foreground)
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text("中继传输策略")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(colors.muted)
-
-                SegmentedPreferencePicker(
-                    items: RelayRoutingMode.allCases,
-                    selected: store.settings.relayMode,
-                    label: { mode in
-                        switch mode {
-                        case .defaultPublic: "自动 P2P/中继"
-                        case .directOnly: "仅直连"
-                        case .customServer: "私有中继"
-                        }
+            HStack(spacing: 8) {
+                SecureField("访问密钥", text: $accessKeyDraft)
+                    .font(.system(size: 13, design: .monospaced))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .foregroundStyle(colors.foreground)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 48)
+                    .background(fieldShape.fill(colors.surfaceSubtle))
+                    .overlay(fieldShape.strokeBorder(colors.borderStrong, lineWidth: 1))
+                    .onSubmit {
+                        onCommitAccessKey(true)
                     }
-                ) { nextRelay in
-                    store.updateSettings { $0.relayMode = nextRelay }
-                }
-            }
 
-            if store.settings.relayMode == .customServer {
-                HStack(spacing: 8) {
-                    TextField("自定义 iroh-relay 地址（https://relay.example.com）", text: $customRelayDraft)
-                        .font(.system(size: 13, design: .monospaced))
-                        .keyboardType(.URL)
-                        .submitLabel(.done)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .foregroundStyle(colors.foreground)
+                Button {
+                    onCommitAccessKey(true)
+                } label: {
+                    Text("保存密钥")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(colors.accent)
                         .padding(.horizontal, 12)
                         .frame(minHeight: 48)
-                        .background(fieldShape.fill(colors.surfaceSubtle))
+                        .background(fieldShape.fill(colors.surface))
                         .overlay(fieldShape.strokeBorder(colors.borderStrong, lineWidth: 1))
-                        .onSubmit {
-                            onCommitCustomRelay(true)
-                        }
-
-                    Button {
-                        onCommitCustomRelay(true)
-                    } label: {
-                        Text("保存")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(colors.accent)
-                            .padding(.horizontal, 12)
-                            .frame(minHeight: 48)
-                            .background(fieldShape.fill(colors.surface))
-                            .overlay(fieldShape.strokeBorder(colors.borderStrong, lineWidth: 1))
-                            .contentShape(fieldShape)
-                    }
-                    .buttonStyle(.plain)
+                        .contentShape(fieldShape)
                 }
+                .buttonStyle(.plain)
             }
 
             LinkDiagnosisCardView(

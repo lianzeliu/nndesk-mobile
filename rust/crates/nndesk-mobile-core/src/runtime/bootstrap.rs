@@ -78,7 +78,6 @@ impl MobileCoreRuntime {
         let wol_port = Arc::new(UdpWakeOnLanPort::new());
         let directory = Arc::new(DeviceDirectoryService::new(
             device_repo.clone(),
-            None,
             Some(wol_port),
         ));
         let recent_peers = Arc::new(RecentPeersStore::open(layout.root()));
@@ -117,6 +116,7 @@ impl MobileCoreRuntime {
             )?);
             // 同步预热加密 Vault 中上次已验证的账号态与同账号免密白名单（纯本地 I/O），
             // 消除冷启动首屏竞态与启动瞬间弱网/局域网场景下的免密误判。
+            acct.api.set_access_key(Some(extra_prefs.access_key.clone()));
             let _ = acct.hydrate_cached_session_from_vault().await;
             Ok::<_, MobileError>((settings, hub, acct))
         })?;
@@ -182,15 +182,7 @@ impl MobileCoreRuntime {
             .unwrap_or_else(|p| p.into_inner())
             .clone();
         let (relay_mode, urls) = match &app.relay_policy {
-            RelayPolicy::DefaultN0 => (
-                MobileRelayMode::CustomServer,
-                if extra.custom_relay_urls.is_empty() {
-                    vec!["http://zeliu.goip.de:21116".to_owned()]
-                } else {
-                    extra.custom_relay_urls.clone()
-                },
-            ),
-            RelayPolicy::Disabled => (MobileRelayMode::DirectOnly, extra.custom_relay_urls.clone()),
+            RelayPolicy::Disabled => (MobileRelayMode::CustomServer, extra.custom_relay_urls.clone()),
             RelayPolicy::Custom(u) => (MobileRelayMode::CustomServer, u.clone()),
         };
         MobileSettings {
@@ -209,6 +201,7 @@ impl MobileCoreRuntime {
             auto_read_clipboard_assist: extra.auto_read_clipboard_assist,
             relay_mode,
             custom_relay_urls: urls,
+            access_key: extra.access_key.clone(),
         }
     }
 }

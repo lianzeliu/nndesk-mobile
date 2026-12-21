@@ -119,7 +119,6 @@ public struct DeviceDetailView: View {
                         })
                         DeviceToolCards(online: reachable,
                             files: { requestAuthorizedAction(.openTool(.fileTransfer), for: device) },
-                            terminal: { requestAuthorizedAction(.openTool(.terminal), for: device) },
                             ports: { requestAuthorizedAction(.openTool(.portForward), for: device) },
                             power: { showMoreSheet = true }
                         )

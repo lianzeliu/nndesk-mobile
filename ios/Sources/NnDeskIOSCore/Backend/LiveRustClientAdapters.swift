@@ -40,52 +40,6 @@ extension LiveRustTypeMappers {
         )
     }
 
-    static func toTerminalSessionTab(_ s: MobileTerminalSessionInfo) -> TerminalSessionTab {
-        TerminalSessionTab(
-            sessionId: s.sessionId,
-            name: s.name,
-            shell: s.shell,
-            rows: s.rows,
-            cols: s.cols,
-            createdAtUnixSecs: s.createdAtUnixSecs,
-            alive: s.alive
-        )
-    }
-
-    static func toTerminalGrid(_ g: MobileTerminalGridSnapshot) -> TerminalGridSnapshot {
-        let cells = g.cells.map { c -> TerminalCellItem in
-            let fg: TerminalCellColor = switch c.fgKind {
-            case .default: .default
-            case .ansi16: .ansi(Int(c.fgAnsiIndex))
-            case .rgb: .rgb(UInt8(clamping: c.fgR), UInt8(clamping: c.fgG), UInt8(clamping: c.fgB))
-            }
-            let bg: TerminalCellColor = switch c.bgKind {
-            case .default: .default
-            case .ansi16: .ansi(Int(c.bgAnsiIndex))
-            case .rgb: .rgb(UInt8(clamping: c.bgR), UInt8(clamping: c.bgG), UInt8(clamping: c.bgB))
-            }
-            return TerminalCellItem(
-                text: c.text,
-                foreground: fg,
-                background: bg,
-                flagsBitmask: c.flagsBitmask
-            )
-        }
-        return TerminalGridSnapshot(
-            sessionId: g.sessionId,
-            rows: g.rows,
-            cols: g.cols,
-            cursorRow: g.cursorRow,
-            cursorCol: g.cursorCol,
-            cursorVisible: g.cursorVisible,
-            isAlternateScreen: g.isAlternateScreen,
-            scrollOffset: g.scrollOffset,
-            scrollbackLen: g.scrollbackLen,
-            title: g.title,
-            cells: cells
-        )
-    }
-
     static func toDirectoryListing(_ d: MobileFsDirectoryListing) -> RemoteDirectoryListing {
         let entries = d.entries.map { e in
             let kind: RemoteFsEntryKind = switch e.kind {

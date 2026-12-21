@@ -7,7 +7,6 @@ import android.util.Log
 import com.nndesk.mobile.bridge.RustCoreMappers.readableError
 import com.nndesk.mobile.service.ClipboardBridge
 import com.nndesk.mobile.service.KeystoreMasterKeyProvider
-import com.nndesk.mobile.service.MulticastLockGuard
 import com.nndesk.mobile.service.RemoteSessionForegroundService
 import com.nndesk.mobile.service.SafUriFileBridge
 import com.nndesk.mobile.theme.NnDeskThemeMode
@@ -30,7 +29,6 @@ interface MobileRuntimeBackend {
     val state: StateFlow<ConsoleUiState>
     fun syncPreferences(preferences: MobilePreferencesUi)
     fun onNetworkChanged()
-    fun setLanDiscoveryEnabled(enabled: Boolean)
     fun refreshDevices()
     fun renameDevice(deviceId: String, newName: String)
     fun setDeviceFavorite(deviceId: String, favorite: Boolean)
@@ -54,7 +52,6 @@ interface MobileRuntimeBackend {
         onSessionActiveChanged: (active: Boolean, peerName: String?, micActive: Boolean) -> Unit,
     ): RemoteSessionController
     fun activeSessionController(): RemoteSessionController?
-    fun openTerminal(endpointOrTicket: String, peerName: String, pinOrPassword: String, deviceId: String?): TerminalController
     fun openFileTransfer(endpointOrTicket: String, peerName: String, pinOrPassword: String, deviceId: String?): FileTransferController
     fun openPortForward(endpointOrTicket: String, peerName: String, pinOrPassword: String, deviceId: String?): PortForwardController
     fun refreshRemoteApps(device: DeviceCardUi, pinOrPassword: String = "")
@@ -71,7 +68,6 @@ interface MobileRuntimeBackend {
 class AndroidConsoleBridge(
     private val appContext: Context,
     private val keyProvider: KeystoreMasterKeyProvider,
-    private val multicastLockGuard: MulticastLockGuard,
     private val clipboardBridge: ClipboardBridge,
     private val safUriBridge: SafUriFileBridge,
     backendOverride: MobileRuntimeBackend? = null,
@@ -91,9 +87,6 @@ class AndroidConsoleBridge(
     private var lastInitFailure: Throwable? = null
 
     private var backendCollectJob: Job? = null
-
-    @Volatile
-    private var assistTabVisible: Boolean = false
 
     private val _state = MutableStateFlow(
         ConsoleUiState(
@@ -175,12 +168,9 @@ class AndroidConsoleBridge(
         }
     }
 
-    /** 完成设置和发现配置后才允许打开工具；接管状态时只撤下冷启动提示。 */
+    /** 完成设置同步后才允许打开工具；接管状态时只撤下冷启动提示。 */
     private fun attachReadyBackend(readyBackend: MobileRuntimeBackend) {
         readyBackend.syncPreferences(_state.value.preferences)
-        val shouldHoldLan = assistTabVisible && _state.value.preferences.enableLanDiscovery
-        val held = multicastLockGuard.updateDesiredState(shouldHoldLan)
-        readyBackend.setLanDiscoveryEnabled(held)
         backendRef = readyBackend
 
         backendCollectJob?.cancel()
@@ -190,14 +180,13 @@ class AndroidConsoleBridge(
                 val account = backendSnapshot.account
                 if (prior.loggedIn != account.loggedIn || prior.username != account.username || prior.serverUrl != account.serverUrl) {
                     deviceCredentials.retain(emptyList())
-                } else deviceCredentials.retain(backendSnapshot.devices + backendSnapshot.lanPeers)
+                } else deviceCredentials.retain(backendSnapshot.devices)
                 _state.update { cur ->
                     val mergedApps = mergeCustomAndBackendApps(backendSnapshot.deviceApps, customAppsCache.value)
                     val nextBanner = backendSnapshot.bannerMessage ?: cur.bannerMessage.takeUnless { cur.bannerFromInitialization }
                     backendSnapshot.copy(
                         preferences = cur.preferences,
                         deviceApps = mergedApps,
-                        lanDiscoveryActive = multicastLockGuard.isHeld,
                         bannerMessage = nextBanner,
                         bannerIsError = when {
                             backendSnapshot.bannerMessage != null -> backendSnapshot.bannerIsError
@@ -216,7 +205,6 @@ class AndroidConsoleBridge(
     }
 
     fun onSystemNetworkChanged() {
-        syncMulticastAndLanState()
         backendRef?.onNetworkChanged() ?: ensureBackendInitializedAsync()
     }
 
@@ -259,11 +247,6 @@ class AndroidConsoleBridge(
 
     override fun clearRecentPeers() = withBackendOrRetry { it.clearRecentPeers() }
 
-    override fun setAssistTabVisible(visible: Boolean) {
-        assistTabVisible = visible
-        syncMulticastAndLanState()
-    }
-
     override fun copyTextToClipboard(label: String, text: String) {
         clipboardBridge.writeLocalText(label, text)
         postBanner("已复制$label", isError = false)
@@ -290,7 +273,6 @@ class AndroidConsoleBridge(
         val saved = localStore.savePreferences(transform(_state.value.preferences))
         _state.update { it.copy(preferences = saved) }
         backendRef?.syncPreferences(saved)
-        syncMulticastAndLanState()
     }
 
     override fun exportAndShareDiagnostics() {
@@ -347,16 +329,6 @@ class AndroidConsoleBridge(
     }
 
     override fun activeSessionController(): RemoteSessionController? = backendRef?.activeSessionController()
-
-    /** 初始化期间允许打开终端错误页，输入不会排队重放。 */
-    override fun openTerminal(endpointOrTicket: String, peerName: String, pinOrPassword: String, deviceId: String?): TerminalController =
-        backendRef?.openTerminal(endpointOrTicket, peerName, pinOrPassword, deviceId) ?: run {
-            ensureBackendInitializedAsync()
-            val msg = unavailableBackendMessage()
-            UnreadyTerminalController(
-                TerminalUiState(peerName = peerName, endpointId = endpointOrTicket, errorMessage = msg),
-            )
-        }
 
     /** 用目录错误呈现初始化状态，避免把不可访问的目录当成空目录。 */
     override fun openFileTransfer(endpointOrTicket: String, peerName: String, pinOrPassword: String, deviceId: String?): FileTransferController =
@@ -420,13 +392,6 @@ class AndroidConsoleBridge(
     override fun disconnectAllSessions(reason: String) {
         backendRef?.disconnectAllSessions(reason)
         RemoteSessionForegroundService.stop(appContext)
-    }
-
-    private fun syncMulticastAndLanState() {
-        val shouldHold = assistTabVisible && _state.value.preferences.enableLanDiscovery
-        val held = multicastLockGuard.updateDesiredState(shouldHold)
-        backendRef?.setLanDiscoveryEnabled(held)
-        _state.update { it.copy(lanDiscoveryActive = held) }
     }
 
     /** 按来源撤下过期的初始化提示，避免就绪后的业务通知被误清。 */

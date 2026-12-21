@@ -33,13 +33,11 @@ import com.nndesk.mobile.bridge.ConsoleBridge
 import com.nndesk.mobile.bridge.FileTransferController
 import com.nndesk.mobile.bridge.PortForwardController
 import com.nndesk.mobile.bridge.RemoteSessionController
-import com.nndesk.mobile.bridge.TerminalController
 import com.nndesk.mobile.theme.NnDeskTheme
 import com.nndesk.mobile.ui.console.ConsoleRootScreen
 import com.nndesk.mobile.ui.session.RemoteSessionScreen
 import com.nndesk.mobile.ui.tools.FileTransferScreen
 import com.nndesk.mobile.ui.tools.PortForwardScreen
-import com.nndesk.mobile.ui.tools.RemoteTerminalScreen
 
 /**
  * 远控会话内叠加生产力浮层枚举。
@@ -47,14 +45,13 @@ import com.nndesk.mobile.ui.tools.RemoteTerminalScreen
 private enum class InSessionOverlayKind {
     NONE,
     FILE_TRANSFER,
-    TERMINAL,
     PORT_FORWARD,
 }
 
 /**
  * 应用全局导航宿主：
- * 1. 串联三栏主控台（含独立设备详情页）、横屏沉浸式远控会话窗、独立远程终端、独立文件传输与独立端口映射页；
- * 2. 在远控会话内按需叠加 `FileTransferScreen`、`PortForwardScreen`（右侧 `380.dp` 抽屉）或 `RemoteTerminalScreen`，并向会话同步 `externalOverlayOpen` 消除背景 HUD 重影；
+ * 1. 串联三栏主控台（含独立设备详情页）、横屏沉浸式远控会话窗、独立文件传输与独立端口映射页；
+ * 2. 在远控会话内按需叠加 `FileTransferScreen`、`PortForwardScreen`（右侧 `380.dp` 抽屉），并向会话同步 `externalOverlayOpen` 消除背景 HUD 重影；
  * 3. 自动管理屏幕横竖方向切换、系统状态栏/导航栏沉浸隐藏与恢复对比度。
  * 4. 内核初始化期间保留当前页面，避免进入无法响应重试操作的工具页。
  */
@@ -68,7 +65,6 @@ fun NnDeskNavHost(
     val durationMs = NnDeskTheme.motion.transitionDurationMs
 
     var currentSessionController by remember { mutableStateOf<RemoteSessionController?>(null) }
-    var standaloneTerminalController by remember { mutableStateOf<TerminalController?>(null) }
     var standaloneTransferController by remember { mutableStateOf<FileTransferController?>(null) }
     var standalonePortForwardController by remember { mutableStateOf<PortForwardController?>(null) }
 
@@ -116,14 +112,6 @@ fun NnDeskNavHost(
                         }
                     }
                 },
-                onNavigateToTerminal = { endpointOrTicket, peerName, pinOrPassword, deviceId ->
-                    if (!bridge.prepareControllerOpen()) return@ConsoleRootScreen
-                    standaloneTerminalController?.close()
-                    standaloneTerminalController = bridge.openTerminal(endpointOrTicket, peerName, pinOrPassword, deviceId)
-                    navController.navigate(NnDeskRoutes.STANDALONE_TERMINAL) {
-                        launchSingleTop = true
-                    }
-                },
                 onNavigateToFileTransfer = { endpointOrTicket, peerName, pinOrPassword, deviceId ->
                     if (!bridge.prepareControllerOpen()) return@ConsoleRootScreen
                     standaloneTransferController?.close()
@@ -165,32 +153,6 @@ fun NnDeskNavHost(
                         navController.popBackStack(NnDeskRoutes.CONSOLE, inclusive = false)
                     },
                     onMinimizeToConsole = {
-                        navController.popBackStack(NnDeskRoutes.CONSOLE, inclusive = false)
-                    },
-                )
-            }
-        }
-
-        composable(NnDeskRoutes.STANDALONE_TERMINAL) {
-            val controller = remember { standaloneTerminalController }
-            if (controller == null) {
-                LaunchedEffect(Unit) {
-                    navController.popBackStack(NnDeskRoutes.CONSOLE, inclusive = false)
-                }
-            } else {
-                DisposableEffect(controller) {
-                    onDispose {
-                        controller.close()
-                        if (standaloneTerminalController === controller) {
-                            standaloneTerminalController = null
-                        }
-                    }
-                }
-                RemoteTerminalScreen(
-                    controller = controller,
-                    inSessionOverlay = false,
-                    onBack = {
-                        controller.close()
                         navController.popBackStack(NnDeskRoutes.CONSOLE, inclusive = false)
                     },
                 )
@@ -252,7 +214,7 @@ fun NnDeskNavHost(
 }
 
 /**
- * 远控会话路由宿主容器：管理沉浸式全屏横竖屏切换，并在会话画面上方按需弹出文件抽屉、端口映射抽屉或终端层。
+ * 远控会话路由宿主容器：管理沉浸式全屏横竖屏切换，并在会话画面上方按需弹出文件抽屉或端口映射抽屉。
  *
  * 约束：`onMinimizeToConsole` 仅弹出路由并恢复系统栏与竖屏方向，绝不断开 `sessionController`，
  * 主控台顶部「正在远控 <设备名> · 点击返回画面」横幅可直接重返当前活跃会话。
@@ -272,7 +234,6 @@ private fun SessionRouteHost(
 
     var overlayKind by remember { mutableStateOf(InSessionOverlayKind.NONE) }
     var overlayTransferController by remember { mutableStateOf<FileTransferController?>(null) }
-    var overlayTerminalController by remember { mutableStateOf<TerminalController?>(null) }
     var overlayPortForwardController by remember { mutableStateOf<PortForwardController?>(null) }
 
     LaunchedEffect(activity, sessionState.landscapeLocked, isDarkTheme) {
@@ -290,7 +251,6 @@ private fun SessionRouteHost(
     DisposableEffect(activity) {
         onDispose {
             overlayTransferController?.close()
-            overlayTerminalController?.close()
             overlayPortForwardController?.close()
             activity?.let { act ->
                 applyImmersiveSessionWindow(
@@ -316,16 +276,6 @@ private fun SessionRouteHost(
                     )
                 }
                 overlayKind = InSessionOverlayKind.FILE_TRANSFER
-            },
-            onOpenTerminal = {
-                sessionController.releaseAllModifiers()
-                if (overlayTerminalController == null) {
-                    overlayTerminalController = bridge.openTerminal(
-                        endpointOrTicket = sessionState.endpointId,
-                        peerName = sessionState.peerName,
-                    )
-                }
-                overlayKind = InSessionOverlayKind.TERMINAL
             },
             onOpenPortForward = {
                 sessionController.releaseAllModifiers()
@@ -371,20 +321,6 @@ private fun SessionRouteHost(
             }
         }
 
-        AnimatedVisibility(
-            visible = overlayKind == InSessionOverlayKind.TERMINAL && overlayTerminalController != null,
-            enter = fadeIn(tween(durationMs)),
-            exit = fadeOut(tween(durationMs)),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            overlayTerminalController?.let { termCtrl ->
-                RemoteTerminalScreen(
-                    controller = termCtrl,
-                    inSessionOverlay = true,
-                    onBack = { overlayKind = InSessionOverlayKind.NONE },
-                )
-            }
-        }
     }
 }
 

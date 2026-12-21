@@ -170,27 +170,12 @@ final class GeometryInputAndValidatorsTests: XCTestCase {
         let suppressed = ime.commitInsertText("a", stickyMachine: &sticky, nowMs: 4_015)
         XCTAssertTrue(suppressed.isEmpty)
 
-        // 极客键盘 6 行每行总宽度权重严格等于 10.0，且 Ctrl+C 编码为 0x03
-        XCTAssertEqual(TerminalGeekKeyboardCatalog.rows.count, 6)
-        for row in TerminalGeekKeyboardCatalog.rows {
-            let sum = row.reduce(0.0) { $0 + $1.widthWeight }
-            XCTAssertEqual(sum, 10.0, accuracy: 0.0001)
-        }
-        let cKey = TerminalGeekKeyboardCatalog.rows[4].first { $0.id == "c" }!
-        XCTAssertEqual(TerminalGeekKeyboardCatalog.encodeKeyPress(cKey, ctrlActive: true), Data([0x03]))
-
         // PC 键盘双页非空且 macOS 下 `Ctrl+C` 自动切换标签为 `Cmd+C`
         XCTAssertEqual(PcVirtualKeyboardCatalog.mainPageRows.count, 5)
         XCTAssertEqual(PcVirtualKeyboardCatalog.fnSymbolPageRows.count, 5)
         let chordC = PcVirtualKeyboardCatalog.fnSymbolPageRows[3].first { $0.id == "chord_c" }!
         XCTAssertEqual(chordC.resolveDisplayLabel(shiftActive: false, capsLockOn: false, isRemoteMacOS: true), "Cmd+C")
 
-        // 终端多字符命令末尾 `\n` 与多行 `\r\n` 必须统一归一为 PTY 回车 `\r` (`0x0D`)，确保 Windows ConPTY 执行回车
-        var termArbiter = TerminalInputArbiter()
-        let echoBytes = termArbiter.commitText("echo NDESK_IOS_EXACT_123\n", ctrlActive: false, altActive: false, nowMs: 5_000)
-        XCTAssertEqual(echoBytes, Data("echo NDESK_IOS_EXACT_123\r".utf8))
-        let multilineBytes = termArbiter.commitText("a\r\nb\n", ctrlActive: false, altActive: false, nowMs: 5_100)
-        XCTAssertEqual(multilineBytes, Data("a\rb\r".utf8))
     }
 
     /// 验证协助分享文本拆填与端口映射 7 预设及 `<1024` / 冲突端口顺延推荐。

@@ -82,7 +82,6 @@ public final class AppContainer {
 
     public let consoleStore: ConsoleStore
     public let sessionStore: RemoteSessionStore
-    public let terminalStore: TerminalStore
     public let fileTransferStore: FileTransferStore
     public let portForwardStore: PortForwardStore
 
@@ -102,17 +101,15 @@ public final class AppContainer {
         videoRenderer: any VideoRendererEngineProtocol = NoopVideoRendererEngine(),
         audioEngine: any AudioSessionEngineProtocol = NoopAudioSessionEngine(),
         fileStreamBridge: any FileImportExportBridgeProtocol = DefaultLocalFileStreamBridge(),
-        networkObserver: (any NetworkPathObserverProtocol)? = nil,
-        bonjourBrowser: (any BonjourPeerBrowserProtocol)? = nil
+        networkObserver: (any NetworkPathObserverProtocol)? = nil
     ) {
         self.backend = backend
         self.backendFactory = nil
         self.networkObserver = networkObserver
         self.bootstrapState = .ready(localEndpointId: backend.localEndpointId())
 
-        self.consoleStore = ConsoleStore(backend: backend, bonjourBrowser: bonjourBrowser)
+        self.consoleStore = ConsoleStore(backend: backend)
         self.sessionStore = RemoteSessionStore(backend: backend, videoRenderer: videoRenderer, audioEngine: audioEngine)
-        self.terminalStore = TerminalStore(backend: backend)
         self.fileTransferStore = FileTransferStore(backend: backend, fileStreamBridge: fileStreamBridge)
         self.portForwardStore = PortForwardStore(backend: backend)
 
@@ -125,17 +122,15 @@ public final class AppContainer {
         videoRenderer: any VideoRendererEngineProtocol,
         audioEngine: any AudioSessionEngineProtocol,
         fileStreamBridge: any FileImportExportBridgeProtocol,
-        networkObserver: (any NetworkPathObserverProtocol)?,
-        bonjourBrowser: (any BonjourPeerBrowserProtocol)?
+        networkObserver: (any NetworkPathObserverProtocol)?
     ) {
         self.backend = nil
         self.backendFactory = backendFactory
         self.networkObserver = networkObserver
         self.bootstrapState = .initializing
 
-        self.consoleStore = ConsoleStore(backend: nil, bonjourBrowser: bonjourBrowser)
+        self.consoleStore = ConsoleStore(backend: nil)
         self.sessionStore = RemoteSessionStore(backend: nil, videoRenderer: videoRenderer, audioEngine: audioEngine)
-        self.terminalStore = TerminalStore(backend: nil)
         self.fileTransferStore = FileTransferStore(backend: nil, fileStreamBridge: fileStreamBridge)
         self.portForwardStore = PortForwardStore(backend: nil)
 
@@ -149,7 +144,6 @@ public final class AppContainer {
         audioEngine: any AudioSessionEngineProtocol,
         fileStreamBridge: (any FileImportExportBridgeProtocol)? = nil,
         networkObserver: (any NetworkPathObserverProtocol)? = nil,
-        bonjourBrowser: (any BonjourPeerBrowserProtocol)? = nil,
         deviceName: String = "nnDesk iOS"
     ) -> AppContainer {
         let resolvedBridge = fileStreamBridge ?? DefaultLocalFileStreamBridge()
@@ -161,10 +155,10 @@ public final class AppContainer {
                 .appendingPathComponent("nnDesk", isDirectory: true)
             return try LiveRustMobileBackend(filesDir: appSupportBase.path, cacheDir: cachesBase.path, deviceName: deviceName, masterKeyStorage: masterKeyProvider)
         }
-        return AppContainer(backendFactory: factory, videoRenderer: videoRenderer, audioEngine: audioEngine, fileStreamBridge: resolvedBridge, networkObserver: networkObserver, bonjourBrowser: bonjourBrowser)
+        return AppContainer(backendFactory: factory, videoRenderer: videoRenderer, audioEngine: audioEngine, fileStreamBridge: resolvedBridge, networkObserver: networkObserver)
     }
 
-    /// 在后台高优线程执行共享内核冷启动初始化，完成后自动装配五大 Store 并清理超期暂存文件。
+    /// 在后台高优线程执行共享内核冷启动初始化，完成后自动装配各 Store 并清理超期暂存文件。
     public func bootstrap() async {
         if bootstrapState.isReady || isBootstrapping { return }
         guard let factory = backendFactory else { return }
@@ -184,7 +178,6 @@ public final class AppContainer {
 
             consoleStore.bindBackend(initializedBackend)
             sessionStore.bindBackend(initializedBackend)
-            terminalStore.bindBackend(initializedBackend)
             fileTransferStore.bindBackend(initializedBackend)
             portForwardStore.bindBackend(initializedBackend)
 
@@ -376,8 +369,6 @@ public final class AppContainer {
         let failed = credentialFailure(for: device, submitted: credential)
         activeRoute = .standaloneTool(kind: kind, target: target)
         switch kind {
-        case .terminal:
-            await terminalStore.open(target: target, onConnectionFailure: failed)
         case .fileTransfer:
             await fileTransferStore.open(target: target, onConnectionFailure: failed)
         case .portForward:
@@ -385,7 +376,7 @@ public final class AppContainer {
         }
     }
 
-    /// 在活跃远控会话内滑出右侧 `380pt` 文件/端口映射抽屉或全屏终端覆盖层（目标会话未变且已连接时直接复用，绝不杀断在途传输或隧道）。
+    /// 在活跃远控会话内滑出右侧 `380pt` 文件/端口映射抽屉（目标会话未变且已连接时直接复用，绝不杀断在途传输或隧道）。
     public func openSessionDrawerTool(_ drawer: SessionToolDrawer) async {
         sessionStore.releaseAllModifiersAndLocks()
         sessionStore.activeDrawer = drawer
@@ -399,9 +390,6 @@ public final class AppContainer {
         case .portForward:
             guard !portForwardStore.canReuseConnection(for: target) else { return }
             await portForwardStore.open(target: target)
-        case .terminal:
-            guard !terminalStore.canReuseConnection(for: target) else { return }
-            await terminalStore.open(target: target)
         }
     }
 
@@ -409,11 +397,8 @@ public final class AppContainer {
         sessionStore.activeDrawer = .none
     }
 
-    /// 统一响应三态 `AppScenePhase`：`.inactive` 保持画面不断流仅释放修饰键，`.background` 停局域网发现、解绑硬解并暂停音频，`.active` 自愈恢复。
+    /// 统一响应三态 `AppScenePhase`：`.inactive` 保持画面不断流仅释放修饰键，`.background` 解绑硬解并暂停音频，`.active` 自愈恢复。
     public func handleScenePhase(_ phase: AppScenePhase) {
-        if phase == .background {
-            consoleStore.setLanDiscoveryEnabled(false)
-        }
         sessionStore.handleScenePhase(phase)
     }
 
@@ -479,6 +464,5 @@ public final class AppContainer {
     private func closeAllToolStores() async {
         await fileTransferStore.close()
         await portForwardStore.close()
-        await terminalStore.close()
     }
 }

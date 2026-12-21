@@ -126,7 +126,6 @@ impl From<DeviceStatus> for MobileDeviceStatus {
 pub enum MobileDiscoverySource {
     #[default]
     Saved,
-    LanMdns,
     QuickAssist,
 }
 
@@ -135,13 +134,12 @@ impl From<DeviceDiscoverySource> for MobileDiscoverySource {
     fn from(value: DeviceDiscoverySource) -> Self {
         match value {
             DeviceDiscoverySource::Saved => Self::Saved,
-            DeviceDiscoverySource::LanMdns => Self::LanMdns,
             DeviceDiscoverySource::QuickAssist => Self::QuickAssist,
         }
     }
 }
 
-/// 底部主控台「设备」与「局域网发现」统一卡片视图模型。
+/// 底部主控台「设备」卡片视图模型。
 #[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
 pub struct MobileDeviceItem {
     pub device_id: String,
@@ -261,10 +259,8 @@ pub enum MobileThemeMode {
 /// 移动端中继寻址策略。
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, uniffi::Enum)]
 pub enum MobileRelayMode {
-    DefaultPublic,
     #[default]
     CustomServer,
-    DirectOnly,
 }
 
 /// 远控会话四态操控模式（指针触控板 / 直接触屏 / 触控滚动 / 只读观看）。
@@ -331,6 +327,8 @@ pub struct MobileSettings {
     pub auto_read_clipboard_assist: bool,
     pub relay_mode: MobileRelayMode,
     pub custom_relay_urls: Vec<String>,
+    /// 自建服务器访问密钥（空串表示未设置）。
+    pub access_key: String,
 }
 
 impl MobileSettings {
@@ -348,8 +346,6 @@ impl MobileSettings {
             MobileThemeMode::System => ThemePreference::System,
         };
         base.relay_policy = match self.relay_mode {
-            MobileRelayMode::DefaultPublic => RelayPolicy::DefaultN0,
-            MobileRelayMode::DirectOnly => RelayPolicy::Disabled,
             MobileRelayMode::CustomServer => {
                 let urls: Vec<String> = self
                     .custom_relay_urls

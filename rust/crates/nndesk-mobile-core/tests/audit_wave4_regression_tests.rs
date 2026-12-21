@@ -443,7 +443,6 @@ async fn p0_2_lightweight_v3_discovery_handles_strict_v0110_legacy_and_modern_vi
         fallback_remote_env: PeerNetEnvSnapshot::default(),
         fallback_rtt_samples: &[6, 8, 7],
         local_addr: Some("192.168.1.12".to_owned()),
-        mdns_visible: false,
         endpoints: &[],
         host_os_label: "Windows",
     })

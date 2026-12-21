@@ -1,4 +1,3 @@
-//! 终端屏幕网格跨语言单元格转换（ANSI 16 色 / 256 色转 RGB / CJK 双宽格 / 选区复制）与
 //! 流式双向文件传输（64KiB 分块 + 增量 BLAKE3 强校验 + 旧版服务端 400 降级）集成测试。
 //!
 //! @author kongweiguang
@@ -11,15 +10,9 @@ use std::{
     time::Duration,
 };
 
-use nndesk_application::{
-    AppError,
-    ports::transport::BulkStream,
-    tools::terminal_grid::{DEFAULT_SCROLLBACK_LINES, TerminalScreenGrid},
-};
+use nndesk_application::{AppError, ports::transport::BulkStream};
 use nndesk_domain::{TransferId, TransferState};
 use nndesk_mobile_core::{
-    MobileColorKind, MobileTerminalCell, TERM_FLAG_BOLD, TERM_FLAG_UNDERLINE, TERM_FLAG_WIDE,
-    TERM_FLAG_WIDE_SPACER,
     server_client::{ControllerRegisterOutcome, MobileServerClient, RegisterControllerRequest},
     tools::{
         file_transfer_workers::{
@@ -74,33 +67,6 @@ impl BulkStream for MemoryDuplexBulkStream {
     async fn close(&self) -> Result<(), AppError> {
         Ok(())
     }
-}
-
-#[test]
-fn terminal_cell_flattening_preserves_ansi16_256rgb_and_cjk_wide_spacers() {
-    let mut grid = TerminalScreenGrid::new(6, 20, DEFAULT_SCROLLBACK_LINES);
-    // 写入粗体+下划线+红色 ANSI(1) + 256色(196) + 中文宽字符
-    grid.feed_bytes("\x1b[1;4;31mA\x1b[38;5;196m中\x1b[0mB".as_bytes());
-
-    let row = grid.visible_row(0).expect("row 0");
-    let c0 = MobileTerminalCell::from(&row[0]);
-    assert_eq!(c0.text, "A");
-    assert_eq!(c0.fg_kind, MobileColorKind::Ansi16);
-    assert_eq!(c0.fg_ansi_index, 1);
-    assert_ne!(c0.flags_bitmask & TERM_FLAG_BOLD, 0);
-    assert_ne!(c0.flags_bitmask & TERM_FLAG_UNDERLINE, 0);
-
-    let c1 = MobileTerminalCell::from(&row[1]);
-    assert_eq!(c1.text, "中");
-    assert_eq!(c1.fg_kind, MobileColorKind::Rgb);
-    assert_eq!((c1.fg_r, c1.fg_g, c1.fg_b), (255, 0, 0));
-    assert_ne!(c1.flags_bitmask & TERM_FLAG_WIDE, 0);
-
-    let c2 = MobileTerminalCell::from(&row[2]);
-    assert_ne!(c2.flags_bitmask & TERM_FLAG_WIDE_SPACER, 0);
-
-    let selected = grid.extract_selection_text(0, 0, 0, 4);
-    assert_eq!(selected, "A中B");
 }
 
 #[test]

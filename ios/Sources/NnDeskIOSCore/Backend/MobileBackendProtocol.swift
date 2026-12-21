@@ -67,14 +67,6 @@ public protocol NetworkPathObserverProtocol: Sendable {
     func stopObserving()
 }
 
-/// 局域网 Bonjour 服务发现与 iOS 本地网络权限触发协议（iOS 由 `BonjourPeerBrowser` 实现）。
-public protocol BonjourPeerBrowserProtocol: Sendable {
-    func startBrowsing()
-    func stopBrowsing()
-}
-
-public typealias LanBonjourBrowserProtocol = BonjourPeerBrowserProtocol
-
 /// 安全作用域文件导入暂存与下载目录协调协议（iOS 由 `SecurityScopedFileStreamer` 实现）。
 public protocol FileImportExportBridgeProtocol: Sendable {
     /// 将用户从系统 `UIDocumentPicker` 选择的安全作用域 URL 以 `64KiB` 分块拷贝至应用传输暂存区，返回本地可读路径与原始文件名。
@@ -115,23 +107,7 @@ public struct RemoteSessionCallbacks: Sendable {
     }
 }
 
-public struct TerminalClientCallbacks: Sendable {
-    public var onSessionsUpdated: @Sendable ([TerminalSessionTab]) -> Void
-    public var onGridUpdated: @Sendable (String) -> Void
-    public var onSessionExited: @Sendable (String, Int32, String?) -> Void
-
-    public init(
-        onSessionsUpdated: @escaping @Sendable ([TerminalSessionTab]) -> Void = { _ in },
-        onGridUpdated: @escaping @Sendable (String) -> Void = { _ in },
-        onSessionExited: @escaping @Sendable (String, Int32, String?) -> Void = { _, _, _ in }
-    ) {
-        self.onSessionsUpdated = onSessionsUpdated
-        self.onGridUpdated = onGridUpdated
-        self.onSessionExited = onSessionExited
-    }
-}
-
-// MARK: - 活跃会话与三大专业工具客户端协议
+// MARK: - 活跃会话与专业工具客户端协议
 
 public protocol RemoteSessionClientProtocol: Sendable {
     func nativeHandle() -> Int64
@@ -185,22 +161,6 @@ public extension RemoteSessionClientProtocol {
     func listRemoteAppsV2() async throws -> [RemoteAppItem] { [] }
 }
 
-public protocol TerminalClientProtocol: Sendable {
-    func listSessions() -> [TerminalSessionTab]
-    func gridSnapshot(sessionId: String) -> TerminalGridSnapshot?
-    func extractSelectionText(sessionId: String, startRow: Int32, startCol: Int32, endRow: Int32, endCol: Int32) -> String
-    func sendStdin(sessionId: String, data: Data)
-    func sendText(sessionId: String, text: String)
-    func resizeSession(sessionId: String, rows: Int32, cols: Int32)
-    func scrollBy(sessionId: String, deltaLines: Int32)
-    func scrollToBottom(sessionId: String)
-    func openSession(name: String, shell: String?, rows: Int32, cols: Int32) async throws -> String
-    func attachSession(sessionId: String, rows: Int32, cols: Int32) async throws
-    func renameSession(sessionId: String, newName: String) async throws
-    func killSession(sessionId: String) async throws
-    func closeClient() async
-}
-
 public protocol FileTransferClientProtocol: Sendable {
     func listRemoteRoots() async throws -> RemoteDirectoryListing
     func listRemoteDir(path: String) async throws -> RemoteDirectoryListing
@@ -229,7 +189,6 @@ public protocol MobileBackendProtocol: Sendable {
     func localEndpointId() -> String
     func cacheDirPath() -> String
     func notifyNetworkChanged()
-    func setLanDiscoveryEnabled(_ enabled: Bool)
     func listDevices() throws -> [DeviceItem]
     func parseAssistInput(_ rawText: String) -> ParsedAssistTicket
     func listRecentPeers() -> [RecentPeerItem]
@@ -260,7 +219,6 @@ public protocol MobileBackendProtocol: Sendable {
     func diagnoseDeviceLink(target: ToolLaunchTarget) async throws -> LinkDiagnosisSnapshot
     func diagnoseLocalLink() async throws -> LinkDiagnosisSnapshot
     func checkLocalTcpPort(_ preferredPort: Int) -> LocalPortCheckResult
-    func openTerminalClient(target: ToolLaunchTarget, callbacks: TerminalClientCallbacks) async throws -> any TerminalClientProtocol
     func openFileTransferClient(target: ToolLaunchTarget, onUpdated: @escaping @Sendable ([FileTransferTaskItem]) -> Void) async throws -> any FileTransferClientProtocol
     func openPortForwardClient(target: ToolLaunchTarget, onUpdated: @escaping @Sendable ([PortForwardTunnelItem]) -> Void) async throws -> any PortForwardClientProtocol
 }

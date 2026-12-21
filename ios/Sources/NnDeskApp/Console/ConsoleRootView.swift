@@ -6,15 +6,12 @@ import SwiftUI
 /// 三栏主控台根视图（顶栏 `2B` 徽标 + `nnDesk` + 口令快连 + 旋转刷新，底栏 `设备 | 远程协助 | 我的`）。
 ///
 /// 设计原因与约束：
-/// - 省电与隐私铁律：仅当主控台列表页（`设备` 或 `远程协助`）处于前台活跃可见态时才开启 LAN 发现，
-///   切入设置页、进入设备详情或退至后台立即关闭局域网广播监听；
 /// - 若后台保活远控会话，顶栏下方紧贴渲染 `ActiveSessionReturnStrip` 供一键秒回桌面。
 @MainActor
 public struct ConsoleRootView: View {
     @Environment(\.nnDeskColors) private var colors
     @Environment(\.nnDeskMetrics) private var metrics
     @Environment(\.nnDeskMotion) private var motion
-    @Environment(\.scenePhase) private var scenePhase
 
     @Bindable private var container: AppContainer
 
@@ -24,12 +21,6 @@ public struct ConsoleRootView: View {
 
     private var consoleStore: ConsoleStore {
         container.consoleStore
-    }
-
-    private var shouldEnableLanDiscovery: Bool {
-        guard scenePhase == .active else { return false }
-        guard case .console = container.activeRoute else { return false }
-        return consoleStore.selectedTab == .devices || consoleStore.selectedTab == .remoteAssist
     }
 
     public var body: some View {
@@ -77,25 +68,6 @@ public struct ConsoleRootView: View {
             consoleBottomTabBar
         }
         .background(colors.sidebar.ignoresSafeArea())
-        .onAppear {
-            consoleStore.setLanDiscoveryEnabled(shouldEnableLanDiscovery)
-        }
-        .onDisappear {
-            consoleStore.setLanDiscoveryEnabled(false)
-        }
-        .onChange(of: shouldEnableLanDiscovery) { _, enabled in
-            consoleStore.setLanDiscoveryEnabled(enabled)
-        }
-        // 开启局域网自动发现期间每 2.5 秒轻量同步一次本地发现列表，确保同网段新上线主机实时可见。
-        .task(id: shouldEnableLanDiscovery) {
-            guard shouldEnableLanDiscovery else { return }
-            consoleStore.refreshLocalDevicesOnly()
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(2500))
-                guard !Task.isCancelled else { break }
-                consoleStore.refreshLocalDevicesOnly()
-            }
-        }
     }
 
     // MARK: - 56pt 极简品牌顶栏

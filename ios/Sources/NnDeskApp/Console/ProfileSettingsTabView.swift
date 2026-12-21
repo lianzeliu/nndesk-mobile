@@ -6,7 +6,7 @@ import SwiftUI
 /// Tab 3「我的」与设置页：
 /// - 自建 `nndesk-server` 登录/注册/连通测速/一键同步/二次确认登出吊销凭证；
 /// - 外观主题、减动效、默认操控模式与远控会话偏好；
-/// - 中继传输策略、点击一键复制本机主控标识与 `ShareLink` 导出诊断日志。
+/// - 点击一键复制本机主控标识与 `ShareLink` 导出诊断日志。
 @MainActor
 public struct ProfileSettingsTabView: View {
     @Environment(\.nnDeskColors) private var colors
@@ -15,7 +15,7 @@ public struct ProfileSettingsTabView: View {
 
     @State private var isRegisterMode: Bool = false
     @State private var showLogoutConfirm: Bool = false
-    @State private var customRelayDraft: String = ""
+    @State private var accessKeyDraft: String = ""
 
     public init(container: AppContainer) {
         self.container = container
@@ -25,21 +25,20 @@ public struct ProfileSettingsTabView: View {
         container.consoleStore
     }
 
-    /// 仅在提交/失焦/离开页面时将自定义中继地址落盘并触发底层节点配置更新，避免逐字输入触发高频 FFI 阻塞主线程。
-    private func commitCustomRelayDraft(showFeedback: Bool = false) {
-        let trimmed = customRelayDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        let desired = trimmed.isEmpty ? [] : [trimmed]
-        guard store.settings.customRelayUrls != desired else {
+    /// 仅在提交/失焦/离开页面时将访问密钥落盘，避免逐字输入触发高频 FFI 阻塞主线程。
+    private func commitAccessKeyDraft(showFeedback: Bool = false) {
+        let desired = accessKeyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard store.settings.accessKey != desired else {
             if showFeedback {
-                container.showToast("私有中继地址已生效", style: .info)
+                container.showToast("访问密钥已生效", style: .info)
             }
             return
         }
         store.updateSettings { prefs in
-            prefs.customRelayUrls = desired
+            prefs.accessKey = desired
         }
         if showFeedback {
-            container.showToast(desired.isEmpty ? "已清除私有中继地址" : "已保存私有中继地址", style: .success)
+            container.showToast(desired.isEmpty ? "已清除访问密钥" : "已保存访问密钥", style: .success)
         }
     }
 
@@ -50,9 +49,9 @@ public struct ProfileSettingsTabView: View {
                 interactionPreferencesCard
                 ProfileDiagnosticsSectionView(
                     container: container,
-                    customRelayDraft: $customRelayDraft,
-                    onCommitCustomRelay: { showFeedback in
-                        commitCustomRelayDraft(showFeedback: showFeedback)
+                    accessKeyDraft: $accessKeyDraft,
+                    onCommitAccessKey: { showFeedback in
+                        commitAccessKeyDraft(showFeedback: showFeedback)
                     }
                 )
 
@@ -66,15 +65,14 @@ public struct ProfileSettingsTabView: View {
             .padding(.vertical, 14)
         }
         .onAppear {
-            customRelayDraft = store.settings.customRelayUrls.first ?? ""
+            accessKeyDraft = store.settings.accessKey
         }
         .onDisappear {
-            commitCustomRelayDraft()
+            commitAccessKeyDraft()
         }
-        .onChange(of: store.settings.customRelayUrls) { _, urls in
-            let persisted = urls.first ?? ""
-            if persisted != customRelayDraft {
-                customRelayDraft = persisted
+        .onChange(of: store.settings.accessKey) { _, persisted in
+            if persisted != accessKeyDraft {
+                accessKeyDraft = persisted
             }
         }
         .alert("退出登录并吊销凭证", isPresented: $showLogoutConfirm) {
@@ -220,23 +218,6 @@ public struct ProfileSettingsTabView: View {
                 .background(fieldShape.fill(colors.surfaceSubtle))
                 .overlay(fieldShape.strokeBorder(colors.borderStrong, lineWidth: 1))
 
-                if isRegisterMode {
-                    TextField(
-                        "注册邀请码（服务端未开启可留空）",
-                        text: Binding(
-                            get: { store.inviteCodeDraft },
-                            set: { store.inviteCodeDraft = $0 }
-                        )
-                    )
-                    .font(.system(size: 13, design: .monospaced))
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .foregroundStyle(colors.foreground)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 48)
-                    .background(fieldShape.fill(colors.surfaceSubtle))
-                    .overlay(fieldShape.strokeBorder(colors.borderStrong, lineWidth: 1))
-                }
 
                 if let err = store.accountError, !err.isEmpty {
                     Text(err)
@@ -259,7 +240,7 @@ public struct ProfileSettingsTabView: View {
                 }
 
                 HStack {
-                    Text("不登录账号也可使用局域网与口令协助")
+                    Text("不登录账号也可使用口令协助")
                         .font(.system(size: 12))
                         .foregroundStyle(colors.subtle)
 

@@ -1,7 +1,6 @@
 // @author kongweiguang
 package com.nndesk.mobile.theme
 
-import com.nndesk.mobile.bridge.TerminalColorSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -15,25 +14,6 @@ class ThemePaletteTest {
         assertTrue(resolveIsDarkTheme(NnDeskThemeMode.DARK, systemInDarkTheme = false))
         assertTrue(resolveIsDarkTheme(NnDeskThemeMode.SYSTEM, systemInDarkTheme = true))
         assertFalse(resolveIsDarkTheme(NnDeskThemeMode.SYSTEM, systemInDarkTheme = false))
-    }
-
-    @Test
-    fun `terminal palette provides 16 distinct ANSI colors and valid xterm 256 cube mapping`() {
-        val light = NnDeskPalette.light()
-        val dark = NnDeskPalette.dark()
-
-        assertEquals(16, light.termAnsi.size)
-        assertEquals(16, dark.termAnsi.size)
-
-        // ANSI index 1 在浅/深模式下分别取各自高对比红
-        assertEquals(light.termAnsi[1], NnDeskPalette.resolveTerminalColor(TerminalColorSpec.Ansi(1), true, light))
-        assertEquals(dark.termAnsi[1], NnDeskPalette.resolveTerminalColor(TerminalColorSpec.Ansi(1), true, dark))
-
-        // xterm 16 为纯黑 (0, 0, 0)，231 为纯白 (255, 255, 255)
-        val cubeBlack = NnDeskPalette.resolveTerminalIndexedColor(16, dark)
-        val cubeWhite = NnDeskPalette.resolveTerminalIndexedColor(231, dark)
-        assertEquals(0f, cubeBlack.red, 0.001f)
-        assertEquals(1f, cubeWhite.red, 0.001f)
     }
 
     @Test

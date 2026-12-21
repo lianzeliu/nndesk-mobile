@@ -23,11 +23,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,9 +46,8 @@ import com.nndesk.mobile.ui.components.StatusPill
 
 /**
  * Tab 1「设备」列表页：
- * - 非空态：清爽展示已绑定/同账号同步受控电脑卡片（点击任意电脑平滑进入独立设备详情页），
- *   并在底部顺滑衔接尚未绑定的局域网发现电脑；
- * - 空状态：修复首轮顶部大片空白失衡问题，使引导卡视觉重心自然舒展，并在下方直接衔接局域网已发现电脑快捷入口。
+ * - 非空态：清爽展示已绑定/同账号同步受控电脑卡片（点击任意电脑平滑进入独立设备详情页）；
+ * - 空状态：修复首轮顶部大片空白失衡问题，使引导卡视觉重心自然舒展。
  */
 @Composable
 fun DevicesTabScreen(
@@ -58,24 +55,12 @@ fun DevicesTabScreen(
     onSwitchToAccount: () -> Unit,
     onSwitchToAssist: () -> Unit,
     onSelectDevice: (DeviceCardUi) -> Unit,
-    onConnectLanPeer: (DeviceCardUi) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val savedEndpointSet = remember(state.devices) {
-        state.devices.map { it.endpointId.lowercase() }.toSet()
-    }
-    val unsavedLanPeers = remember(state.lanPeers, savedEndpointSet) {
-        state.lanPeers.filterNot { it.endpointId.lowercase() in savedEndpointSet }
-    }
-
     if (state.devices.isEmpty()) {
         EmptyDevicesBalancedView(
-            lanPeers = state.lanPeers,
-            lanDiscoveryEnabled = state.preferences.enableLanDiscovery,
-            lanDiscoveryActive = state.lanDiscoveryActive,
             onLoginServer = onSwitchToAccount,
             onEnterAssistCode = onSwitchToAssist,
-            onConnectLanPeer = onConnectLanPeer,
             modifier = modifier.fillMaxSize(),
         )
         return
@@ -94,18 +79,6 @@ fun DevicesTabScreen(
             )
         }
 
-        if (unsavedLanPeers.isNotEmpty()) {
-            item(key = "lan-discovered-section") {
-                LanQuickDiscoveryCard(
-                    lanPeers = unsavedLanPeers,
-                    lanDiscoveryEnabled = state.preferences.enableLanDiscovery,
-                    lanDiscoveryActive = state.lanDiscoveryActive,
-                    onConnectLanPeer = onConnectLanPeer,
-                    onOpenAssistTab = onSwitchToAssist,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-            }
-        }
     }
 }
 
@@ -206,16 +179,12 @@ private fun DeviceSummaryCard(
 }
 
 /**
- * 视觉重心自然舒展的空状态引导视图 + 下方顺滑衔接的局域网已发现电脑快捷卡片。
+ * 视觉重心自然舒展的空状态引导视图。
  */
 @Composable
 private fun EmptyDevicesBalancedView(
-    lanPeers: List<DeviceCardUi>,
-    lanDiscoveryEnabled: Boolean,
-    lanDiscoveryActive: Boolean,
     onLoginServer: () -> Unit,
     onEnterAssistCode: () -> Unit,
-    onConnectLanPeer: (DeviceCardUi) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = NnDeskTheme.colors
@@ -261,7 +230,7 @@ private fun EmptyDevicesBalancedView(
                             color = colors.foreground,
                         )
                         Text(
-                            text = "同账号免密直连 · 常用应用 · 文件互传与终端",
+                            text = "同账号免密直连 · 常用应用 · 文件互传",
                             style = NnDeskTheme.typography.xs,
                             color = colors.muted,
                             modifier = Modifier.padding(top = 2.dp),
@@ -288,89 +257,5 @@ private fun EmptyDevicesBalancedView(
             }
         }
 
-        item(key = "empty-lan-card") {
-            LanQuickDiscoveryCard(
-                lanPeers = lanPeers,
-                lanDiscoveryEnabled = lanDiscoveryEnabled,
-                lanDiscoveryActive = lanDiscoveryActive,
-                onConnectLanPeer = onConnectLanPeer,
-                onOpenAssistTab = onEnterAssistCode,
-            )
-        }
-    }
-}
-
-@Composable
-private fun LanQuickDiscoveryCard(
-    lanPeers: List<DeviceCardUi>,
-    lanDiscoveryEnabled: Boolean,
-    lanDiscoveryActive: Boolean,
-    onConnectLanPeer: (DeviceCardUi) -> Unit,
-    onOpenAssistTab: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = NnDeskTheme.colors
-    val shapes = NnDeskTheme.shapes
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shapes.card)
-            .background(colors.surface)
-            .border(1.dp, colors.border, shapes.card)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = "局域网已发现电脑",
-                style = NnDeskTheme.typography.heading,
-                color = colors.foreground,
-            )
-            AccentTagPill(
-                text = if (lanDiscoveryActive) "LAN 实时发现" else "同网段直连",
-                isSuccess = lanDiscoveryActive,
-            )
-        }
-
-        if (lanPeers.isEmpty()) {
-            val emptyDesc = if (lanDiscoveryEnabled) {
-                "手机与电脑连接同一 Wi-Fi 后，开启局域网发现的电脑会自动出现在此处，一键低延迟直连。"
-            } else {
-                "当前已关闭局域网自动发现，可在「我的 → 网络」中重新开启。"
-            }
-            Text(
-                text = emptyDesc,
-                style = NnDeskTheme.typography.sm,
-                color = colors.muted,
-            )
-            Box(
-                modifier = Modifier
-                    .defaultMinSize(minHeight = NnDeskTheme.spacing.minTouchTarget)
-                    .clip(shapes.ctrl)
-                    .clickable(role = Role.Button, onClick = onOpenAssistTab),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Text(
-                    text = "前往「远程协助」通过 IP 或口令连接 ›",
-                    style = NnDeskTheme.typography.smMedium,
-                    color = colors.accent,
-                )
-            }
-        } else {
-            lanPeers.forEachIndexed { idx, peer ->
-                if (idx > 0) {
-                    HorizontalDivider(thickness = 1.dp, color = colors.border)
-                }
-                LanPeerRow(
-                    peer = peer,
-                    onConnect = { onConnectLanPeer(peer) },
-                )
-            }
-        }
     }
 }

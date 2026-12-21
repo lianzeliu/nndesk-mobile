@@ -3,7 +3,7 @@
 import NnDeskIOSCore
 import SwiftUI
 
-/// Tab 1「设备」列表页：展示收藏置顶/在线优先受控电脑卡片、同账号免密标签、空状态引导与局域网已发现设备。
+/// Tab 1「设备」列表页：展示收藏置顶/在线优先受控电脑卡片、同账号免密标签与空状态引导。
 @MainActor
 public struct DevicesTabView: View {
     @Environment(\.nnDeskColors) private var colors
@@ -21,18 +21,12 @@ public struct DevicesTabView: View {
 
     /// 按「收藏置顶 -> 在线优先 -> 名称」排序后的已绑定/同步电脑列表。
     private var sortedSavedDevices: [DeviceItem] {
-        let base = store.savedDevices.isEmpty ? store.devices.filter { $0.discoverySource != .lanMdns } : store.savedDevices
+        let base = store.savedDevices
         return base.sorted { lhs, rhs in
             if lhs.favorite != rhs.favorite { return lhs.favorite && !rhs.favorite }
             if lhs.status.isOnline != rhs.status.isOnline { return lhs.status.isOnline && !rhs.status.isOnline }
             return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
         }
-    }
-
-    /// 过滤掉已在设备簿中展示的同 `endpointId` 局域网节点，避免重复展示。
-    private var unsavedLanDevices: [DeviceItem] {
-        let savedEndpoints = Set(sortedSavedDevices.map { $0.endpointId.lowercased() })
-        return store.lanDevices.filter { !savedEndpoints.contains($0.endpointId.lowercased()) }
     }
 
     private var activeSessionEndpointLower: String? {
@@ -46,16 +40,11 @@ public struct DevicesTabView: View {
             LazyVStack(spacing: 12) {
                 if sortedSavedDevices.isEmpty {
                     emptyGuideCard
-                    lanDiscoveredSection(peers: store.lanDevices)
                 } else {
                     ForEach(sortedSavedDevices) { device in
                         deviceSummaryCard(device: device)
                     }
 
-                    if !unsavedLanDevices.isEmpty {
-                        lanDiscoveredSection(peers: unsavedLanDevices)
-                            .padding(.top, 4)
-                    }
                 }
             }
             .padding(.horizontal, 16)
@@ -184,7 +173,7 @@ public struct DevicesTabView: View {
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(colors.foreground)
 
-                    Text("同账号免密直连 · 常用应用 · 文件互传与终端")
+                    Text("同账号免密直连 · 常用应用 · 文件互传")
                         .font(.system(size: 12))
                         .foregroundStyle(colors.muted)
                 }
@@ -214,106 +203,5 @@ public struct DevicesTabView: View {
         .overlay(cardShape.strokeBorder(colors.border, lineWidth: 1))
     }
 
-    // MARK: - 局域网已发现电脑区块
-
-    private func lanDiscoveredSection(peers: [DeviceItem]) -> some View {
-        let cardShape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("局域网已发现电脑")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(colors.foreground)
-
-                Spacer()
-
-                AccentTagPill(
-                    text: store.lanDiscoveryEnabled ? "LAN 实时发现" : "同网段直连",
-                    isSuccess: store.lanDiscoveryEnabled
-                )
-            }
-
-            if peers.isEmpty {
-                Text("连接同一 Wi-Fi 后，开启局域网发现的 nnDesk 电脑会自动出现在此处，一键低延迟直连。")
-                    .font(.system(size: 13))
-                    .foregroundStyle(colors.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                Button {
-                    withAnimation(motion.transitionAnimation) {
-                        store.selectedTab = .remoteAssist
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text("前往「远程协助」通过 IP 或口令连接")
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 11, weight: .semibold))
-                    }
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(colors.accent)
-                    .frame(minHeight: 48, alignment: .leading)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            } else {
-                ForEach(Array(peers.enumerated()), id: \.element.id) { index, peer in
-                    if index > 0 {
-                        Rectangle()
-                            .fill(colors.border)
-                            .frame(height: 1)
-                    }
-                    lanPeerRow(peer: peer)
-                }
-            }
-        }
-        .padding(16)
-        .background(cardShape.fill(colors.surface))
-        .overlay(cardShape.strokeBorder(colors.border, lineWidth: 1))
-    }
-
-    private func lanPeerRow(peer: DeviceItem) -> some View {
-        HStack(spacing: 10) {
-            Circle()
-                .fill(colors.successDot)
-                .frame(width: 8, height: 8)
-
-            DeviceOsBadge(os: peer.os, online: true, size: 34)
-
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(peer.name)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(colors.foreground)
-                        .lineLimit(1)
-
-                    AccentTagPill(text: "LAN 直连")
-                }
-
-                Text(peer.lanAddresses.first ?? peer.shortEndpointId)
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(colors.subtle)
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            Button {
-                container.openDeviceDetail(deviceId: peer.deviceId)
-            } label: {
-                Text("查看")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(colors.accent)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .strokeBorder(colors.borderStrong, lineWidth: 1)
-                    )
-                    .frame(minHeight: 48)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-        .frame(minHeight: 54)
-    }
 }
 #endif

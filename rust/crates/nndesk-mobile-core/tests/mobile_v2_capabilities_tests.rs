@@ -432,7 +432,6 @@ async fn link_diagnosis_evaluates_8_branch_causes_and_generates_proxy_rules_and_
         fallback_remote_env: PeerNetEnvSnapshot::default(),
         fallback_rtt_samples: &[],
         local_addr: Some("192.168.1.23".to_owned()),
-        mdns_visible: false,
         endpoints: &endpoints,
         host_os_label: "Windows",
     })

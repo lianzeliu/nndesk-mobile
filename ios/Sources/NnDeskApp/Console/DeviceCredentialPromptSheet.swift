@@ -37,7 +37,6 @@ public enum PendingAuthenticatedDeviceAction: Identifiable, Equatable, Sendable 
         case .openTool(let kind):
             switch kind {
             case .fileTransfer: "打开文件传输"
-            case .terminal: "打开远程终端"
             case .portForward: "打开端口映射"
             }
         case .powerAction(let kind):

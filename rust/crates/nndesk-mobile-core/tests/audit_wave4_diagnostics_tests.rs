@@ -189,7 +189,6 @@ async fn p1_5_local_honest_diagnosis_asymmetric_burst_and_waiter_cleanup() {
         fallback_remote_env: PeerNetEnvSnapshot::default(),
         fallback_rtt_samples: &[],
         local_addr: None,
-        mdns_visible: false,
         endpoints: &[],
         host_os_label: "Windows",
     })
@@ -221,7 +220,6 @@ async fn p1_5_local_honest_diagnosis_asymmetric_burst_and_waiter_cleanup() {
         fallback_remote_env: PeerNetEnvSnapshot::default(),
         fallback_rtt_samples: &[12, 14],
         local_addr: None,
-        mdns_visible: false,
         endpoints: &[],
         host_os_label: "Windows",
     })

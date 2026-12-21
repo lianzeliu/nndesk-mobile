@@ -10,7 +10,7 @@ import UIKit
 /// 1. 启用 `.persistentSystemOverlays(.hidden)` 自动隐藏底部 Home Indicator 与顶部状态栏，并精细传递灵动岛（Dynamic Island）安全边距；
 /// 2. **上层独立裁切视口（`.clipped()`）**：将 `SampleBufferVideoView`、`CursorOverlayCanvas` 与 `TouchGestureOverlay`
 ///    共置于同一严格裁剪容器内，底部弹起内置 PC 键盘或系统中文输入法时自动按光标位置上推聚焦，**绝不越界穿透到键盘之上**；
-/// 3. **零背景重影**：打开控制中心或文件/端口映射/终端抽屉时自动隐藏贴边悬浮球与顶部 HUD 微胶囊；
+/// 3. **零背景重影**：打开控制中心或文件/端口映射抽屉时自动隐藏贴边悬浮球与顶部 HUD 微胶囊；
 /// 4. **零卡键生命周期守卫**：切入 `观看模式`、退后台、失焦或退出远控时立即释放全部修饰键与鼠标拖拽锁。
 @MainActor
 public struct RemoteSessionView: View {
@@ -24,7 +24,6 @@ public struct RemoteSessionView: View {
     public let onToggleLandscape: (Bool) -> Void
     public let onMinimizeSession: () -> Void
     public let onOpenFileTransfer: () -> Void
-    public let onOpenTerminal: () -> Void
     public let onOpenPortForward: () -> Void
     public let onExitSession: () -> Void
 
@@ -41,7 +40,6 @@ public struct RemoteSessionView: View {
         onToggleLandscape: @escaping (Bool) -> Void = { _ in },
         onMinimizeSession: @escaping () -> Void = {},
         onOpenFileTransfer: @escaping () -> Void,
-        onOpenTerminal: @escaping () -> Void,
         onOpenPortForward: @escaping () -> Void,
         onExitSession: @escaping () -> Void
     ) {
@@ -50,7 +48,6 @@ public struct RemoteSessionView: View {
         self.onToggleLandscape = onToggleLandscape
         self.onMinimizeSession = onMinimizeSession
         self.onOpenFileTransfer = onOpenFileTransfer
-        self.onOpenTerminal = onOpenTerminal
         self.onOpenPortForward = onOpenPortForward
         self.onExitSession = onExitSession
     }
@@ -157,7 +154,6 @@ public struct RemoteSessionView: View {
                             onToggleLandscape: onToggleLandscape,
                             onMinimizeSession: onMinimizeSession,
                             onOpenFileTransfer: onOpenFileTransfer,
-                            onOpenTerminal: onOpenTerminal,
                             onOpenPortForward: onOpenPortForward,
                             onExitSession: onExitSession
                         )

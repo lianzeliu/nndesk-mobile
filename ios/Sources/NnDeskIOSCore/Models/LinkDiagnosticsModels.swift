@@ -144,7 +144,6 @@ public struct LinkDiagnosisSnapshot: Equatable, Hashable, Sendable {
     public var uplinkMbps: Float
     public var downlinkMbps: Float
     public var lossPercent: Float
-    public var sameLanMdnsMissed: Bool
     public var localEnv: PeerNetEnvModel
     public var remoteEnv: PeerNetEnvModel
     public var clashMihomoRules: String
@@ -171,7 +170,6 @@ public struct LinkDiagnosisSnapshot: Equatable, Hashable, Sendable {
         uplinkMbps: Float = 0,
         downlinkMbps: Float = 0,
         lossPercent: Float = 0,
-        sameLanMdnsMissed: Bool = false,
         localEnv: PeerNetEnvModel = PeerNetEnvModel(),
         remoteEnv: PeerNetEnvModel = PeerNetEnvModel(),
         clashMihomoRules: String = "",
@@ -197,7 +195,6 @@ public struct LinkDiagnosisSnapshot: Equatable, Hashable, Sendable {
         self.uplinkMbps = uplinkMbps
         self.downlinkMbps = downlinkMbps
         self.lossPercent = lossPercent
-        self.sameLanMdnsMissed = sameLanMdnsMissed
         self.localEnv = localEnv
         self.remoteEnv = remoteEnv
         self.clashMihomoRules = clashMihomoRules

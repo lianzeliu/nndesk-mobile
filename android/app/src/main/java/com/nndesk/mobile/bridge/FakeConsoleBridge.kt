@@ -155,12 +155,6 @@ class FakeConsoleBridge(
         _state.update { it.copy(recentPeers = emptyList(), bannerMessage = "已清空最近连接记录", bannerIsError = false) }
     }
 
-    override fun setAssistTabVisible(visible: Boolean) {
-        _state.update { cur ->
-            cur.copy(lanDiscoveryActive = visible && cur.preferences.enableLanDiscovery)
-        }
-    }
-
     override fun copyTextToClipboard(label: String, text: String) {
         clipboardCandidate = text
         _state.update { it.copy(bannerMessage = "已复制$label", bannerIsError = false) }
@@ -303,13 +297,6 @@ class FakeConsoleBridge(
     }
 
     override fun activeSessionController(): RemoteSessionController? = activeSession
-
-    override fun openTerminal(
-        endpointOrTicket: String,
-        peerName: String,
-        pinOrPassword: String,
-        deviceId: String?,
-    ): TerminalController = FakeTerminalController(peerName = peerName, endpointId = endpointOrTicket)
 
     override fun openFileTransfer(
         endpointOrTicket: String,
@@ -465,7 +452,6 @@ class FakeConsoleBridge(
             return ConsoleUiState(
                 localEndpointId = "a9f8e7d6c5b4a39281706f5e4d3c2b1a",
                 devices = devices,
-                lanPeers = devices.filter { it.lanAddress != null },
                 recentPeers = listOf(
                     RecentPeerUi(
                         endpointId = "75181fff98ab45ef0ac4",

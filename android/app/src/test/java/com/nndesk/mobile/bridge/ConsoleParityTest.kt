@@ -184,22 +184,22 @@ class ConsoleParityTest {
             sameAccountTrusted = false,
             activeSessionOpen = false,
         )
-        val untrustedLan = untrustedSaved.copy(
+        val untrustedQuickAssist = untrustedSaved.copy(
             deviceId = "dev-lan-1",
             endpointId = "ep-lan-1",
-            discoverySource = DiscoverySourceUi.LAN_MDNS,
+            discoverySource = DiscoverySourceUi.QUICK_ASSIST,
         )
-        val trustedByFlag = untrustedLan.copy(sameAccountTrusted = true)
+        val trustedByFlag = untrustedQuickAssist.copy(sameAccountTrusted = true)
         val trustedBySource = untrustedSaved.copy(discoverySource = DiscoverySourceUi.ACCOUNT_SYNC)
 
         assertTrue(untrustedSaved.ownsSession(untrustedSaved.endpointId.uppercase()))
         assertFalse(untrustedSaved.copy(activeSessionOpen = true).ownsSession(null))
-        assertFalse(untrustedSaved.copy(activeSessionOpen = true).ownsSession(untrustedLan.endpointId))
+        assertFalse(untrustedSaved.copy(activeSessionOpen = true).ownsSession(untrustedQuickAssist.endpointId))
 
         // 非同账号、无缓存凭据、无活跃会话 -> 必须弹密码/验证码抽屉
         assertTrue(requiresCredentialForQuickLaunch(untrustedSaved, cachedCredential = null, hasActiveSession = false))
         assertTrue(requiresCredentialForQuickLaunch(untrustedSaved, cachedCredential = "   ", hasActiveSession = false))
-        assertTrue(requiresCredentialForQuickLaunch(untrustedLan, cachedCredential = "", hasActiveSession = false))
+        assertTrue(requiresCredentialForQuickLaunch(untrustedQuickAssist, cachedCredential = "", hasActiveSession = false))
 
         // 同账号已信任（显式标记或 ACCOUNT_SYNC 来源）-> 保持直启
         assertFalse(requiresCredentialForQuickLaunch(trustedByFlag, cachedCredential = null, hasActiveSession = false))
@@ -207,7 +207,7 @@ class ConsoleParityTest {
 
         // 已缓存非空凭据 -> 保持直启
         assertFalse(requiresCredentialForQuickLaunch(untrustedSaved, cachedCredential = "847291", hasActiveSession = false))
-        assertFalse(requiresCredentialForQuickLaunch(untrustedLan, cachedCredential = "my-pass", hasActiveSession = false))
+        assertFalse(requiresCredentialForQuickLaunch(untrustedQuickAssist, cachedCredential = "my-pass", hasActiveSession = false))
 
         // 当前已有指向该设备的活跃会话 -> 保持直启
         assertFalse(requiresCredentialForQuickLaunch(untrustedSaved, cachedCredential = null, hasActiveSession = true))

@@ -405,7 +405,6 @@ async fn complete_minimal_host_handshake(peer: &dyn PeerTransport) {
         host_name: "Win11-Dev".to_owned(),
         capabilities: HostPlatformCapabilities {
             supports_quick_launch: true,
-            supports_remote_terminal: true,
             ..HostPlatformCapabilities::default()
         },
     })

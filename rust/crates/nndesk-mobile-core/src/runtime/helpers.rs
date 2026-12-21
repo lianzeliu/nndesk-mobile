@@ -10,12 +10,10 @@ pub use self::helpers_addr::{
     merge_and_prioritize_direct_addrs, resolve_effective_relay_policy_and_hint, urls_contain_relay,
 };
 
-use std::{collections::BTreeMap, sync::Arc};
+use std::sync::Arc;
 
 use nndesk_application::ports::storage::{DeviceRepository, SettingsStore};
-use nndesk_domain::{
-    Device, DeviceDiscoverySource, DeviceStatus, EndpointIdentity, MacAddress, WakeOnLanConfig,
-};
+use nndesk_domain::{Device, DeviceStatus, MacAddress, WakeOnLanConfig};
 
 use crate::{
     error::MobileError,
@@ -58,50 +56,16 @@ impl MobileCoreRuntime {
         });
     }
 
-    /// 后台切换局域网被动 mDNS 发现开关。
-    pub(crate) fn set_lan_discovery_bg(&self, enabled: bool) {
-        let hub = Arc::clone(&self.transport_hub);
-        let diag = Arc::clone(&self.diagnostics);
-        self.tokio_rt.spawn(async move {
-            if let Err(err) = hub.set_lan_discovery_enabled(enabled).await {
-                diag.record("mdns", format!("切换局域网发现({enabled})失败：{err}"));
-            }
-        });
-    }
-
-    /// 聚合本地 SQLite 设备簿、自建服缓存地址与实时局域网 mDNS 在线状态。
+    /// 聚合本地 SQLite 设备簿与自建服缓存地址（同内网直连靠服务器同步的地址提示，无局域网发现）。
     pub(crate) async fn collect_merged_devices(
         &self,
     ) -> Result<Vec<MobileDeviceItem>, MobileError> {
         let local_ep = self.transport_hub.local_peer_address().endpoint_id;
         let saved = self.device_repo.list_devices().await?;
-        let lan_peers = self.transport_hub.discovered_lan_peers().await;
-        let mut map: BTreeMap<EndpointIdentity, Device> = BTreeMap::new();
-        for dev in saved {
-            if dev.endpoint_id != local_ep {
-                map.insert(dev.endpoint_id.clone(), dev);
-            }
-        }
-        for peer in lan_peers {
-            if peer.endpoint_id == local_ep {
-                continue;
-            }
-            if let Some(existing) = map.get_mut(&peer.endpoint_id) {
-                existing.mark_online(peer.addresses, peer.discovered_at);
-            } else if let Ok(mut discovered) = Device::new(
-                peer.device_name,
-                peer.endpoint_id.clone(),
-                peer.os,
-                peer.discovered_at,
-            ) {
-                discovered.discovery_source = DeviceDiscoverySource::LanMdns;
-                discovered.status = DeviceStatus::Online;
-                discovered.lan_addresses = peer.addresses;
-                discovered.last_seen_at = Some(peer.discovered_at);
-                map.insert(peer.endpoint_id, discovered);
-            }
-        }
-        let mut list: Vec<Device> = map.into_values().collect();
+        let mut list: Vec<Device> = saved
+            .into_iter()
+            .filter(|dev| dev.endpoint_id != local_ep)
+            .collect();
         list.sort_by(|a, b| {
             b.favorite
                 .cmp(&a.favorite)
@@ -282,6 +246,8 @@ impl MobileCoreRuntime {
         next_extra.default_landscape = settings.default_landscape;
         next_extra.auto_read_clipboard_assist = settings.auto_read_clipboard_assist;
         next_extra.custom_relay_urls = settings.custom_relay_urls.clone();
+        next_extra.access_key = settings.access_key.trim().to_owned();
+        self.account.api.set_access_key(Some(next_extra.access_key.clone()));
         next_extra.save(self.layout.root())?;
         *self.extra_prefs.lock().unwrap_or_else(|p| p.into_inner()) = next_extra;
 

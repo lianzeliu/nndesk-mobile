@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.dp
 import com.nndesk.mobile.BuildConfig
 import com.nndesk.mobile.bridge.ConsoleBridge
 import com.nndesk.mobile.bridge.ConsoleUiState
-import com.nndesk.mobile.bridge.RelayStrategyUi
 import com.nndesk.mobile.bridge.SessionInteractionMode
 import com.nndesk.mobile.bridge.shortenEndpointId
 import com.nndesk.mobile.theme.NnDeskTheme
@@ -64,7 +63,6 @@ fun ProfileSettingsTabScreen(
     }
     var usernameDraft by rememberSaveable { mutableStateOf("") }
     var passwordDraft by rememberSaveable { mutableStateOf("") }
-    var inviteCodeDraft by rememberSaveable { mutableStateOf("") }
     var registerMode by rememberSaveable { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
 
@@ -191,16 +189,6 @@ fun ProfileSettingsTabScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                if (registerMode) {
-                    OutlinedTextField(
-                        value = inviteCodeDraft,
-                        onValueChange = { inviteCodeDraft = it },
-                        singleLine = true,
-                        label = { Text("邀请码（服务端未开启可留空）") },
-                        textStyle = NnDeskTheme.typography.monoSm.copy(color = colors.foreground),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
 
                 if (!account.errorMessage.isNullOrBlank()) {
                     Text(
@@ -223,7 +211,7 @@ fun ProfileSettingsTabScreen(
                                 serverUrlDraft,
                                 usernameDraft,
                                 passwordDraft,
-                                inviteCodeDraft.trim().ifEmpty { null },
+                                null,
                             )
                         } else {
                             bridge.loginAccount(serverUrlDraft, usernameDraft, passwordDraft)
@@ -238,7 +226,7 @@ fun ProfileSettingsTabScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "不登录也可纯局域网 / 口令直连",
+                        text = "不登录也可口令直连",
                         style = NnDeskTheme.typography.xs,
                         color = colors.subtle,
                     )
@@ -351,41 +339,30 @@ fun ProfileSettingsTabScreen(
                 color = colors.foreground,
             )
 
-            Text(text = "中继传输策略", style = NnDeskTheme.typography.smMedium, color = colors.muted)
-            SegmentedOptionRow(
-                options = listOf(
-                    RelayStrategyUi.DEFAULT_N0 to "自动 P2P/中继",
-                    RelayStrategyUi.CUSTOM_RELAY to "私有中继",
-                    RelayStrategyUi.LAN_ONLY to "仅直连",
-                ),
-                selected = prefs.relayStrategy,
-                onSelect = { strategy ->
-                    bridge.updatePreferences { it.copy(relayStrategy = strategy) }
-                },
-            )
-
-            if (prefs.relayStrategy == RelayStrategyUi.CUSTOM_RELAY) {
+            var accessKeyDraft by rememberSaveable(prefs.accessKey) {
+                mutableStateOf(prefs.accessKey)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 OutlinedTextField(
-                    value = prefs.customRelayUrl,
-                    onValueChange = { url ->
-                        bridge.updatePreferences { it.copy(customRelayUrl = url) }
-                    },
+                    value = accessKeyDraft,
+                    onValueChange = { accessKeyDraft = it },
                     singleLine = true,
-                    label = { Text("自定义 iroh-relay 地址") },
-                    placeholder = { Text("https://relay.example.com") },
+                    label = { Text("访问密钥") },
+                    visualTransformation = PasswordVisualTransformation(),
                     textStyle = NnDeskTheme.typography.monoSm.copy(color = colors.foreground),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.weight(1f),
+                )
+                OutlineActionButton(
+                    text = "保存密钥",
+                    onClick = {
+                        bridge.updatePreferences { it.copy(accessKey = accessKeyDraft.trim()) }
+                    },
                 )
             }
-
-            SettingSwitchRow(
-                title = "局域网 mDNS 自动发现",
-                subtitle = "在「远程协助」页可见且连接 Wi-Fi 时扫描同网段电脑",
-                checked = prefs.enableLanDiscovery,
-                onCheckedChange = { checked ->
-                    bridge.updatePreferences { it.copy(enableLanDiscovery = checked) }
-                },
-            )
 
             HorizontalDivider(thickness = 1.dp, color = colors.border)
 

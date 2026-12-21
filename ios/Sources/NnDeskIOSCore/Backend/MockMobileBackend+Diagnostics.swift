@@ -100,7 +100,6 @@ extension MockMobileBackend {
             uplinkMbps: isLocalOnly ? 0 : 48.5,
             downlinkMbps: isLocalOnly ? 0 : 62.0,
             lossPercent: 0,
-            sameLanMdnsMissed: false,
             localEnv: PeerNetEnvModel(
                 natKind: .cone,
                 natLabelZh: "全锥形 NAT",

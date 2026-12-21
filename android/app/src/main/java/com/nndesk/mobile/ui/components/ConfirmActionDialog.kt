@@ -64,7 +64,7 @@ fun ConfirmActionDialog(
 }
 
 /**
- * 单行文本输入弹窗（用于设备重命名、终端会话重命名、新建远端文件夹）。
+ * 单行文本输入弹窗（用于设备重命名、新建远端文件夹）。
  */
 @Composable
 fun SingleInputDialog(

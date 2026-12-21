@@ -7,7 +7,6 @@ import SwiftUI
 /// Tab 2「远程协助」页：
 /// - 单框智能口令识别拆填（支持带空格 `3+3` 分组 PIN 输入、用户主动粘贴触发防系统弹窗骚扰）；
 /// - 最近连接流式胶囊（一键回填、星标收藏、移除单条、二次确认清空）；
-/// - 局域网附近电脑实时列表。
 @MainActor
 public struct RemoteAssistTabView: View {
     @Environment(\.nnDeskColors) private var colors
@@ -38,7 +37,6 @@ public struct RemoteAssistTabView: View {
                     recentPeersSection
                 }
 
-                lanNearbySection
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
@@ -321,99 +319,6 @@ public struct RemoteAssistTabView: View {
             Capsule(style: .continuous)
                 .strokeBorder(colors.borderStrong, lineWidth: 1)
         )
-    }
-
-    // MARK: - 3. 局域网附近电脑列表
-
-    private var lanNearbySection: some View {
-        let cardShape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("局域网附近电脑")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(colors.foreground)
-
-                Spacer()
-
-                AccentTagPill(
-                    text: store.lanDiscoveryEnabled ? "LAN 自动发现" : "待机",
-                    isSuccess: store.lanDiscoveryEnabled
-                )
-            }
-
-            if store.lanDevices.isEmpty {
-                Text("连接同一 Wi-Fi 后将自动发现同网段开启局域网广播的 nnDesk 电脑。")
-                    .font(.system(size: 14))
-                    .foregroundStyle(colors.muted)
-                    .padding(.vertical, 6)
-            } else {
-                ForEach(Array(store.lanDevices.enumerated()), id: \.element.id) { idx, peer in
-                    if idx > 0 {
-                        Rectangle()
-                            .fill(colors.border)
-                            .frame(height: 1)
-                    }
-                    HStack(spacing: 10) {
-                        Circle()
-                            .fill(colors.successDot)
-                            .frame(width: 8, height: 8)
-
-                        DeviceOsBadge(os: peer.os, online: true, size: 34)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
-                                Text(peer.name)
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(colors.foreground)
-                                    .lineLimit(1)
-                                AccentTagPill(text: "LAN 直连")
-                            }
-
-                            Text(peer.lanAddresses.first ?? peer.shortEndpointId)
-                                .font(.system(size: 11, design: .monospaced))
-                                .foregroundStyle(colors.subtle)
-                                .lineLimit(1)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-
-                        Button {
-                            store.updateAssistTicketDraft(peer.endpointId)
-                            let trimmedCred = store.assistCredentialDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-                            if !peer.sameAccountTrusted && trimmedCred.isEmpty {
-                                parseHintMessage = "已选中局域网电脑「\(peer.name)」，请输入 6 位验证码或无人值守密码后点击发起连接"
-                                credentialFieldFocused = true
-                                return
-                            }
-                            Task {
-                                await container.startDeviceSession(
-                                    peer,
-                                    viewOnly: false,
-                                    credential: trimmedCred
-                                )
-                            }
-                        } label: {
-                            Text("连接")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(colors.accent)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 7)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .strokeBorder(colors.borderStrong, lineWidth: 1)
-                                )
-                                .frame(minHeight: 48)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .frame(minHeight: 54)
-                }
-            }
-        }
-        .padding(16)
-        .background(cardShape.fill(colors.surface))
-        .overlay(cardShape.strokeBorder(colors.border, lineWidth: 1))
     }
 
     // MARK: - 剪贴板与输入智能拆填处理

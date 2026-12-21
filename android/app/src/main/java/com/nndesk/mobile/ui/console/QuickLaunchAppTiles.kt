@@ -24,7 +24,6 @@ import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.SportsEsports
-import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -181,7 +180,7 @@ internal fun AddCustomRemoteAppDialog(
 private fun resolveCategoryVector(category: RemoteAppCategoryUi): ImageVector =
     when (category) {
         RemoteAppCategoryUi.BROWSER -> Icons.Rounded.Language
-        RemoteAppCategoryUi.TERMINAL -> Icons.Rounded.Terminal
+        RemoteAppCategoryUi.TERMINAL -> Icons.Rounded.Code
         RemoteAppCategoryUi.CODE_IDE -> Icons.Rounded.Code
         RemoteAppCategoryUi.GAME -> Icons.Rounded.SportsEsports
         RemoteAppCategoryUi.FILE_EXPLORER -> Icons.Rounded.Folder

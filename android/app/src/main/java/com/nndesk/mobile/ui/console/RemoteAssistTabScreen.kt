@@ -49,7 +49,7 @@ import com.nndesk.mobile.ui.components.ConfirmActionDialog
 import com.nndesk.mobile.ui.components.PrimaryActionButton
 
 /**
- * Tab 2「远程协助」页：单框智能拆填 `nnd1:` 票据与 6 位 PIN、最近连接胶囊与局域网 mDNS 附近电脑。
+ * Tab 2「远程协助」页：单框智能拆填 `nnd1:` 票据与 6 位 PIN与最近连接胶囊。
  * 严格遵循纯主控端设计，不放置任何虚假“允许控制本手机”卡片。
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -348,59 +348,6 @@ fun RemoteAssistTabScreen(
             }
         }
 
-        // 3. 局域网附近电脑 (mDNS)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(shapes.card)
-                .background(colors.surface)
-                .border(1.dp, colors.border, shapes.card)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = "局域网附近设备",
-                    style = NnDeskTheme.typography.heading,
-                    color = colors.foreground,
-                )
-                AccentTagPill(
-                    text = if (state.lanDiscoveryActive) "LAN 自动发现" else "未启用发现",
-                    isSuccess = state.lanDiscoveryActive,
-                )
-            }
-
-            if (state.lanPeers.isEmpty()) {
-                Text(
-                    text = if (state.preferences.enableLanDiscovery) {
-                        "连接同一 Wi-Fi 后将自动发现同网段开启局域网发现的 nnDesk 电脑。"
-                    } else {
-                        "局域网发现已在「我的 → 网络」中关闭。"
-                    },
-                    style = NnDeskTheme.typography.body,
-                    color = colors.muted,
-                    modifier = Modifier.padding(vertical = 8.dp),
-                )
-            } else {
-                state.lanPeers.forEachIndexed { index, peer ->
-                    if (index > 0) {
-                        HorizontalDivider(thickness = 1.dp, color = colors.border)
-                    }
-                    LanPeerRow(
-                        peer = peer,
-                        onConnect = {
-                            onTargetTextChange(peer.endpointId)
-                            onParsedHintNameChange(peer.name)
-                            onConnectTarget(peer.endpointId, pinText.trim(), peer.name)
-                        },
-                    )
-                }
-            }
-        }
     }
 
     if (confirmClearRecents) {

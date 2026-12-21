@@ -43,7 +43,6 @@ public enum DeviceOnlineStatus: String, Codable, Sendable {
 /// 设备发现或归属来源。
 public enum DeviceDiscoveryOrigin: String, Codable, Sendable {
     case saved
-    case lanMdns
     case quickAssist
 }
 
@@ -96,18 +95,25 @@ public enum StreamQualityPreset: String, CaseIterable, Codable, Sendable {
     }
 }
 
-/// 中继传输策略。
+/// 中继传输策略：仅经自建服务器中继（直连优先，失败回退自建服中继）。
 public enum RelayRoutingMode: String, CaseIterable, Codable, Sendable {
-    case defaultPublic
-    case directOnly
     case customServer
 
     public var displayTitle: String {
         switch self {
-        case .defaultPublic: "自动（P2P 直连优先）"
-        case .directOnly: "仅直连（禁用中继）"
-        case .customServer: "自定义加密中继"
+        case .customServer: "自建服务器中继"
         }
+    }
+
+    /// 旧存档中的已下线策略值一律回退为自建服务器中继，避免解码失败丢设置。
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = RelayRoutingMode(rawValue: raw) ?? .customServer
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
     }
 }
 
@@ -140,7 +146,7 @@ public enum ConnectionAuthKind: String, Codable, Sendable {
     }
 }
 
-/// 主控台与局域网发现统一设备卡片视图模型。
+/// 主控台统一设备卡片视图模型。
 public struct DeviceItem: Identifiable, Equatable, Hashable, Sendable {
     public let deviceId: String
     public var name: String
@@ -276,7 +282,7 @@ public struct RemoteAppItem: Identifiable, Equatable, Hashable, Codable, Sendabl
             return .browser
         }
         if matches(["terminal", "pwsh", "powershell", "cmd", "wt.exe", "iterm", "wezterm", "alacritty", "bash", "终端", "命令提示符"]) {
-            return .terminal
+            return .shell
         }
         if matches(["code", "vscode", "idea", "studio", "clion", "rustrover", "pycharm", "cursor", "zed", "nvim", "git", "docker", "xcode"]) {
             return .codeIde

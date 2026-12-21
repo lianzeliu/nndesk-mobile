@@ -50,7 +50,6 @@ internal fun DeviceDetailScreen(
     onEnterDesktop: (mode: SessionInteractionMode?, launchApp: RemoteAppItemUi?, pinOrPassword: String) -> Unit,
     onReturnActiveSession: () -> Unit,
     onOpenFileTransfer: (pinOrPassword: String) -> Unit,
-    onOpenTerminal: (pinOrPassword: String) -> Unit,
     onOpenPortForward: (pinOrPassword: String) -> Unit,
     modifier: Modifier = Modifier,
     activeSessionEndpointId: String? = null,
@@ -110,7 +109,6 @@ internal fun DeviceDetailScreen(
                 bridge = bridge,
                 onEnterDesktop = onEnterDesktop,
                 onOpenFileTransfer = onOpenFileTransfer,
-                onOpenTerminal = onOpenTerminal,
                 onOpenPortForward = onOpenPortForward,
             )
         }
@@ -192,7 +190,6 @@ internal fun DeviceDetailScreen(
                 )
                 DeviceToolCards(reachable,
                     onFiles = { requireOnlineOrHint("文件传输") { runWithCredential(PendingDeviceCredentialAction.OpenFileTransfer) } },
-                    onTerminal = { requireOnlineOrHint("远程终端") { runWithCredential(PendingDeviceCredentialAction.OpenTerminal) } },
                     onPorts = { requireOnlineOrHint("端口映射") { runWithCredential(PendingDeviceCredentialAction.OpenPortForward) } },
                     onPower = { showMoreDrawer = true },
                 )
@@ -315,7 +312,6 @@ internal fun DeviceDetailScreen(
                     bridge = bridge,
                     onEnterDesktop = onEnterDesktop,
                     onOpenFileTransfer = onOpenFileTransfer,
-                    onOpenTerminal = onOpenTerminal,
                     onOpenPortForward = onOpenPortForward,
                 )
             },
@@ -341,7 +337,6 @@ internal fun DeviceDetailScreen(
 private sealed interface PendingDeviceCredentialAction {
     data class EnterDesktop(val mode: SessionInteractionMode?, val app: RemoteAppItemUi?) : PendingDeviceCredentialAction
     data object OpenFileTransfer : PendingDeviceCredentialAction
-    data object OpenTerminal : PendingDeviceCredentialAction
     data object OpenPortForward : PendingDeviceCredentialAction
     data object RefreshApps : PendingDeviceCredentialAction
     data class PowerAction(val command: RemotePowerCommand) : PendingDeviceCredentialAction
@@ -353,7 +348,6 @@ private sealed interface PendingDeviceCredentialAction {
             else -> "连接远程桌面"
         }
         OpenFileTransfer -> "连接并打开文件"
-        OpenTerminal -> "连接并打开终端"
         OpenPortForward -> "连接并端口映射"
         RefreshApps -> "验证并刷新应用"
         is PowerAction -> "验证并执行指令"
@@ -367,12 +361,10 @@ private fun dispatchCredentialAction(
     bridge: ConsoleBridge,
     onEnterDesktop: (SessionInteractionMode?, RemoteAppItemUi?, String) -> Unit,
     onOpenFileTransfer: (String) -> Unit,
-    onOpenTerminal: (String) -> Unit,
     onOpenPortForward: (String) -> Unit,
 ) = when (action) {
     is PendingDeviceCredentialAction.EnterDesktop -> onEnterDesktop(action.mode, action.app, credential)
     PendingDeviceCredentialAction.OpenFileTransfer -> onOpenFileTransfer(credential)
-    PendingDeviceCredentialAction.OpenTerminal -> onOpenTerminal(credential)
     PendingDeviceCredentialAction.OpenPortForward -> onOpenPortForward(credential)
     PendingDeviceCredentialAction.RefreshApps -> bridge.refreshRemoteApps(device, credential)
     is PendingDeviceCredentialAction.PowerAction -> bridge.triggerRemotePower(device, action.command, credential)

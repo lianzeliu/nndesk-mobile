@@ -85,7 +85,6 @@ extension LiveRustTypeMappers {
             uplinkMbps: d.uplinkMbps,
             downlinkMbps: d.downlinkMbps,
             lossPercent: d.lossPercent,
-            sameLanMdnsMissed: d.sameLanMdnsMissed,
             localEnv: toPeerNetEnv(d.localEnv),
             remoteEnv: toPeerNetEnv(d.remoteEnv),
             clashMihomoRules: d.clashMihomoRules,

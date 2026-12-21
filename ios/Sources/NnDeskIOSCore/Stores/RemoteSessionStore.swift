@@ -291,7 +291,7 @@ public final class RemoteSessionStore {
     public func reconnect() async {
         resetCursorForNewGeneration()
         if client == nil || snapshot.phase == .failed || snapshot.phase == .closed {
-            teardownTerminalClient()
+            teardownDeadClient()
             await reconnectFreshFromLastRequest()
             return
         }
@@ -303,7 +303,7 @@ public final class RemoteSessionStore {
             guard connectGeneration == expectedGeneration else { return }
             if next.phase == .failed || next.phase == .closed {
                 if let reason = next.lastError { credentialFailure?(DeviceHandshakeFailure(reason: reason)) }
-                teardownTerminalClient()
+                teardownDeadClient()
                 await reconnectFreshFromLastRequest()
                 return
             }
@@ -315,7 +315,7 @@ public final class RemoteSessionStore {
             guard connectGeneration == expectedGeneration else { return }
             credentialFailure?(error)
             if snapshot.phase == .failed || snapshot.phase == .closed {
-                teardownTerminalClient()
+                teardownDeadClient()
             }
             onToast?("重连失败：\(LiveRustTypeMappers.describeError(error))", .error)
         }
@@ -408,7 +408,7 @@ public final class RemoteSessionStore {
             inputElevationRequired = false
             inputElevationInFlight = false
             serviceTakeoverReconnecting = false
-            teardownTerminalClient()
+            teardownDeadClient()
         } else {
             if sanitized.phase == .streaming {
                 serviceTakeoverReconnecting = false
@@ -432,7 +432,7 @@ public final class RemoteSessionStore {
         inputElevationTimeoutTask = nil
     }
 
-    private func teardownTerminalClient() {
+    private func teardownDeadClient() {
         let deadClient = client
         client = nil
         videoRenderer.setKeyframeRequestHandler(nil)

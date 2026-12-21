@@ -44,7 +44,6 @@ internal fun DeviceCommandCard(
         }
         when {
             !online -> add(listOfNotNull("离线", offlineTime).joinToString(" "))
-            device.discoverySource == DiscoverySourceUi.LAN_MDNS -> add("局域网发现")
             device.discoverySource == DiscoverySourceUi.ACCOUNT_SYNC -> add("账号同步")
         }
         val identity = device.lanAddress?.takeIf { online } ?: device.shortEndpointLabel()
@@ -198,7 +197,6 @@ private fun CommandAction(
 internal fun DeviceToolCards(
     online: Boolean,
     onFiles: () -> Unit,
-    onTerminal: () -> Unit,
     onPorts: () -> Unit,
     onPower: () -> Unit,
 ) {
@@ -210,20 +208,14 @@ internal fun DeviceToolCards(
                 modifier = Modifier.weight(1f), dimmed = !online, action = onFiles,
             )
             ToolCard(
-                title = "远程终端", subtitle = "多标签命令行", icon = Icons.Outlined.Terminal,
-                modifier = Modifier.weight(1f), dimmed = !online, action = onTerminal,
-            )
-        }
-        Row(modifier = Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ToolCard(
                 title = "端口映射", subtitle = if (online) "转发内网服务" else "需设备在线", icon = Icons.Outlined.SwapHoriz,
                 modifier = Modifier.weight(1f), dimmed = !online, action = onPorts,
             )
-            ToolCard(
-                title = "电源与运维", subtitle = "锁屏与唤醒", icon = Icons.Outlined.PowerSettingsNew,
-                modifier = Modifier.weight(1f), dimmed = false, action = onPower,
-            )
         }
+        ToolCard(
+            title = "电源与运维", subtitle = "锁屏与唤醒", icon = Icons.Outlined.PowerSettingsNew,
+            modifier = Modifier.fillMaxWidth(), dimmed = false, action = onPower,
+        )
     }
 }
 

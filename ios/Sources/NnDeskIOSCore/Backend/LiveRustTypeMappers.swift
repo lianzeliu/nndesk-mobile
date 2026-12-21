@@ -57,7 +57,6 @@ enum LiveRustTypeMappers {
     static func toDiscoveryOrigin(_ src: MobileDiscoverySource) -> DeviceDiscoveryOrigin {
         switch src {
         case .saved: .saved
-        case .lanMdns: .lanMdns
         case .quickAssist: .quickAssist
         }
     }
@@ -183,11 +182,7 @@ enum LiveRustTypeMappers {
         case .dark: .dark
         case .system: .system
         }
-        let relay: RelayRoutingMode = switch s.relayMode {
-        case .defaultPublic: .defaultPublic
-        case .directOnly: .directOnly
-        case .customServer: .customServer
-        }
+        let relay: RelayRoutingMode = .customServer
         return AppPreferences(
             deviceName: s.deviceName,
             themeMode: theme,
@@ -200,7 +195,8 @@ enum LiveRustTypeMappers {
             clipboardSyncEnabled: s.clipboardSyncEnabled,
             autoReadClipboardAssist: s.autoReadClipboardAssist,
             relayMode: relay,
-            customRelayUrls: s.customRelayUrls
+            customRelayUrls: s.customRelayUrls,
+            accessKey: s.accessKey
         )
     }
 
@@ -210,11 +206,7 @@ enum LiveRustTypeMappers {
         case .dark: .dark
         case .system: .system
         }
-        let relay: MobileRelayMode = switch p.relayMode {
-        case .defaultPublic: .defaultPublic
-        case .directOnly: .directOnly
-        case .customServer: .customServer
-        }
+        let relay: MobileRelayMode = .customServer
         return MobileSettings(
             deviceName: p.deviceName,
             themeMode: theme,
@@ -226,7 +218,8 @@ enum LiveRustTypeMappers {
             clipboardSyncEnabled: p.clipboardSyncEnabled,
             autoReadClipboardAssist: p.autoReadClipboardAssist,
             relayMode: relay,
-            customRelayUrls: p.customRelayUrls
+            customRelayUrls: p.customRelayUrls,
+            accessKey: p.accessKey
         )
     }
 
@@ -299,7 +292,6 @@ enum LiveRustTypeMappers {
             supportsClipboard: c.supportsClipboard,
             supportsMicPassthrough: c.supportsMicPassthrough,
             supportsDisplayScaleSwitch: c.supportsDisplayScaleSwitch,
-            supportsRemoteTerminal: c.supportsRemoteTerminal,
             supportsMobileViewportFit: c.supportsMobileViewportFit,
             missingPermissions: c.missingPermissions
         )

@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.nndesk.mobile.service.ClipboardBridge
 import com.nndesk.mobile.service.KeystoreMasterKeyProvider
-import com.nndesk.mobile.service.MulticastLockGuard
 import com.nndesk.mobile.service.SafUriFileBridge
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.Dispatchers
@@ -46,7 +45,7 @@ class UnreadyControllersTest {
         `when`(context.getSharedPreferences(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyInt()))
             .thenReturn(preferences)
         return AndroidConsoleBridge(
-            context, mock(KeystoreMasterKeyProvider::class.java), mock(MulticastLockGuard::class.java),
+            context, mock(KeystoreMasterKeyProvider::class.java),
             mock(ClipboardBridge::class.java), mock(SafUriFileBridge::class.java),
             initializationDispatcher = dispatcher,
         )
@@ -76,7 +75,8 @@ class UnreadyControllersTest {
         mockConstruction(RustMobileCoreBackend::class.java) { backend, construction ->
             `when`(backend.state).thenReturn(MutableStateFlow(ConsoleUiState()))
             if (construction.count == 1) {
-                doThrow(IllegalStateException("setup failed")).`when`(backend).setLanDiscoveryEnabled(false)
+                doThrow(IllegalStateException("setup failed")).`when`(backend)
+                    .syncPreferences(org.mockito.ArgumentMatchers.any(MobilePreferencesUi::class.java))
             }
         }.use { creations ->
             val bridge = coldBridge()
@@ -114,24 +114,6 @@ class UnreadyControllersTest {
         session.disconnect()
         assertEquals(failed.copy(phase = SessionLifecyclePhase.CLOSED), state.value)
         assertEquals(SessionLifecyclePhase.FAILED, other.state.value.phase)
-    }
-
-    /** 错误终端应拒绝输入，文本查询仍遵守原有空串契约。 */
-    @Test
-    fun terminalKeepsErrorAfterInputAndClose() {
-        val terminal = coldBridge().openTerminal("ep", "peer")
-        assertFalse(Proxy.isProxyClass(terminal.javaClass))
-        val failed = terminal.state.value
-        assertEquals("ep", failed.endpointId)
-        assertEquals("peer", failed.peerName)
-        assertTrue(!failed.errorMessage.isNullOrBlank())
-        terminal.createSession()
-        terminal.sendText("input")
-        assertEquals("", terminal.extractSelectionText(0, 0, 1, 1))
-        assertEquals("", terminal.readClipboardText())
-        terminal.dismissMessage()
-        terminal.close()
-        assertEquals(failed, terminal.state.value)
     }
 
     /** 导航或传输操作不能把未连接的目录显示为已加载。 */

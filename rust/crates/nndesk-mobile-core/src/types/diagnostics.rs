@@ -175,7 +175,7 @@ pub struct MobileLinkDiagnosis {
     pub uplink_mbps: f32,
     pub downlink_mbps: f32,
     pub loss_percent: f32,
-    pub same_lan_mdns_missed: bool,
+    pub same_lan_missed: bool,
     pub local_env: MobilePeerNetEnv,
     pub remote_env: MobilePeerNetEnv,
     /// Clash / Clash Verge / Mihomo `DIRECT` + `fake-ip-filter` 完整规则片段。

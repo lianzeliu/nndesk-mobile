@@ -2,106 +2,6 @@
 
 import Foundation
 
-/// 供离线单元测试注入的内存态终端客户端桩。
-public final class MockTerminalClient: TerminalClientProtocol, @unchecked Sendable {
-    private let lock = NSLock()
-    private var tabs: [TerminalSessionTab]
-    private var grids: [String: TerminalGridSnapshot]
-    public private(set) var sentRawPayloads: [(String, Data)] = []
-    public private(set) var resizedHistory: [(String, Int32, Int32)] = []
-    private let callbacks: TerminalClientCallbacks
-
-    public init(callbacks: TerminalClientCallbacks) {
-        let initialId = "term-mock-1"
-        let tab = TerminalSessionTab(sessionId: initialId, name: "pwsh #1", shell: "pwsh", rows: 24, cols: 80)
-        self.tabs = [tab]
-        let defaultCells = Array(repeating: TerminalCellItem(text: " "), count: 24 * 80)
-        self.grids = [initialId: TerminalGridSnapshot(sessionId: initialId, rows: 24, cols: 80, cells: defaultCells)]
-        self.callbacks = callbacks
-        callbacks.onSessionsUpdated(self.tabs)
-    }
-
-    public func listSessions() -> [TerminalSessionTab] {
-        lock.withLock { tabs }
-    }
-
-    public func gridSnapshot(sessionId: String) -> TerminalGridSnapshot? {
-        lock.withLock { grids[sessionId] }
-    }
-
-    public func extractSelectionText(sessionId: String, startRow: Int32, startCol: Int32, endRow: Int32, endCol: Int32) -> String {
-        "NDESK_MOCK_SELECTION"
-    }
-
-    public func sendStdin(sessionId: String, data: Data) {
-        lock.withLock { sentRawPayloads.append((sessionId, data)) }
-        callbacks.onGridUpdated(sessionId)
-    }
-
-    public func sendText(sessionId: String, text: String) {
-        sendStdin(sessionId: sessionId, data: Data(text.utf8))
-    }
-
-    public func resizeSession(sessionId: String, rows: Int32, cols: Int32) {
-        lock.withLock {
-            resizedHistory.append((sessionId, rows, cols))
-            let count = Int(max(rows, 1) * max(cols, 1))
-            grids[sessionId] = TerminalGridSnapshot(
-                sessionId: sessionId,
-                rows: rows,
-                cols: cols,
-                cells: Array(repeating: TerminalCellItem(text: " "), count: count)
-            )
-        }
-        callbacks.onGridUpdated(sessionId)
-    }
-
-    public func scrollBy(sessionId: String, deltaLines: Int32) {}
-    public func scrollToBottom(sessionId: String) {}
-
-    public func openSession(name: String, shell: String?, rows: Int32, cols: Int32) async throws -> String {
-        let id = "term-\(UUID().uuidString.prefix(8))"
-        let tab = TerminalSessionTab(sessionId: id, name: name, shell: shell ?? "pwsh", rows: rows, cols: cols)
-        let currentTabs = lock.withLock {
-            tabs.append(tab)
-            grids[id] = TerminalGridSnapshot(
-                sessionId: id,
-                rows: rows,
-                cols: cols,
-                cells: Array(repeating: TerminalCellItem(text: " "), count: Int(rows * cols))
-            )
-            return tabs
-        }
-        callbacks.onSessionsUpdated(currentTabs)
-        return id
-    }
-
-    public func attachSession(sessionId: String, rows: Int32, cols: Int32) async throws {
-        resizeSession(sessionId: sessionId, rows: rows, cols: cols)
-    }
-
-    public func renameSession(sessionId: String, newName: String) async throws {
-        let currentTabs = lock.withLock {
-            if let idx = tabs.firstIndex(where: { $0.sessionId == sessionId }) {
-                tabs[idx].name = newName
-            }
-            return tabs
-        }
-        callbacks.onSessionsUpdated(currentTabs)
-    }
-
-    public func killSession(sessionId: String) async throws {
-        let currentTabs = lock.withLock {
-            tabs.removeAll { $0.sessionId == sessionId }
-            grids.removeValue(forKey: sessionId)
-            return tabs
-        }
-        callbacks.onSessionsUpdated(currentTabs)
-    }
-
-    public func closeClient() async {}
-}
-
 /// 供离线单元测试注入的内存态端口映射客户端桩。
 public final class MockPortForwardClient: PortForwardClientProtocol, @unchecked Sendable {
     private let lock = NSLock()
@@ -205,16 +105,13 @@ public final class MockMobileBackend: MobileBackendProtocol, @unchecked Sendable
     public var mockAccount: AccountSnapshot = AccountSnapshot()
     public var mockSettings: AppPreferences = AppPreferences()
     public private(set) var networkChangedCount: Int = 0
-    public private(set) var lanDiscoveryEnabledFlag: Bool = false
     public private(set) var lastSessionClient: MockRemoteSessionClient?
-    public private(set) var lastTerminalClient: MockTerminalClient?
     public private(set) var lastTransferClient: MockFileTransferClient?
     public private(set) var lastPortForwardClient: MockPortForwardClient?
     public private(set) var sessionConnectCallCount: Int = 0
     public private(set) var lastConnectRequest: SessionConnectRequest?
     public private(set) var lastLaunchedAppTarget: ToolLaunchTarget?
     public private(set) var lastLaunchedApp: RemoteAppItem?
-    public private(set) var openTerminalCallCount: Int = 0
     public private(set) var openFileTransferCallCount: Int = 0
     public private(set) var openPortForwardCallCount: Int = 0
     public var simulateInitialDownloadFailure: Bool = false
@@ -242,7 +139,6 @@ public final class MockMobileBackend: MobileBackendProtocol, @unchecked Sendable
     public func localEndpointId() -> String { mockEndpointId }
     public func cacheDirPath() -> String { mockCacheDir }
     public func notifyNetworkChanged() { lock.withLock { networkChangedCount += 1 } }
-    public func setLanDiscoveryEnabled(_ enabled: Bool) { lock.withLock { lanDiscoveryEnabledFlag = enabled } }
     public func listDevices() throws -> [DeviceItem] { lock.withLock { mockDevices } }
     public func parseAssistInput(_ rawText: String) -> ParsedAssistTicket { AssistTicketParser.parse(rawText) }
     public func listRecentPeers() -> [RecentPeerItem] { lock.withLock { mockRecentPeers } }
@@ -401,15 +297,6 @@ public final class MockMobileBackend: MobileBackendProtocol, @unchecked Sendable
             return LocalPortCheckResult(requestedPort: preferredPort, available: false, suggestedPort: s, reason: "特权端口")
         }
         return LocalPortCheckResult(requestedPort: preferredPort, available: true, suggestedPort: preferredPort)
-    }
-
-    public func openTerminalClient(target: ToolLaunchTarget, callbacks: TerminalClientCallbacks) async throws -> any TerminalClientProtocol {
-        let c = MockTerminalClient(callbacks: callbacks)
-        lock.withLock {
-            openTerminalCallCount += 1
-            lastTerminalClient = c
-        }
-        return c
     }
 
     public func openFileTransferClient(target: ToolLaunchTarget, onUpdated: @escaping @Sendable ([FileTransferTaskItem]) -> Void) async throws -> any FileTransferClientProtocol {

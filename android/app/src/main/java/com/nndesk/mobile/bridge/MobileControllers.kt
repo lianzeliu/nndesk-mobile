@@ -188,65 +188,6 @@ interface RemoteSessionController {
 }
 
 /**
- * 原生远程终端控制器契约（由 `@android-tools` 消费，支持免视频独立直开与远控会话内叠加）。
- */
-interface TerminalController {
-    val state: StateFlow<TerminalUiState>
-
-    /** 新建命名持久化终端会话（`shell` 可传 `"pwsh"` / `"powershell"` / `"cmd"` / `"sh"` 或 `null` 自动探测）。 */
-    fun createSession(
-        shell: String? = null,
-        name: String? = null,
-        rows: Int = 24,
-        cols: Int = 80,
-    )
-
-    /** 切换当前激活展示的终端会话标签。 */
-    fun switchSession(sessionId: String)
-
-    /** 附着既有持久化终端会话并按当前画布行列重绘回放。 */
-    fun attachSession(sessionId: String, rows: Int, cols: Int)
-
-    /** 重命名指定终端会话标签。 */
-    fun renameSession(sessionId: String, newName: String)
-
-    /** 销毁并终止指定持久化终端会话。 */
-    fun closeSession(sessionId: String)
-
-    /** 按画布像素与等宽字号计算出的新行列尺寸调整当前终端 PTY。 */
-    fun resize(rows: Int, cols: Int)
-
-    /** 向当前激活终端写入原始字节流（如控制转义序列）。 */
-    fun sendStdin(bytes: ByteArray)
-
-    /** 向当前激活终端写入 UTF-8 字符串输入。 */
-    fun sendText(text: String) {
-        sendStdin(text.encodeToByteArray())
-    }
-
-    /** 按行数上下回溯终端历史滚屏缓冲（正数向上看历史，负数向下回底部）。 */
-    fun scrollBy(deltaLines: Int)
-
-    /** 一键滚回终端实时输出最底部。 */
-    fun scrollToBottom()
-
-    /** 提取指定网格起止坐标范围内的纯文本以供选区复制。 */
-    fun extractSelectionText(startRow: Int, startCol: Int, endRow: Int, endCol: Int): String
-
-    /** 将文本写入手机系统剪贴板。 */
-    fun copyToClipboard(text: String)
-
-    /** 用户主动点击“粘贴”时读取手机系统剪贴板文本。 */
-    fun readClipboardText(): String?
-
-    /** 清除顶部提示或错误信息。 */
-    fun dismissMessage()
-
-    /** 释放当前终端客户端视图句柄（服务端持久化 PTY 仍按协议保留供下次重连附着）。 */
-    fun close()
-}
-
-/**
  * 流式双向文件浏览与传输控制器契约（由 `@android-tools` 消费）。
  */
 interface FileTransferController {
@@ -356,7 +297,7 @@ interface ConsoleBridge {
     val deviceCredentials: DeviceCredentialCache
     val state: StateFlow<ConsoleUiState>
 
-    /** 静默刷新已保存设备、云同步设备与局域网在线状态，不产生占位骨架抖动。 */
+    /** 静默刷新已保存设备与云同步设备在线状态，不产生占位骨架抖动。 */
     fun refreshDevices()
 
     /** 展开或收起设备页中的指定设备动作卡片。 */
@@ -399,9 +340,6 @@ interface ConsoleBridge {
 
     /** 清空全部「最近连接」历史记录。 */
     fun clearRecentPeers()
-
-    /** 绑定「远程协助」页可见性以按需启停 Wi-Fi 组播锁与 mDNS 局域网扫描。 */
-    fun setAssistTabVisible(visible: Boolean)
 
     /** 复制本机或指定文本至系统剪贴板并弹出轻量提示。 */
     fun copyTextToClipboard(label: String, text: String)
@@ -449,14 +387,6 @@ interface ConsoleBridge {
 
     /** 返回当前活跃远程桌面会话控制器（用于从通知栏或主控台重返会话）。 */
     fun activeSessionController(): RemoteSessionController?
-
-    /** 打开针对指定目标的远程终端控制器（会话内复用连接，首页直开自动建轻量连接）。 */
-    fun openTerminal(
-        endpointOrTicket: String,
-        peerName: String,
-        pinOrPassword: String = "",
-        deviceId: String? = null,
-    ): TerminalController
 
     /** 打开针对指定目标的文件浏览与传输控制器。 */
     fun openFileTransfer(

@@ -103,15 +103,6 @@ class RustMobileCoreBackend(
         }
     }
 
-    override fun setLanDiscoveryEnabled(enabled: Boolean) {
-        scope.launch {
-            runCatching { runtime.setLanDiscoveryEnabled(enabled) }
-            if (enabled) {
-                reloadSnapshotFromCore(autoSelectFirstOnline = false)
-            }
-        }
-    }
-
     override fun refreshDevices() {
         _state.update { it.copy(refreshingDevices = true) }
         scope.launch {
@@ -168,7 +159,7 @@ class RustMobileCoreBackend(
         }
     }
 
-    /** 与详情页共用端点归属判定，避免删除正在连接的局域网设备。 */
+    /** 与详情页共用端点归属判定，避免删除正在连接的设备。 */
     override fun deleteDevice(deviceId: String) {
         val current = knownDevices().find { it.deviceId == deviceId }
         if (current?.ownsSession(activeSession?.state?.value?.takeIf { it.hasLiveOwnership }?.endpointId) == true) {
@@ -282,7 +273,7 @@ class RustMobileCoreBackend(
         }
         existing?.disconnect()
 
-        val allKnownDevices = _state.value.devices + _state.value.lanPeers
+        val allKnownDevices = _state.value.devices
         val savedCard = params.deviceId?.let { id -> allKnownDevices.find { it.deviceId == id } }
             ?: allKnownDevices.find { it.endpointId.equals(params.targetTicketOrEndpoint, ignoreCase = true) }
         val peerLabel = params.displayNameHint
@@ -328,20 +319,6 @@ class RustMobileCoreBackend(
     }
 
     override fun activeSessionController(): RemoteSessionController? = activeSession
-
-    override fun openTerminal(
-        endpointOrTicket: String,
-        peerName: String,
-        pinOrPassword: String,
-        deviceId: String?,
-    ): TerminalController =
-        RustTerminalControllerAdapter(
-            runtime = runtime,
-            target = createMobileToolTarget(endpointOrTicket, pinOrPassword, activeSession, knownDevices(), deviceId),
-            peerName = peerName,
-            onConnectionFailure = { deviceCredentials.rejected(deviceId, endpointOrTicket, pinOrPassword, it) },
-            clipboardBridge = clipboardBridge,
-        )
 
     override fun openFileTransfer(
         endpointOrTicket: String,
@@ -411,7 +388,7 @@ class RustMobileCoreBackend(
         }
     }
 
-    private fun knownDevices(): List<DeviceCardUi> = _state.value.devices + _state.value.lanPeers
+    private fun knownDevices(): List<DeviceCardUi> = _state.value.devices
 
     /** 列表读取可能跨过连接或断开事件，发布时再次读取本机连接归属。 */
     private fun reloadSnapshotFromCore(autoSelectFirstOnline: Boolean) {
@@ -419,11 +396,6 @@ class RustMobileCoreBackend(
             runCatching {
                 val activeEp = activeSession?.state?.value?.takeIf { it.hasLiveOwnership }?.endpointId
                 val allCards = runtime.listDevices().map { it.toUiCard(activeEp) }
-                val savedOrAccount = allCards.filter { it.discoverySource != DiscoverySourceUi.LAN_MDNS }
-                val lanOnly = allCards.filter {
-                    it.discoverySource == DiscoverySourceUi.LAN_MDNS ||
-                        it.lanAddresses.any(::isPrivateOrLocalDirectAddress)
-                }
                 val recents = runtime.listRecentPeers().map { it.toUiRecent() }
                 val acct = runtime.accountSnapshot()
 
@@ -432,17 +404,16 @@ class RustMobileCoreBackend(
                     val nextExpanded = if (
                         autoSelectFirstOnline ||
                         cur.expandedDeviceId == null ||
-                        savedOrAccount.none { it.deviceId == cur.expandedDeviceId }
+                        allCards.none { it.deviceId == cur.expandedDeviceId }
                     ) {
-                        savedOrAccount.firstOrNull { it.reachability == DeviceReachability.ONLINE }?.deviceId
-                            ?: savedOrAccount.firstOrNull()?.deviceId
+                        allCards.firstOrNull { it.reachability == DeviceReachability.ONLINE }?.deviceId
+                            ?: allCards.firstOrNull()?.deviceId
                     } else {
                         cur.expandedDeviceId
                     }
                     cur.copy(
                         localEndpointId = runtime.localEndpointId(),
-                        devices = savedOrAccount,
-                        lanPeers = lanOnly,
+                        devices = allCards,
                         recentPeers = recents,
                         expandedDeviceId = nextExpanded,
                         activeSessionPeerName = liveSession?.peerName,

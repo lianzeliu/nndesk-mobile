@@ -21,7 +21,7 @@ public enum NnDeskThemeMode: String, CaseIterable, Codable, Sendable {
 /// 远端桌面应用分类枚举，驱动设备详情页「快速启动」网格的 10 种主题化色彩与矢量图标。
 public enum RemoteAppCategory: String, CaseIterable, Codable, Sendable {
     case browser
-    case terminal
+    case shell
     case codeIde
     case game
     case fileExplorer
@@ -30,14 +30,6 @@ public enum RemoteAppCategory: String, CaseIterable, Codable, Sendable {
     case chatSocial
     case systemTool
     case genericApp
-}
-
-/// 终端单元格颜色语义规格，供 `NnDeskColorTokens.resolveTerminalColor` 统一按深浅主题解析。
-public enum TerminalCellColor: Equatable, Hashable, Sendable {
-    case `default`
-    case ansi(Int)
-    case indexed(Int)
-    case rgb(UInt8, UInt8, UInt8)
 }
 
 /// 零 UIKit / SwiftUI 依赖的纯数据 RGBA8888 颜色值对象。
@@ -134,7 +126,7 @@ public struct NnDeskColorTokens: Equatable, Sendable {
     public let osLinux: NnDeskRgba
     public let osOffline: NnDeskRgba
     public let appTileBrowser: NnDeskRgba
-    public let appTileTerminal: NnDeskRgba
+    public let appTileShell: NnDeskRgba
     public let appTileCode: NnDeskRgba
     public let appTileGame: NnDeskRgba
     public let appTileExplorer: NnDeskRgba
@@ -142,11 +134,6 @@ public struct NnDeskColorTokens: Equatable, Sendable {
     public let appTileMedia: NnDeskRgba
     public let appTileChat: NnDeskRgba
     public let appTileSystem: NnDeskRgba
-    public let termBg: NnDeskRgba
-    public let termFg: NnDeskRgba
-    public let termCursor: NnDeskRgba
-    public let termSelection: NnDeskRgba
-    public let termAnsi: [NnDeskRgba]
 
     /// 主色按钮按压态别名，对齐 `design-mobile.md` §2.2。
     public var accentPressed: NnDeskRgba { accentHover }
@@ -160,7 +147,7 @@ public struct NnDeskColorTokens: Equatable, Sendable {
     public func remoteAppIconColors(category: RemoteAppCategory) -> (background: NnDeskRgba, foreground: NnDeskRgba) {
         switch category {
         case .browser: (appTileBrowser, primaryForeground)
-        case .terminal: (appTileTerminal, hudAccent)
+        case .shell: (appTileShell, hudAccent)
         case .codeIde: (appTileCode, primaryForeground)
         case .game: (appTileGame, primaryForeground)
         case .fileExplorer: (appTileExplorer, primaryForeground)
@@ -169,39 +156,6 @@ public struct NnDeskColorTokens: Equatable, Sendable {
         case .chatSocial: (appTileChat, primaryForeground)
         case .systemTool: (appTileSystem, primaryForeground)
         case .genericApp: (accent, primaryForeground)
-        }
-    }
-
-    /// 将 xterm-256 色索引解析为当前主题感知颜色：
-    /// `0..15` 读取主题调校 `termAnsi`，`16..231` 计算 6×6×6 色彩立方体，`232..255` 计算 24 级灰阶。
-    public func resolveTerminalIndexedColor(_ index: Int) -> NnDeskRgba {
-        let clamped = min(max(index, 0), 255)
-        if clamped < 16 {
-            return termAnsi[clamped]
-        }
-        if clamped < 232 {
-            let offset = clamped - 16
-            let rIdx = offset / 36
-            let gIdx = (offset % 36) / 6
-            let bIdx = offset % 6
-            func cubeLevel(_ v: Int) -> UInt8 { v == 0 ? 0 : UInt8(55 + v * 40) }
-            return NnDeskRgba(r: cubeLevel(rIdx), g: cubeLevel(gIdx), b: cubeLevel(bIdx))
-        }
-        let gray = UInt8(min(max(8 + (clamped - 232) * 10, 0), 255))
-        return NnDeskRgba(r: gray, g: gray, b: gray)
-    }
-
-    /// 将终端单元格颜色规格解析为当前深浅主题下的真实 RGBA 值。
-    public func resolveTerminalColor(_ spec: TerminalCellColor, isForeground: Bool) -> NnDeskRgba {
-        switch spec {
-        case .default:
-            return isForeground ? termFg : termBg
-        case .ansi(let idx):
-            return termAnsi[min(max(idx, 0), 15)]
-        case .indexed(let idx):
-            return resolveTerminalIndexedColor(idx)
-        case .rgb(let r, let g, let b):
-            return NnDeskRgba(r: r, g: g, b: b)
         }
     }
 
@@ -262,28 +216,14 @@ public struct NnDeskColorTokens: Equatable, Sendable {
             osLinux: NnDeskRgba(argb: 0xFFEA580C),
             osOffline: NnDeskRgba(argb: 0xFF9CA3AF),
             appTileBrowser: NnDeskRgba(argb: 0xFF0284C7),
-            appTileTerminal: NnDeskRgba(argb: 0xFF1E293B),
+            appTileShell: NnDeskRgba(argb: 0xFF1E293B),
             appTileCode: NnDeskRgba(argb: 0xFF4F46E5),
             appTileGame: NnDeskRgba(argb: 0xFFE11D48),
             appTileExplorer: NnDeskRgba(argb: 0xFFD97706),
             appTileOffice: NnDeskRgba(argb: 0xFF2563EB),
             appTileMedia: NnDeskRgba(argb: 0xFF7C3AED),
             appTileChat: NnDeskRgba(argb: 0xFF059669),
-            appTileSystem: NnDeskRgba(argb: 0xFF0D9488),
-            termBg: NnDeskRgba(argb: 0xFFFAFBFC),
-            termFg: NnDeskRgba(argb: 0xFF1E293B),
-            termCursor: NnDeskRgba(argb: 0xFF2563EB),
-            termSelection: accent.withOpacity(0.18),
-            termAnsi: [
-                NnDeskRgba(argb: 0xFF1E293B), NnDeskRgba(argb: 0xFFDC2626),
-                NnDeskRgba(argb: 0xFF15803D), NnDeskRgba(argb: 0xFFB45309),
-                NnDeskRgba(argb: 0xFF1D4ED8), NnDeskRgba(argb: 0xFF7E22CE),
-                NnDeskRgba(argb: 0xFF0E7490), NnDeskRgba(argb: 0xFF475569),
-                NnDeskRgba(argb: 0xFF64748B), NnDeskRgba(argb: 0xFFEF4444),
-                NnDeskRgba(argb: 0xFF16A34A), NnDeskRgba(argb: 0xFFD97706),
-                NnDeskRgba(argb: 0xFF2563EB), NnDeskRgba(argb: 0xFF9333EA),
-                NnDeskRgba(argb: 0xFF0891B2), NnDeskRgba(argb: 0xFF0F172A),
-            ]
+            appTileSystem: NnDeskRgba(argb: 0xFF0D9488)
         )
     }
 
@@ -340,28 +280,14 @@ public struct NnDeskColorTokens: Equatable, Sendable {
             osLinux: NnDeskRgba(argb: 0xFFEA580C),
             osOffline: NnDeskRgba(argb: 0xFF6B7280),
             appTileBrowser: NnDeskRgba(argb: 0xFF0369A1),
-            appTileTerminal: NnDeskRgba(argb: 0xFF0F172A),
+            appTileShell: NnDeskRgba(argb: 0xFF0F172A),
             appTileCode: NnDeskRgba(argb: 0xFF4338CA),
             appTileGame: NnDeskRgba(argb: 0xFFBE123C),
             appTileExplorer: NnDeskRgba(argb: 0xFFB45309),
             appTileOffice: NnDeskRgba(argb: 0xFF1D4ED8),
             appTileMedia: NnDeskRgba(argb: 0xFF6D28D9),
             appTileChat: NnDeskRgba(argb: 0xFF047857),
-            appTileSystem: NnDeskRgba(argb: 0xFF0F766E),
-            termBg: NnDeskRgba(argb: 0xFF0F1218),
-            termFg: NnDeskRgba(argb: 0xFFE2E8F0),
-            termCursor: NnDeskRgba(argb: 0xFF60A5FA),
-            termSelection: accent.withOpacity(0.28),
-            termAnsi: [
-                NnDeskRgba(argb: 0xFF1E2430), NnDeskRgba(argb: 0xFFF87171),
-                NnDeskRgba(argb: 0xFF4ADE80), NnDeskRgba(argb: 0xFFFBBF24),
-                NnDeskRgba(argb: 0xFF60A5FA), NnDeskRgba(argb: 0xFFC084FC),
-                NnDeskRgba(argb: 0xFF22D3EE), NnDeskRgba(argb: 0xFFCBD5E1),
-                NnDeskRgba(argb: 0xFF64748B), NnDeskRgba(argb: 0xFFFCA5A5),
-                NnDeskRgba(argb: 0xFF86EFAC), NnDeskRgba(argb: 0xFFFDE047),
-                NnDeskRgba(argb: 0xFF93C5FD), NnDeskRgba(argb: 0xFFD8B4FE),
-                NnDeskRgba(argb: 0xFF67E8F9), NnDeskRgba(argb: 0xFFF8FAFC),
-            ]
+            appTileSystem: NnDeskRgba(argb: 0xFF0F766E)
         )
     }
 }

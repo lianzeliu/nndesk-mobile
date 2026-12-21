@@ -31,7 +31,7 @@ final class SessionLifecycleAndPhysicsTests: XCTestCase {
 
     /// 验证终态 `.failed`（含 `client` 仍非空死句柄场景）调用 `reconnect()` 必须丢弃死句柄并重建新连接。
     @MainActor
-    func testReconnectFromTerminalFailedWithNonNilDeadClientRebuildsSession() async throws {
+    func testReconnectFromFailedStateWithNonNilDeadClientRebuildsSession() async throws {
         XCTAssertEqual(SampleBufferVideoRendererEngine.maxPendingQueueDepth, 2)
 
         let mockBackend = MockMobileBackend()

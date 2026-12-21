@@ -19,14 +19,8 @@
 	<string>14</string>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
-	<key>NSBonjourServices</key>
-	<array>
-		<string>_nndesk._udp</string>
-		<string>_nndesk._tcp</string>
-		<string>_iroh._udp</string>
-	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>nnDesk 需要访问局域网以自动发现同一 Wi-Fi 下的受控电脑并建立超低延迟点对点直连。</string>
+	<string>nnDesk 需要访问局域网，以便与同一 Wi-Fi 下的受控电脑建立超低延迟点对点直连。</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>nnDesk 在您主动开启远控麦克风语音时需要采集音频并实时传输至远端电脑。</string>
 	<key>UIFileSharingEnabled</key>

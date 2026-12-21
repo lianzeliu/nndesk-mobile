@@ -30,7 +30,7 @@ use crate::{
     security_adapter::{DiagnosticLogBuffer, MobileExtraPrefs},
     session::MobileRemoteSession,
     tools::{
-        MobileFileTransferClient, MobilePortForwardClient, MobileTerminalClient,
+        MobileFileTransferClient, MobilePortForwardClient,
         port_forward_client::check_local_tcp_port_standalone,
     },
     types::{
@@ -38,7 +38,7 @@ use crate::{
         MobileLinkDiagnosis, MobileLocalPortCheck, MobileMasterKeyProvider,
         MobileParsedAssistInput, MobilePortForwardListener, MobileRecentPeer, MobileRemoteAppItem,
         MobileRuntimeConfig, MobileServerProbe, MobileSessionListener, MobileSettings,
-        MobileTerminalListener, MobileToolTarget, MobileTransferListener,
+        MobileToolTarget, MobileTransferListener,
     },
 };
 
@@ -97,12 +97,7 @@ impl MobileCoreRuntime {
         self.handle_network_changed_bg();
     }
 
-    /// 动态开关 Wi-Fi 局域网被动 mDNS 发现（仅在「远程协助」页可见且持有 `MulticastLock` 时开启）。
-    pub fn set_lan_discovery_enabled(self: Arc<Self>, enabled: bool) {
-        self.set_lan_discovery_bg(enabled);
-    }
-
-    /// 返回合并后的「设备」与局域网受控主机列表（收藏置顶 -> 在线优先，绝不含本机自身）。
+    /// 返回合并后的「设备」列表（收藏置顶 -> 在线优先，绝不含本机自身）。
     pub fn list_devices(&self) -> Result<Vec<MobileDeviceItem>, MobileError> {
         self.tokio_rt.block_on(self.collect_merged_devices())
     }
@@ -372,17 +367,6 @@ impl MobileCoreRuntime {
     /// 检测手机本地 `127.0.0.1:<preferred_port>` 是否可绑定监听，并自动推荐可用空闲端口。
     pub fn check_local_tcp_port(&self, preferred_port: i32) -> MobileLocalPortCheck {
         check_local_tcp_port_standalone(preferred_port, &BTreeSet::new())
-    }
-
-    /// 打开远程持久化终端客户端。
-    pub async fn open_terminal_client(
-        self: Arc<Self>,
-        target: MobileToolTarget,
-        listener: Arc<dyn MobileTerminalListener>,
-    ) -> Result<Arc<MobileTerminalClient>, MobileError> {
-        let rt = Arc::clone(&self);
-        self.spawn_on_tokio(async move { MobileTerminalClient::open(rt, target, listener).await })
-            .await
     }
 
     /// 打开流式双向文件浏览与传输客户端。

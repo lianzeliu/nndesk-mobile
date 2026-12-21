@@ -41,7 +41,7 @@ fun NnDeskBrandMark(
 }
 
 /**
- * 原创几何操作系统图标（Windows 蓝四宫格、macOS 极简显示器轮廓、Linux 暖橙终端符号 `>_`）。
+ * 原创几何操作系统图标（Windows 蓝四宫格、macOS 极简显示器轮廓、Linux 暖橙命令行符号 `>_`）。
  * 离线态自动降饱和为 `osOffline`，零第三方版权风险且零硬编码色值。
  */
 @Composable

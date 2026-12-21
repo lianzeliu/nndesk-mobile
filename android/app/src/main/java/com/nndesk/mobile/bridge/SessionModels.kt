@@ -202,7 +202,6 @@ data class HostCapabilityUi(
     val supportsCtrlAltDel: Boolean = true,
     val supportsMicPassthrough: Boolean = true,
     val supportsDpiScale: Boolean = true,
-    val supportsRemoteTerminal: Boolean = true,
     /** 被控端是否宣告 `FEAT_MOBILE_VIEWPORT_FIT`（旧版 `<= v0.1.10` 主机为 `false`）。 */
     val supportsMobileViewportFit: Boolean = false,
     val missingPermissions: List<String> = emptyList(),

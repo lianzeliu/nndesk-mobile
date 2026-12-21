@@ -276,7 +276,7 @@ internal class RustPortForwardControllerAdapter(
 }
 
 /**
- * 构造供终端、文件传输、端口映射与快速启动共用的 [MobileToolTarget]，优先复用已建立的远控会话连接，
+ * 构造供文件传输、端口映射与快速启动共用的 [MobileToolTarget]，优先复用已建立的远控会话连接，
  * 并完整透传已匹配设备的全部直连地址与单设备 `relayUrl`。
  */
 internal fun createMobileToolTarget(

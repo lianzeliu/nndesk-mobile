@@ -30,7 +30,7 @@ class ClipboardBridge(context: Context) {
     }
 
     /**
-     * 将本机操作结果（如节点 ID、终端选区文本）写入系统剪贴板。
+     * 将本机操作结果（如节点 ID）写入系统剪贴板。
      */
     fun writeLocalText(label: String, text: String) {
         val cm = clipboardManager ?: return

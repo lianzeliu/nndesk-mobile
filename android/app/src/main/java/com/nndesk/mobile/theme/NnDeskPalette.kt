@@ -21,7 +21,7 @@ enum class NnDeskThemeMode {
  * NNDesk 移动端唯一语义颜色集合。
  *
  * 工程铁律：全仓 Android 视图、组件与画布严禁散落硬编码 `Color(0x...)`，
- * 所有色彩（含 OS 几何图标、性能 HUD、0ms 本地光标、终端 ANSI 16/256/RGB 色）
+ * 所有色彩（含 OS 几何图标、性能 HUD、0ms 本地光标）
  * 均集中在本文件定义并通过 [NnDeskTheme.colors] 读取。
  */
 @Immutable
@@ -69,7 +69,7 @@ data class NnDeskColorScheme(
     val osLinux: Color,
     val osOffline: Color,
     val appTileBrowser: Color,
-    val appTileTerminal: Color,
+    val appTileConsole: Color,
     val appTileCode: Color,
     val appTileGame: Color,
     val appTileExplorer: Color,
@@ -77,11 +77,6 @@ data class NnDeskColorScheme(
     val appTileMedia: Color,
     val appTileChat: Color,
     val appTileSystem: Color,
-    val termBg: Color,
-    val termFg: Color,
-    val termCursor: Color,
-    val termSelection: Color,
-    val termAnsi: List<Color>,
 ) {
     /** 主色按钮按压态别名，对齐 `design-mobile.md` §2.2。 */
     val accentPressed: Color
@@ -103,7 +98,7 @@ data class NnDeskColorScheme(
     fun remoteAppIconColors(category: RemoteAppCategoryUi): Pair<Color, Color> =
         when (category) {
             RemoteAppCategoryUi.BROWSER -> appTileBrowser to primaryForeground
-            RemoteAppCategoryUi.TERMINAL -> appTileTerminal to hudAccent
+            RemoteAppCategoryUi.TERMINAL -> appTileConsole to hudAccent
             RemoteAppCategoryUi.CODE_IDE -> appTileCode to primaryForeground
             RemoteAppCategoryUi.GAME -> appTileGame to primaryForeground
             RemoteAppCategoryUi.FILE_EXPLORER -> appTileExplorer to primaryForeground
@@ -116,7 +111,7 @@ data class NnDeskColorScheme(
 }
 
 /**
- * 全仓唯一色板字面量定义源与终端/光标像素转换工具，严格对齐桌面端 `palette.rs` 与 `design.md` §3.1。
+ * 全仓唯一色板字面量定义源与光标像素转换工具，严格对齐桌面端 `palette.rs` 与 `design.md` §3.1。
  */
 object NnDeskPalette {
 
@@ -175,7 +170,7 @@ object NnDeskPalette {
             osLinux = Color(0xFFEA580C),
             osOffline = Color(0xFF9CA3AF),
             appTileBrowser = Color(0xFF0284C7),
-            appTileTerminal = Color(0xFF1E293B),
+            appTileConsole = Color(0xFF1E293B),
             appTileCode = Color(0xFF4F46E5),
             appTileGame = Color(0xFFE11D48),
             appTileExplorer = Color(0xFFD97706),
@@ -183,28 +178,6 @@ object NnDeskPalette {
             appTileMedia = Color(0xFF7C3AED),
             appTileChat = Color(0xFF059669),
             appTileSystem = Color(0xFF0D9488),
-            termBg = Color(0xFFFAFBFC),
-            termFg = Color(0xFF1E293B),
-            termCursor = Color(0xFF2563EB),
-            termSelection = accent.copy(alpha = 0.18f),
-            termAnsi = listOf(
-                Color(0xFF1E293B),
-                Color(0xFFDC2626),
-                Color(0xFF15803D),
-                Color(0xFFB45309),
-                Color(0xFF1D4ED8),
-                Color(0xFF7E22CE),
-                Color(0xFF0E7490),
-                Color(0xFF475569),
-                Color(0xFF64748B),
-                Color(0xFFEF4444),
-                Color(0xFF16A34A),
-                Color(0xFFD97706),
-                Color(0xFF2563EB),
-                Color(0xFF9333EA),
-                Color(0xFF0891B2),
-                Color(0xFF0F172A),
-            ),
         )
     }
 
@@ -264,7 +237,7 @@ object NnDeskPalette {
             osLinux = Color(0xFFEA580C),
             osOffline = Color(0xFF6B7280),
             appTileBrowser = Color(0xFF0369A1),
-            appTileTerminal = Color(0xFF0F172A),
+            appTileConsole = Color(0xFF0F172A),
             appTileCode = Color(0xFF4338CA),
             appTileGame = Color(0xFFBE123C),
             appTileExplorer = Color(0xFFB45309),
@@ -272,28 +245,6 @@ object NnDeskPalette {
             appTileMedia = Color(0xFF6D28D9),
             appTileChat = Color(0xFF047857),
             appTileSystem = Color(0xFF0F766E),
-            termBg = Color(0xFF0F1218),
-            termFg = Color(0xFFE2E8F0),
-            termCursor = Color(0xFF60A5FA),
-            termSelection = accent.copy(alpha = 0.28f),
-            termAnsi = listOf(
-                Color(0xFF1E2430),
-                Color(0xFFF87171),
-                Color(0xFF4ADE80),
-                Color(0xFFFBBF24),
-                Color(0xFF60A5FA),
-                Color(0xFFC084FC),
-                Color(0xFF22D3EE),
-                Color(0xFFCBD5E1),
-                Color(0xFF64748B),
-                Color(0xFFFCA5A5),
-                Color(0xFF86EFAC),
-                Color(0xFFFDE047),
-                Color(0xFF93C5FD),
-                Color(0xFFD8B4FE),
-                Color(0xFF67E8F9),
-                Color(0xFFF8FAFC),
-            ),
         )
     }
 
@@ -301,59 +252,6 @@ object NnDeskPalette {
      * 按最终深浅布尔标志返回对应语义色板。
      */
     fun resolve(dark: Boolean): NnDeskColorScheme = if (dark) dark() else light()
-
-    /**
-     * 将终端 24-bit TrueColor 数据字节转换为 Compose [Color]，避免业务视图出现裸色值构造。
-     */
-    fun resolveTerminalRgb(r: Int, g: Int, b: Int): Color =
-        Color(
-            red = r.coerceIn(0, 255),
-            green = g.coerceIn(0, 255),
-            blue = b.coerceIn(0, 255),
-            alpha = 255,
-        )
-
-    /**
-     * 将 xterm-256 色索引解析为当前主题感知颜色：
-     * - `0..15`：使用经过深浅对比度调校的 [NnDeskColorScheme.termAnsi]；
-     * - `16..231`：标准 6×6×6 色彩立方体；
-     * - `232..255`：24 级线性灰度阶梯。
-     */
-    fun resolveTerminalIndexedColor(index: Int, scheme: NnDeskColorScheme): Color {
-        val clamped = index.coerceIn(0, 255)
-        if (clamped < 16) {
-            return scheme.termAnsi[clamped]
-        }
-        if (clamped < 232) {
-            val offset = clamped - 16
-            val rIdx = offset / 36
-            val gIdx = (offset % 36) / 6
-            val bIdx = offset % 6
-            fun level(v: Int): Int = if (v == 0) 0 else 55 + v * 40
-            return resolveTerminalRgb(level(rIdx), level(gIdx), level(bIdx))
-        }
-        val gray = (8 + (clamped - 232) * 10).coerceIn(0, 255)
-        return resolveTerminalRgb(gray, gray, gray)
-    }
-
-    /**
-     * 将终端单元格 [com.nndesk.mobile.bridge.TerminalColorSpec] 解析为当前浅/深主题下的真实 [Color]。
-     */
-    fun resolveTerminalColor(
-        spec: com.nndesk.mobile.bridge.TerminalColorSpec,
-        isForeground: Boolean,
-        scheme: NnDeskColorScheme,
-    ): Color =
-        when (spec) {
-            com.nndesk.mobile.bridge.TerminalColorSpec.Default ->
-                if (isForeground) scheme.termFg else scheme.termBg
-            is com.nndesk.mobile.bridge.TerminalColorSpec.Ansi ->
-                scheme.termAnsi[spec.index.coerceIn(0, 15)]
-            is com.nndesk.mobile.bridge.TerminalColorSpec.Indexed ->
-                resolveTerminalIndexedColor(spec.index, scheme)
-            is com.nndesk.mobile.bridge.TerminalColorSpec.Rgb ->
-                resolveTerminalRgb(spec.r, spec.g, spec.b)
-        }
 
     /**
      * 将 RGBA 字节打包为 Android `ARGB_8888` 像素整型，供远端自定义光标位图解码复用。

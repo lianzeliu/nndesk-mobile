@@ -3,7 +3,6 @@ package com.nndesk.mobile.bridge
 
 import com.nndesk.mobile.core.MobileAccountSnapshot
 import com.nndesk.mobile.core.MobileAuthKind
-import com.nndesk.mobile.core.MobileColorKind
 import com.nndesk.mobile.core.MobileCursorSnapshot
 import com.nndesk.mobile.core.MobileDeviceItem
 import com.nndesk.mobile.core.MobileDeviceOs
@@ -27,9 +26,6 @@ import com.nndesk.mobile.core.MobileRemoteAppItem
 import com.nndesk.mobile.core.MobileSessionPhase
 import com.nndesk.mobile.core.MobileSessionSnapshot
 import com.nndesk.mobile.core.MobileSettings
-import com.nndesk.mobile.core.MobileTerminalCell
-import com.nndesk.mobile.core.MobileTerminalGridSnapshot
-import com.nndesk.mobile.core.MobileTerminalSessionInfo
 import com.nndesk.mobile.core.MobileThemeMode
 import com.nndesk.mobile.core.MobileTransferDirection
 import com.nndesk.mobile.core.MobileTransferItem
@@ -111,7 +107,6 @@ internal object RustCoreMappers {
             discoverySource = when (discoverySource) {
                 MobileDiscoverySource.SAVED ->
                     if (sameAccountTrusted) DiscoverySourceUi.ACCOUNT_SYNC else DiscoverySourceUi.SAVED
-                MobileDiscoverySource.LAN_MDNS -> DiscoverySourceUi.LAN_MDNS
                 MobileDiscoverySource.QUICK_ASSIST -> DiscoverySourceUi.QUICK_ASSIST
             },
             lanAddresses = lanAddresses.map(String::trim).filter(String::isNotEmpty),
@@ -222,12 +217,9 @@ internal object RustCoreMappers {
             audioEnabled = defaultAudioEnabled,
             clipboardSyncEnabled = true,
             autoReadClipboardAssist = autoReadClipboardTicket,
-            relayMode = when (relayStrategy) {
-                RelayStrategyUi.DEFAULT_N0 -> MobileRelayMode.DEFAULT_PUBLIC
-                RelayStrategyUi.CUSTOM_RELAY -> MobileRelayMode.CUSTOM_SERVER
-                RelayStrategyUi.LAN_ONLY -> MobileRelayMode.DIRECT_ONLY
-            },
+            relayMode = MobileRelayMode.CUSTOM_SERVER,
             customRelayUrls = customRelayUrl.trim().takeIf { it.isNotEmpty() }?.let(::listOf).orEmpty(),
+            accessKey = accessKey.trim(),
         )
 
     fun MobileSessionSnapshot.mergeIntoUiState(
@@ -299,7 +291,6 @@ internal object RustCoreMappers {
                 supportsCtrlAltDel = capabilities.supportsCtrlAltDel,
                 supportsMicPassthrough = capabilities.supportsMicPassthrough,
                 supportsDpiScale = capabilities.supportsDisplayScaleSwitch,
-                supportsRemoteTerminal = capabilities.supportsRemoteTerminal,
                 supportsMobileViewportFit = capabilities.supportsMobileViewportFit,
                 missingPermissions = capabilities.missingPermissions,
             ),
@@ -331,64 +322,6 @@ internal object RustCoreMappers {
             hotspotY = hotspotY,
             rgbaBytes = rgbaPixels,
         )
-
-    fun MobileTerminalSessionInfo.toUiTab(): TerminalSessionTabUi =
-        TerminalSessionTabUi(
-            sessionId = sessionId,
-            name = name,
-            shell = shell,
-            rows = rows,
-            cols = cols,
-            alive = alive,
-        )
-
-    fun MobileTerminalGridSnapshot.toUiGrid(): TerminalGridUiSnapshot {
-        val safeRows = rows.coerceAtLeast(1)
-        val safeCols = cols.coerceAtLeast(1)
-        val lines = List(safeRows) { r ->
-            val offset = r * safeCols
-            List(safeCols) { c ->
-                cells.getOrNull(offset + c)?.toUiCell() ?: TerminalCellUi()
-            }
-        }
-        return TerminalGridUiSnapshot(
-            sessionId = sessionId,
-            rows = safeRows,
-            cols = safeCols,
-            visibleLines = lines,
-            cursor = TerminalCursorUi(row = cursorRow, col = cursorCol, visible = cursorVisible),
-            scrollOffset = scrollOffset,
-            scrollbackLen = scrollbackLen,
-            isAlternateScreen = isAlternateScreen,
-        )
-    }
-
-    private fun MobileTerminalCell.toUiCell(): TerminalCellUi {
-        val glyph = text.ifEmpty { " " }
-        val fgSpec = when (fgKind) {
-            MobileColorKind.DEFAULT -> TerminalColorSpec.Default
-            MobileColorKind.ANSI16 -> TerminalColorSpec.Ansi(fgAnsiIndex)
-            MobileColorKind.RGB -> TerminalColorSpec.Rgb(fgR, fgG, fgB)
-        }
-        val bgSpec = when (bgKind) {
-            MobileColorKind.DEFAULT -> TerminalColorSpec.Default
-            MobileColorKind.ANSI16 -> TerminalColorSpec.Ansi(bgAnsiIndex)
-            MobileColorKind.RGB -> TerminalColorSpec.Rgb(bgR, bgG, bgB)
-        }
-        return TerminalCellUi(
-            text = glyph,
-            fg = fgSpec,
-            bg = bgSpec,
-            bold = (flagsBitmask and (1 shl 0)) != 0,
-            dim = (flagsBitmask and (1 shl 1)) != 0,
-            italic = (flagsBitmask and (1 shl 2)) != 0,
-            underline = (flagsBitmask and (1 shl 3)) != 0,
-            inverse = (flagsBitmask and (1 shl 4)) != 0,
-            strikethrough = (flagsBitmask and (1 shl 5)) != 0,
-            wide = (flagsBitmask and (1 shl 6)) != 0,
-            wideSpacer = (flagsBitmask and (1 shl 7)) != 0,
-        )
-    }
 
     fun MobileFsEntry.toUiEntry(): RemoteFsEntryUi =
         RemoteFsEntryUi(

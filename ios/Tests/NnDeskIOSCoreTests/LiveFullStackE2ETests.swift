@@ -53,7 +53,6 @@ final class LiveFullStackE2ETests: XCTestCase {
         )
         defer {
             Task { @MainActor in
-                await container.terminalStore.close()
                 await container.portForwardStore.close()
                 await container.fileTransferStore.close()
                 await container.sessionStore.disconnect(reason: "e2e_finished")
@@ -119,32 +118,7 @@ final class LiveFullStackE2ETests: XCTestCase {
         XCTAssertEqual(audioPulled.left.count, 480)
         XCTAssertEqual(audioPulled.right.count, 480)
 
-        // 4. `TerminalStore` 执行 `echo NDESK_IOS_EXACT_123`，验证精确回显且无输入双发
-        await container.openSessionDrawerTool(.terminal)
-        XCTAssertTrue(container.terminalStore.isConnected, "终端连接失败：\(container.terminalStore.errorMessage ?? "")")
-        try await Task.sleep(for: .milliseconds(500))
-        container.terminalStore.commitImeText("echo NDESK_IOS_EXACT_123\n")
-
-        var terminalMatched = false
-        for _ in 0..<40 {
-            try await Task.sleep(for: .milliseconds(200))
-            if let grid = container.terminalStore.activeGrid {
-                let screenText = renderGridText(grid)
-                let lines = screenText.components(separatedBy: "\n")
-                let exactOutputLines = lines.filter { line in
-                    line.trimmingCharacters(in: .whitespacesAndNewlines) == "NDESK_IOS_EXACT_123"
-                }
-                if !exactOutputLines.isEmpty {
-                    XCTAssertFalse(screenText.contains("NNDDEESSKK"), "检测到终端字符双发异常")
-                    terminalMatched = true
-                    break
-                }
-            }
-        }
-        XCTAssertTrue(terminalMatched, "终端未收到精确的 NDESK_IOS_EXACT_123 输出行")
-        await container.terminalStore.close()
-
-        // 5. `PortForwardStore` 建立本地 `127.0.0.1` 隧道转发远端 HTTP 服务断言 `200 OK`
+        // 4. `PortForwardStore` 建立本地 `127.0.0.1` 隧道转发远端 HTTP 服务断言 `200 OK`
         await container.openSessionDrawerTool(.portForward)
         XCTAssertTrue(container.portForwardStore.isConnected, "端口映射连接失败：\(container.portForwardStore.errorMessage ?? "")")
         container.portForwardStore.setNameDraft("QA Live HTTP")
@@ -161,7 +135,7 @@ final class LiveFullStackE2ETests: XCTestCase {
         await container.portForwardStore.removeTunnel(ruleId: activeTunnel.ruleId)
         await container.portForwardStore.close()
 
-        // 6. `FileTransferStore` 双向流式传输 + 中途取消后复用原 `TransferId` 真断点续传 + 哈希一致 + 零 `.nndpart` 残留
+        // 5. `FileTransferStore` 双向流式传输 + 中途取消后复用原 `TransferId` 真断点续传 + 哈希一致 + 零 `.nndpart` 残留
         await container.openSessionDrawerTool(.fileTransfer)
         XCTAssertTrue(container.fileTransferStore.isConnected, "文件传输连接失败：\(container.fileTransferStore.errorMessage ?? "")")
 
@@ -232,20 +206,6 @@ final class LiveFullStackE2ETests: XCTestCase {
             try await Task.sleep(for: .milliseconds(100))
         }
         XCTFail("等待传输任务 \(transferId) 完成超时")
-    }
-
-    private func renderGridText(_ grid: TerminalGridSnapshot) -> String {
-        guard grid.rows > 0, grid.cols > 0 else { return "" }
-        var lines: [String] = []
-        lines.reserveCapacity(Int(grid.rows))
-        for r in 0..<Int(grid.rows) {
-            var rowStr = ""
-            for c in 0..<Int(grid.cols) {
-                rowStr += grid.cell(row: r, col: c)?.text ?? " "
-            }
-            lines.append(rowStr)
-        }
-        return lines.joined(separator: "\n")
     }
 
     @MainActor

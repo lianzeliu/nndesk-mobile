@@ -25,7 +25,6 @@ public struct NnDeskIOSApp: App {
             audioEngine: CoreAudioSessionEngine(),
             fileStreamBridge: SecurityScopedFileStreamer(),
             networkObserver: IosNetworkPathObserver(),
-            bonjourBrowser: BonjourPeerBrowser(),
             deviceName: resolvedName
         )
         // 接通远端桌面剪贴板回写至 iOS 系统剪贴板（UIPasteboard），完成双向剪贴板闭环。

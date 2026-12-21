@@ -21,7 +21,6 @@ public final class ConsoleStore {
         }
     }
     public internal(set) var isRefreshing: Bool = false
-    public internal(set) var lanDiscoveryEnabled: Bool = false
     public internal(set) var deviceAppsMap: [String: DeviceAppsState] = [:]
     @ObservationIgnored private var catalogRequests: [String: UUID] = [:]
 
@@ -68,25 +67,17 @@ public final class ConsoleStore {
 
     @ObservationIgnored var onToast: ((String, ToastStyle) -> Void)?
     @ObservationIgnored var backend: (any MobileBackendProtocol)?
-    @ObservationIgnored var bonjourBrowser: (any BonjourPeerBrowserProtocol)?
     @ObservationIgnored var customQuickAppsStorageURL: URL?
 
-    /// 已保存或同账号同步的受控电脑列表（收藏置顶 -> 在线优先）。
+    /// 已保存或同账号同步的受控电脑列表（收藏置顶 -> 在线优先由视图层排序）。
     public var savedDevices: [DeviceItem] {
-        devices.filter { $0.discoverySource != .lanMdns }
-    }
-
-    /// 同 Wi-Fi 局域网实时发现的附近电脑列表。
-    public var lanDevices: [DeviceItem] {
-        devices.filter { $0.discoverySource == .lanMdns }
+        devices
     }
 
     public init(
-        backend: (any MobileBackendProtocol)?,
-        bonjourBrowser: (any BonjourPeerBrowserProtocol)? = nil
+        backend: (any MobileBackendProtocol)?
     ) {
         self.backend = backend
-        self.bonjourBrowser = bonjourBrowser
         if let backend {
             bindBackend(backend)
         }
@@ -127,7 +118,7 @@ public final class ConsoleStore {
         deviceAppsMap[deviceId] ?? DeviceAppsState()
     }
 
-    // MARK: - 设备管理与局域网发现
+    // MARK: - 设备管理
 
     /// 从底层重新拉取账号状态快照（用于冷启动后台会话恢复完成后刷新 UI 登录状态与草稿默认值）。
     public func refreshAccountSnapshot() {
@@ -141,7 +132,7 @@ public final class ConsoleStore {
         }
     }
 
-    /// 轻量刷新本地设备簿与局域网 mDNS 实时发现缓存（不发起远端 HTTP 同步、不触发顶部刷新指示器）。
+    /// 轻量刷新本地设备簿缓存（不发起远端 HTTP 同步、不触发顶部刷新指示器）。
     public func refreshLocalDevicesOnly() {
         guard let backend else { return }
         if let local = try? backend.listDevices() {
@@ -166,18 +157,6 @@ public final class ConsoleStore {
             devices = local
         }
         account = backend.accountSnapshot()
-    }
-
-    public func setLanDiscoveryEnabled(_ enabled: Bool) {
-        if !enabled {
-            bonjourBrowser?.stopBrowsing()
-        }
-        guard lanDiscoveryEnabled != enabled else { return }
-        lanDiscoveryEnabled = enabled
-        backend?.setLanDiscoveryEnabled(enabled)
-        if enabled {
-            bonjourBrowser?.startBrowsing()
-        }
     }
 
     public func renameDevice(deviceId: String, newName: String) async -> Bool {

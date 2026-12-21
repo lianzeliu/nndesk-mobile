@@ -9,7 +9,7 @@ import UIKit
 /// 横屏右侧 `336pt` 侧滑抽屉 / 竖屏底弹控制中心主面板（`ControlCenterSheetView`）：
 /// - 置顶固定非滚动连接头栏：**完整双行展示主机名、`LAN P2P · XXms · XXfps` 与 `1920×1080 · HEVC`（零省略号腰斩截断）** + 危险红 `退出远控`；
 /// - 三态操控模式分段切换（`鼠标指针 | 触屏直点 | 观看模式`）+ `虚拟鼠标快捷胶囊` 开关；
-/// - `6+1` 高频工具宫格（虚拟键盘、剪贴板同步、文件传输、远程终端、端口映射、复位视角/刷新画面、横竖屏切换）；
+/// - `5+1` 高频工具宫格（虚拟键盘、剪贴板同步、文件传输、端口映射、复位视角/刷新画面、横竖屏切换）；
 /// - 全部交互热区严格 `>= 48pt`，展开期间外部悬浮球与顶部微胶囊已同步隐藏消除重影。
 @MainActor
 public struct ControlCenterSheetView: View {
@@ -24,7 +24,6 @@ public struct ControlCenterSheetView: View {
     public let onToggleLandscape: (Bool) -> Void
     public let onMinimizeSession: () -> Void
     public let onOpenFileTransfer: () -> Void
-    public let onOpenTerminal: () -> Void
     public let onOpenPortForward: () -> Void
     public let onExitSession: () -> Void
 
@@ -38,7 +37,6 @@ public struct ControlCenterSheetView: View {
         onToggleLandscape: @escaping (Bool) -> Void,
         onMinimizeSession: @escaping () -> Void = {},
         onOpenFileTransfer: @escaping () -> Void,
-        onOpenTerminal: @escaping () -> Void,
         onOpenPortForward: @escaping () -> Void,
         onExitSession: @escaping () -> Void
     ) {
@@ -49,7 +47,6 @@ public struct ControlCenterSheetView: View {
         self.onToggleLandscape = onToggleLandscape
         self.onMinimizeSession = onMinimizeSession
         self.onOpenFileTransfer = onOpenFileTransfer
-        self.onOpenTerminal = onOpenTerminal
         self.onOpenPortForward = onOpenPortForward
         self.onExitSession = onExitSession
     }
@@ -283,11 +280,10 @@ public struct ControlCenterSheetView: View {
         .overlay(outerShape.strokeBorder(colors.border, lineWidth: CGFloat(metrics.hairline)))
     }
 
-    // MARK: - 6+1 高频工具宫格
+    // MARK: - 5+1 高频工具宫格
 
     private var quickToolsMatrix: some View {
         let isZoomed = store.viewport.scale > 1.01 || abs(store.viewport.panX) > 1 || abs(store.viewport.panY) > 1
-        let supportsTerm = store.snapshot.capabilities.supportsRemoteTerminal
         let canControl = store.snapshot.grantedFullControl
 
         return VStack(spacing: 8) {
@@ -322,13 +318,6 @@ public struct ControlCenterSheetView: View {
             }
 
             HStack(spacing: 8) {
-                quickToolTile(icon: "terminal", label: "远程终端", enabled: supportsTerm) {
-                    store.releaseAllModifiersAndLocks()
-                    store.setKeyboardMode(.hidden)
-                    onDismiss()
-                    onOpenTerminal()
-                }
-
                 quickToolTile(icon: "point.3.connected.trianglepath.dotted", label: "端口映射") {
                     store.releaseAllModifiersAndLocks()
                     store.setKeyboardMode(.hidden)

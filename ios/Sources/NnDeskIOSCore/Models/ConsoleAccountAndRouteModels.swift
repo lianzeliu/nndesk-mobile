@@ -101,6 +101,7 @@ public struct AppPreferences: Equatable, Codable, Sendable {
     public var autoReadClipboardAssist: Bool
     public var relayMode: RelayRoutingMode
     public var customRelayUrls: [String]
+    public var accessKey: String
 
     public init(
         deviceName: String = "nnDesk iOS",
@@ -113,8 +114,9 @@ public struct AppPreferences: Equatable, Codable, Sendable {
         audioEnabled: Bool = true,
         clipboardSyncEnabled: Bool = true,
         autoReadClipboardAssist: Bool = false,
-        relayMode: RelayRoutingMode = .defaultPublic,
-        customRelayUrls: [String] = []
+        relayMode: RelayRoutingMode = .customServer,
+        customRelayUrls: [String] = [],
+        accessKey: String = ""
     ) {
         self.deviceName = deviceName
         self.themeMode = themeMode
@@ -128,17 +130,17 @@ public struct AppPreferences: Equatable, Codable, Sendable {
         self.autoReadClipboardAssist = autoReadClipboardAssist
         self.relayMode = relayMode
         self.customRelayUrls = customRelayUrls
+        self.accessKey = accessKey
     }
 }
 
 /// 顶层应用路由状态，统一驱动主控台、设备详情、全屏沉浸远控及独立全屏专业工具页。
 public enum StandaloneToolKind: String, Equatable, Hashable, Sendable {
-    case terminal
     case fileTransfer
     case portForward
 }
 
-/// 专业工具（终端、文件传输、端口映射）的目标寻址载荷，支持复用活跃会话句柄或免视频轻量直连。
+/// 专业工具（文件传输、端口映射）的目标寻址载荷，支持复用活跃会话句柄或免视频轻量直连。
 public struct ToolLaunchTarget: Equatable, Hashable, Sendable {
     public var activeSessionHandle: Int64?
     public var ticketOrEndpoint: String

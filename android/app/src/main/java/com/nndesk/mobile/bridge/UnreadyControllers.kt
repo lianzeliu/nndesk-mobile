@@ -77,41 +77,6 @@ internal class UnreadyRemoteSessionController(initial: RemoteSessionUiState) : R
     override fun reconnect() = Unit
 }
 
-internal class UnreadyTerminalController(initial: TerminalUiState) : TerminalController {
-    override val state = MutableStateFlow(initial).asStateFlow()
-
-    /** 没有 PTY 时不创建本地假会话。 */
-    override fun createSession(shell: String?, name: String?, rows: Int, cols: Int) = Unit
-    /** 错误页没有可切换的会话。 */
-    override fun switchSession(sessionId: String) = Unit
-    /** 后端就绪后必须重新发起附着。 */
-    override fun attachSession(sessionId: String, rows: Int, cols: Int) = Unit
-    /** 不把重命名留给下一次连接执行。 */
-    override fun renameSession(sessionId: String, newName: String) = Unit
-    /** 失败页未持有远端会话。 */
-    override fun closeSession(sessionId: String) = Unit
-    /** 没有 PTY 需要同步尺寸。 */
-    override fun resize(rows: Int, cols: Int) = Unit
-    /** 防止用户输入在重新连接后意外执行。 */
-    override fun sendStdin(bytes: ByteArray) = Unit
-    /** 失败页不必为丢弃的粘贴内容分配字节数组。 */
-    override fun sendText(text: String) = Unit
-    /** 没有终端输出可滚动。 */
-    override fun scrollBy(deltaLines: Int) = Unit
-    /** 未附着会话没有回放位置。 */
-    override fun scrollToBottom() = Unit
-    /** 空缓冲区的选区沿用空串契约。 */
-    override fun extractSelectionText(startRow: Int, startCol: Int, endRow: Int, endCol: Int) = ""
-    /** 失败页不修改系统剪贴板。 */
-    override fun copyToClipboard(text: String) = Unit
-    /** 沿用未就绪时的空串，不读取系统剪贴板。 */
-    override fun readClipboardText() = ""
-    /** 始终保留初始化错误。 */
-    override fun dismissMessage() = Unit
-    /** 允许重复退出未附着的会话。 */
-    override fun close() = Unit
-}
-
 internal class UnreadyFileTransferController(initial: FileTransferUiState) : FileTransferController {
     override val state = MutableStateFlow(initial).asStateFlow()
 

@@ -8,13 +8,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Star
@@ -32,13 +29,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.nndesk.mobile.bridge.DeviceCardUi
 import com.nndesk.mobile.bridge.RecentPeerUi
-import com.nndesk.mobile.bridge.isPrivateOrLocalDirectAddress
 import com.nndesk.mobile.theme.NnDeskTheme
-import com.nndesk.mobile.ui.components.AccentTagPill
-import com.nndesk.mobile.ui.components.DeviceOsBadge
-import com.nndesk.mobile.ui.components.OutlineActionButton
 
 /**
  * 存在后台保持远控会话时紧贴顶栏下方的返回/断开横幅（在三栏主控台与独立设备详情页共享复用）。
@@ -142,62 +134,6 @@ internal fun RecentPeerCapsule(
                 modifier = Modifier.size(16.dp),
             )
         }
-    }
-}
-
-/**
- * 局域网 mDNS 发现设备单行展示组件。
- */
-@Composable
-internal fun LanPeerRow(
-    peer: DeviceCardUi,
-    onConnect: () -> Unit,
-) {
-    val colors = NnDeskTheme.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 58.dp)
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(colors.successDot),
-        )
-        Spacer(modifier = Modifier.width(10.dp))
-        DeviceOsBadge(os = peer.os, online = true, size = 34.dp)
-        Spacer(modifier = Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = peer.name,
-                    style = NnDeskTheme.typography.bodyMedium,
-                    color = colors.foreground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val primaryAddr = peer.lanAddress
-                val addrBadge = if (primaryAddr == null || isPrivateOrLocalDirectAddress(primaryAddr)) {
-                    "LAN 直连"
-                } else {
-                    "公网直连"
-                }
-                AccentTagPill(text = addrBadge)
-            }
-            Text(
-                text = peer.lanAddress ?: peer.shortEndpointLabel(),
-                style = NnDeskTheme.typography.monoXs,
-                color = colors.subtle,
-            )
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        OutlineActionButton(text = "连接", onClick = onConnect)
     }
 }
 

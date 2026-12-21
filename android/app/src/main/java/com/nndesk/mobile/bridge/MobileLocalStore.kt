@@ -11,7 +11,7 @@ import org.json.JSONObject
  * 移动端偏好设置本地零延迟原子持久化存储。
  *
  * 设计原因：在 `Application.onCreate` 首帧渲染前同步恢复用户选择的浅/深主题与操控偏好，
- * 彻底杜绝冷启动先闪白屏再切深色，并与 Rust `TomlSettingsStore` 双向同步中继与局域网发现配置；
+ * 彻底杜绝冷启动先闪白屏再切深色，并与 Rust `TomlSettingsStore` 双向同步中继配置；
  * 同时持久化每台受控电脑的用户自定义「快速启动」程序列表。
  */
 class MobileLocalStore(context: Context) {
@@ -29,9 +29,10 @@ class MobileLocalStore(context: Context) {
         val interactionMode = runCatching { SessionInteractionMode.valueOf(modeRaw.orEmpty()) }
             .getOrDefault(SessionInteractionMode.POINTER)
 
-        val relayRaw = prefs.getString(KEY_RELAY_STRATEGY, RelayStrategyUi.DEFAULT_N0.name)
+        // 旧版本地存储的中继策略值已不存在时回退自建服务器中继。
+        val relayRaw = prefs.getString(KEY_RELAY_STRATEGY, RelayStrategyUi.CUSTOM_RELAY.name)
         val relayStrategy = runCatching { RelayStrategyUi.valueOf(relayRaw.orEmpty()) }
-            .getOrDefault(RelayStrategyUi.DEFAULT_N0)
+            .getOrDefault(RelayStrategyUi.CUSTOM_RELAY)
 
         return MobilePreferencesUi(
             revision = prefs.getLong(KEY_REVISION, 0L),
@@ -41,10 +42,10 @@ class MobileLocalStore(context: Context) {
             defaultLandscape = prefs.getBoolean(KEY_DEFAULT_LANDSCAPE, true),
             defaultAudioEnabled = prefs.getBoolean(KEY_DEFAULT_AUDIO, true),
             autoReadClipboardTicket = prefs.getBoolean(KEY_AUTO_CLIPBOARD, true),
-            enableLanDiscovery = prefs.getBoolean(KEY_ENABLE_LAN, true),
             relayStrategy = relayStrategy,
             customRelayUrl = prefs.getString(KEY_CUSTOM_RELAY_URL, "").orEmpty(),
             serverUrl = prefs.getString(KEY_SERVER_URL, "").orEmpty(),
+            accessKey = prefs.getString(KEY_ACCESS_KEY, "").orEmpty(),
         )
     }
 
@@ -62,10 +63,10 @@ class MobileLocalStore(context: Context) {
             putBoolean(KEY_DEFAULT_LANDSCAPE, stored.defaultLandscape)
             putBoolean(KEY_DEFAULT_AUDIO, stored.defaultAudioEnabled)
             putBoolean(KEY_AUTO_CLIPBOARD, stored.autoReadClipboardTicket)
-            putBoolean(KEY_ENABLE_LAN, stored.enableLanDiscovery)
             putString(KEY_RELAY_STRATEGY, stored.relayStrategy.name)
             putString(KEY_CUSTOM_RELAY_URL, stored.customRelayUrl)
             putString(KEY_SERVER_URL, stored.serverUrl)
+            putString(KEY_ACCESS_KEY, stored.accessKey)
         }
         return stored
     }
@@ -160,10 +161,10 @@ class MobileLocalStore(context: Context) {
         private const val KEY_DEFAULT_LANDSCAPE = "default_landscape"
         private const val KEY_DEFAULT_AUDIO = "default_audio_enabled"
         private const val KEY_AUTO_CLIPBOARD = "auto_read_clipboard_ticket"
-        private const val KEY_ENABLE_LAN = "enable_lan_discovery"
         private const val KEY_RELAY_STRATEGY = "relay_strategy"
         private const val KEY_CUSTOM_RELAY_URL = "custom_relay_url"
         private const val KEY_SERVER_URL = "server_url"
+        private const val KEY_ACCESS_KEY = "access_key"
         private const val KEY_CUSTOM_APPS_JSON = "custom_remote_apps_v1"
     }
 }

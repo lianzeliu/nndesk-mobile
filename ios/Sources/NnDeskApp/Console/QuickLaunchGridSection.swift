@@ -345,7 +345,7 @@ public struct QuickLaunchGridSection: View {
     private func symbolName(for category: RemoteAppCategory) -> String {
         switch category {
         case .browser: "globe"
-        case .terminal: "terminal.fill"
+        case .shell: "terminal.fill"
         case .codeIde: "chevron.left.forwardslash.chevron.right"
         case .game: "gamecontroller.fill"
         case .fileExplorer: "folder.fill"

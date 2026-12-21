@@ -29,7 +29,6 @@ import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.ScreenRotation
 import androidx.compose.material.icons.outlined.SwapHoriz
-import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.ZoomOutMap
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -51,7 +50,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.nndesk.mobile.bridge.RemoteSessionController
 import com.nndesk.mobile.bridge.RemoteSessionUiState
-import com.nndesk.mobile.bridge.SessionInteractionMode
 import com.nndesk.mobile.bridge.StreamQualityTier
 import com.nndesk.mobile.theme.NnDeskTheme
 
@@ -281,19 +279,17 @@ internal fun ControlCenterQualityAndSecuritySections(
 }
 
 /**
- * 控制中心高频快捷工具矩阵（虚拟键盘 / 剪贴板 / 文件传输 / 远程终端 / 端口映射 / 视图方向 / 画面刷新）。
+ * 控制中心高频快捷工具矩阵（虚拟键盘 / 剪贴板 / 文件传输 / 端口映射 / 视图方向 / 画面刷新）。
  */
 @Composable
 internal fun QuickActionMatrixSection(
     landscapeLocked: Boolean,
     isCanvasZoomed: Boolean,
-    supportsTerminal: Boolean,
     canUseVirtualKeyboard: Boolean = true,
     canMutateRemote: Boolean = true,
     onVirtualKeyboard: () -> Unit,
     onSyncClipboard: () -> Unit,
     onOpenFileTransfer: () -> Unit,
-    onOpenTerminal: () -> Unit,
     onToggleOrientation: () -> Unit,
     onRefreshIdr: () -> Unit,
     onResetZoom: () -> Unit,
@@ -306,31 +302,19 @@ internal fun QuickActionMatrixSection(
             QuickToolTile(Icons.Outlined.FolderOpen, "文件传输", Modifier.weight(1f), onClick = onOpenFileTransfer)
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            QuickToolTile(Icons.Outlined.Terminal, "远程终端", Modifier.weight(1f), supportsTerminal, onOpenTerminal)
             if (onOpenPortForward != null) {
                 QuickToolTile(Icons.Outlined.SwapHoriz, "端口映射", Modifier.weight(1f), onClick = onOpenPortForward)
-            } else {
-                QuickToolTile(
-                    icon = Icons.Outlined.ScreenRotation,
-                    label = if (landscapeLocked) "切为竖屏" else "切为横屏",
-                    modifier = Modifier.weight(1f),
-                    onClick = onToggleOrientation,
-                )
             }
+            QuickToolTile(
+                icon = Icons.Outlined.ScreenRotation,
+                label = if (landscapeLocked) "切为竖屏" else "切为横屏",
+                modifier = Modifier.weight(1f),
+                onClick = onToggleOrientation,
+            )
             if (isCanvasZoomed) {
                 QuickToolTile(Icons.Outlined.ZoomOutMap, "复位视角", Modifier.weight(1f), onClick = onResetZoom)
             } else {
                 QuickToolTile(Icons.Outlined.Refresh, "刷新画面", Modifier.weight(1f), onClick = onRefreshIdr)
-            }
-        }
-        if (onOpenPortForward != null) {
-            Row(modifier = Modifier.fillMaxWidth()) {
-                QuickToolTile(
-                    icon = Icons.Outlined.ScreenRotation,
-                    label = if (landscapeLocked) "切换为竖屏视图" else "切换为横屏视图",
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = onToggleOrientation,
-                )
             }
         }
     }

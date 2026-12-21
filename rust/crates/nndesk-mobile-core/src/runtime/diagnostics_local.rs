@@ -77,7 +77,7 @@ pub fn build_mobile_local_link_diagnosis(
         uplink_mbps: 0.0,
         downlink_mbps: 0.0,
         loss_percent: 0.0,
-        same_lan_mdns_missed: false,
+        same_lan_missed: false,
         local_env: local_dto,
         remote_env: remote_dto,
         clash_mihomo_rules,

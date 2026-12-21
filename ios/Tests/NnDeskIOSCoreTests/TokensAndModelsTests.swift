@@ -5,7 +5,7 @@ import XCTest
 @testable import NnDeskIOSCore
 
 final class TokensAndModelsTests: XCTestCase {
-    /// 验证浅色与深色语义色板与 Android `NnDeskPalette.kt` 逐字节对齐，且 9 类应用磁贴与 ANSI 16 色完整无缺。
+    /// 验证浅色与深色语义色板与 Android `NnDeskPalette.kt` 逐字节对齐，且 9 类应用磁贴完整无缺。
     func testLightAndDarkColorTokensParity() {
         let light = NnDeskColorTokens.light()
         let dark = NnDeskColorTokens.dark()
@@ -17,8 +17,6 @@ final class TokensAndModelsTests: XCTestCase {
         XCTAssertEqual(light.accent, NnDeskRgba(argb: 0xFF2563EB))
         XCTAssertEqual(dark.accent, NnDeskRgba(argb: 0xFF3B82F6))
         XCTAssertEqual(light.accentPressed, light.accentHover)
-        XCTAssertEqual(light.termAnsi.count, 16)
-        XCTAssertEqual(dark.termAnsi.count, 16)
 
         // 在线/离线状态胶囊映射
         let onlinePill = light.statusPillColors(online: true)
@@ -36,28 +34,19 @@ final class TokensAndModelsTests: XCTestCase {
         }
     }
 
-    /// 验证终端 xterm-256 色立方体、24 级灰阶与 TrueColor 解析精度。
-    func testTerminalAnsi256AndTrueColorResolution() {
-        let dark = NnDeskColorTokens.dark()
-
-        // 0..15 走主题调校 ANSI 表
-        XCTAssertEqual(dark.resolveTerminalIndexedColor(1), dark.termAnsi[1])
-        // 16 -> (0, 0, 0)
-        XCTAssertEqual(dark.resolveTerminalIndexedColor(16), NnDeskRgba(r: 0, g: 0, b: 0))
-        // 196 -> 16 + 5*36 + 0 + 0 -> r = 55 + 5*40 = 255, g = 0, b = 0
-        XCTAssertEqual(dark.resolveTerminalIndexedColor(196), NnDeskRgba(r: 255, g: 0, b: 0))
-        // 232 -> 首档灰阶 8
-        XCTAssertEqual(dark.resolveTerminalIndexedColor(232), NnDeskRgba(r: 8, g: 8, b: 8))
-        // 255 -> 末档灰阶 238
-        XCTAssertEqual(dark.resolveTerminalIndexedColor(255), NnDeskRgba(r: 238, g: 238, b: 238))
-
-        // 默认前景色与背景色
-        XCTAssertEqual(dark.resolveTerminalColor(.default, isForeground: true), dark.termFg)
-        XCTAssertEqual(dark.resolveTerminalColor(.default, isForeground: false), dark.termBg)
-        XCTAssertEqual(
-            dark.resolveTerminalColor(.rgb(18, 52, 86), isForeground: true),
-            NnDeskRgba(r: 18, g: 52, b: 86)
+    /// 验证中继策略仅剩自建服务器，且旧存档的已下线策略值解码回退为自建服务器。
+    func testRelayRoutingModeOnlyCustomServerWithLegacyFallback() throws {
+        XCTAssertEqual(RelayRoutingMode.allCases, [.customServer])
+        XCTAssertEqual(AppPreferences().relayMode, .customServer)
+        for legacy in ["default" + "Public", "direct" + "Only"] {
+            let decoded = try JSONDecoder().decode(RelayRoutingMode.self, from: Data("\"\(legacy)\"".utf8))
+            XCTAssertEqual(decoded, .customServer)
+        }
+        let roundTrip = try JSONDecoder().decode(
+            RelayRoutingMode.self,
+            from: JSONEncoder().encode(RelayRoutingMode.customServer)
         )
+        XCTAssertEqual(roundTrip, .customServer)
     }
 
     /// 验证度量令牌、140ms 减动效门禁以及 iPhone / iPad 自适应动作栏与快速启动列数规则。
@@ -78,7 +67,7 @@ final class TokensAndModelsTests: XCTestCase {
     /// 验证远端应用智能分类与自定义启动项置前去重。
     func testRemoteAppClassificationAndDeduplication() {
         XCTAssertEqual(RemoteAppItem.classify(iconKey: nil, name: "Microsoft Edge", executablePath: "msedge.exe"), .browser)
-        XCTAssertEqual(RemoteAppItem.classify(iconKey: nil, name: "PowerShell 7", executablePath: "C:\\pwsh.exe"), .terminal)
+        XCTAssertEqual(RemoteAppItem.classify(iconKey: nil, name: "PowerShell 7", executablePath: "C:\\pwsh.exe"), .shell)
         XCTAssertEqual(RemoteAppItem.classify(iconKey: nil, name: "Cursor", executablePath: "/Applications/Cursor.app"), .codeIde)
         XCTAssertEqual(RemoteAppItem.classify(iconKey: nil, name: "Steam", executablePath: "steam.exe"), .game)
         XCTAssertEqual(RemoteAppItem.classify(iconKey: nil, name: "Character Map", executablePath: "charmap.exe"), .systemTool)

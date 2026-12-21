@@ -3,93 +3,7 @@
 import Foundation
 import NnDeskMobileCore
 
-// MARK: - 终端、文件传输与端口映射 UniFFI 适配器
-
-final class RustTerminalListenerBridge: MobileTerminalListener {
-    private let callbacks: TerminalClientCallbacks
-
-    init(callbacks: TerminalClientCallbacks) {
-        self.callbacks = callbacks
-    }
-
-    func onSessionsUpdated(sessions: [MobileTerminalSessionInfo]) {
-        callbacks.onSessionsUpdated(sessions.map(LiveRustTypeMappers.toTerminalSessionTab))
-    }
-
-    func onGridUpdated(sessionId: String) {
-        callbacks.onGridUpdated(sessionId)
-    }
-
-    func onSessionExited(sessionId: String, exitCode: Int32, reason: String?) {
-        callbacks.onSessionExited(sessionId, exitCode, reason)
-    }
-}
-
-final class LiveRustTerminalClientAdapter: TerminalClientProtocol {
-    private let inner: MobileTerminalClient
-
-    init(inner: MobileTerminalClient) {
-        self.inner = inner
-    }
-
-    func listSessions() -> [TerminalSessionTab] {
-        inner.listSessions().map(LiveRustTypeMappers.toTerminalSessionTab)
-    }
-
-    func gridSnapshot(sessionId: String) -> TerminalGridSnapshot? {
-        inner.gridSnapshot(sessionId: sessionId).map(LiveRustTypeMappers.toTerminalGrid)
-    }
-
-    func extractSelectionText(sessionId: String, startRow: Int32, startCol: Int32, endRow: Int32, endCol: Int32) -> String {
-        inner.extractSelectionText(
-            sessionId: sessionId,
-            startRow: startRow,
-            startCol: startCol,
-            endRow: endRow,
-            endCol: endCol
-        )
-    }
-
-    func sendStdin(sessionId: String, data: Data) {
-        inner.sendStdin(sessionId: sessionId, data: data)
-    }
-
-    func sendText(sessionId: String, text: String) {
-        inner.sendText(sessionId: sessionId, text: text)
-    }
-
-    func resizeSession(sessionId: String, rows: Int32, cols: Int32) {
-        inner.resizeSession(sessionId: sessionId, rows: rows, cols: cols)
-    }
-
-    func scrollBy(sessionId: String, deltaLines: Int32) {
-        inner.scrollBy(sessionId: sessionId, deltaLines: deltaLines)
-    }
-
-    func scrollToBottom(sessionId: String) {
-        inner.scrollToBottom(sessionId: sessionId)
-    }
-
-    func openSession(name: String, shell: String?, rows: Int32, cols: Int32) async throws -> String {
-        try await inner.openSession(name: name, shell: shell, rows: rows, cols: cols)
-    }
-
-    func attachSession(sessionId: String, rows: Int32, cols: Int32) async throws {
-        try await inner.attachSession(sessionId: sessionId, rows: rows, cols: cols)
-    }
-
-    func renameSession(sessionId: String, newName: String) async throws {
-        try await inner.renameSession(sessionId: sessionId, newName: newName)
-    }
-
-    func killSession(sessionId: String) async throws {
-        try await inner.killSession(sessionId: sessionId)
-    }
-
-    func closeClient() async {
-        await inner.closeClient()
-    }
-}
+// MARK: - 文件传输与端口映射 UniFFI 适配器
 
 final class RustTransferListenerBridge: MobileTransferListener {
     private let onUpdated: @Sendable ([FileTransferTaskItem]) -> Void
@@ -263,7 +177,6 @@ public final class LiveRustMobileBackend: MobileBackendProtocol, @unchecked Send
     public func localEndpointId() -> String { runtime.localEndpointId() }
     public func cacheDirPath() -> String { runtime.cacheDirPath() }
     public func notifyNetworkChanged() { runtime.notifyNetworkChanged() }
-    public func setLanDiscoveryEnabled(_ enabled: Bool) { runtime.setLanDiscoveryEnabled(enabled: enabled) }
 
     public func listDevices() throws -> [DeviceItem] {
         try runtime.listDevices().map(LiveRustTypeMappers.toDeviceItem)
@@ -429,15 +342,6 @@ public final class LiveRustMobileBackend: MobileBackendProtocol, @unchecked Send
 
     public func checkLocalTcpPort(_ preferredPort: Int) -> LocalPortCheckResult {
         LiveRustTypeMappers.toLocalPortCheck(runtime.checkLocalTcpPort(preferredPort: Int32(preferredPort)))
-    }
-
-    public func openTerminalClient(target: ToolLaunchTarget, callbacks: TerminalClientCallbacks) async throws -> any TerminalClientProtocol {
-        let listener = RustTerminalListenerBridge(callbacks: callbacks)
-        let client = try await runtime.openTerminalClient(
-            target: LiveRustTypeMappers.fromToolTarget(target),
-            listener: listener
-        )
-        return LiveRustTerminalClientAdapter(inner: client)
     }
 
     public func openFileTransferClient(

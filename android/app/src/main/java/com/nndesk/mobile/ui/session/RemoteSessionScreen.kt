@@ -56,7 +56,6 @@ import kotlinx.coroutines.launch
 fun RemoteSessionScreen(
     controller: RemoteSessionController,
     onOpenFileTransfer: () -> Unit,
-    onOpenTerminal: () -> Unit,
     onExitSession: () -> Unit,
     modifier: Modifier = Modifier,
     externalOverlayOpen: Boolean = false,
@@ -454,11 +453,6 @@ fun RemoteSessionScreen(
                 resetAndReleaseModifiers()
                 keyboardMode = SessionKeyboardMode.HIDDEN
                 onOpenFileTransfer()
-            },
-            onOpenTerminal = {
-                resetAndReleaseModifiers()
-                keyboardMode = SessionKeyboardMode.HIDDEN
-                onOpenTerminal()
             },
             onOpenPortForward = onOpenPortForward?.let { openPf ->
                 {

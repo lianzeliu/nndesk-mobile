@@ -24,7 +24,6 @@ struct DeviceCommandCard: View {
         case .unknown: break
         }
         if !reachable { parts.append(lastSeen ?? "离线") }
-        else if device.discoverySource == .lanMdns { parts.append("局域网发现") }
         else if device.discoverySource == .saved && device.sameAccountTrusted { parts.append("账号同步") }
         let address = device.lanAddresses.first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         let identity = (reachable ? address : nil) ?? device.shortEndpointId
@@ -100,7 +99,6 @@ struct DeviceToolCards: View {
     @Environment(\.nnDeskColors) private var colors
     let online: Bool
     let files: () -> Void
-    let terminal: () -> Void
     let ports: () -> Void
     let power: () -> Void
 
@@ -109,7 +107,6 @@ struct DeviceToolCards: View {
             Text("快捷工具").font(.headline).foregroundStyle(colors.foreground)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 2), spacing: 8) {
                 tool("文件传输", "文件管理", "folder", action: files)
-                tool("远程终端", "多标签命令行", "terminal", action: terminal)
                 tool("端口映射", online ? "转发内网服务" : "需设备在线", "arrow.left.arrow.right", action: ports)
                 tool("电源与运维", "锁屏与唤醒", "power", requiresOnline: false, action: power)
             }

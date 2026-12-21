@@ -237,7 +237,7 @@ final class StoresAndRustBridgeTests: XCTestCase {
         XCTAssertGreaterThan(sessionClient.requestIdrCallCount, idrBefore)
     }
 
-    /// 验证会话内三大工具抽屉目标未变时零重连复用、退出会话统一回收以及 `FileTransferStore.close()` 卫生重置。
+    /// 验证会话内工具抽屉目标未变时零重连复用、退出会话统一回收以及 `FileTransferStore.close()` 卫生重置。
     @MainActor
     func testSessionDrawerReuseAndExitClosesAllToolStores() async throws {
         let mockBackend = MockMobileBackend()
@@ -268,16 +268,12 @@ final class StoresAndRustBridgeTests: XCTestCase {
         XCTAssertEqual(mockBackend.openPortForwardCallCount, 1)
         XCTAssertEqual(container.portForwardStore.tunnels.count, 1)
 
-        // 文件传输与终端抽屉同样在同会话内复用连接
+        // 文件传输抽屉同样在同会话内复用连接
         await container.openSessionDrawerTool(.fileTransfer)
         await container.openSessionDrawerTool(.fileTransfer)
         XCTAssertEqual(mockBackend.openFileTransferCallCount, 1)
 
-        await container.openSessionDrawerTool(.terminal)
-        await container.openSessionDrawerTool(.terminal)
-        XCTAssertEqual(mockBackend.openTerminalCallCount, 1)
-
-        // 退出远控会话必须一并关闭全部三大工具 Store，清理目录/队列/隧道状态
+        // 退出远控会话必须一并关闭全部工具 Store，清理目录/队列/隧道状态
         await container.exitActiveSession()
         XCTAssertFalse(container.fileTransferStore.isConnected)
         XCTAssertTrue(container.fileTransferStore.entries.isEmpty)
@@ -285,8 +281,6 @@ final class StoresAndRustBridgeTests: XCTestCase {
         XCTAssertNil(container.fileTransferStore.activeTargetKey)
         XCTAssertFalse(container.portForwardStore.isConnected)
         XCTAssertTrue(container.portForwardStore.tunnels.isEmpty)
-        XCTAssertFalse(container.terminalStore.isConnected)
-        XCTAssertTrue(container.terminalStore.sessions.isEmpty)
     }
 
     /// 验证带空格/连字符 PIN 清洗与快速启动单连接闭环（失败留当前页，成功复用会话句柄并弹成功 Toast）。
@@ -347,28 +341,12 @@ final class StoresAndRustBridgeTests: XCTestCase {
         XCTAssertEqual(container.toast?.text, "已为您在远端启动「Blender」")
     }
 
-    /// 验证观看模式双向锁、大小写无关 `endpointId` 恢复操控、空剪贴板提示、Bonjour 联动与多分块流式文件拷贝。
+    /// 验证观看模式双向锁、大小写无关 `endpointId` 恢复操控、空剪贴板提示与多分块流式文件拷贝。
     @MainActor
     func testViewOnlyTwoWayLockCaseInsensitiveEndpointAndPlatformBridges() async throws {
-        final class CountingBonjourBrowser: BonjourPeerBrowserProtocol, @unchecked Sendable {
-            private let lock = NSLock()
-            private(set) var startCount = 0
-            private(set) var stopCount = 0
-            func startBrowsing() { lock.withLock { startCount += 1 } }
-            func stopBrowsing() { lock.withLock { stopCount += 1 } }
-        }
-
-        let bonjour = CountingBonjourBrowser()
         let mockBackend = MockMobileBackend()
-        let container = AppContainer(backend: mockBackend, bonjourBrowser: bonjour)
+        let container = AppContainer(backend: mockBackend)
         XCTAssertEqual(container.consoleStore.appVersion, "0.1.6")
-
-        // 开启 LAN 发现同步拉起 Bonjour，退后台同步停止
-        container.consoleStore.setLanDiscoveryEnabled(true)
-        XCTAssertEqual(bonjour.startCount, 1)
-        container.handleScenePhaseChanged(isActive: false)
-        XCTAssertFalse(container.consoleStore.lanDiscoveryEnabled)
-        XCTAssertGreaterThanOrEqual(bonjour.stopCount, 1)
 
         // 空剪贴板轻提示
         container.sessionStore.notifyClipboardEmpty()

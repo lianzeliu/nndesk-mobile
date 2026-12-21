@@ -15,7 +15,7 @@ use std::{
 
 use nndesk_application::ports::transport::{PeerTransport, RelayPolicy, TransportEndpoint};
 use nndesk_domain::{
-    AiPromptRole, DeviceOs, EndpointIdentity, LinkDiagReport, LinkPathMode, PeerNetEnvSnapshot,
+    AiPromptRole, DeviceOs, LinkDiagReport, LinkPathMode, PeerNetEnvSnapshot,
     ProxyRuleFlavor, TransportPathKind, build_ai_troubleshoot_prompt, build_fake_ip_filter,
     build_proxy_direct_rules, compute_rtt_stats, diagnose_link, evaluate_link_quality,
     throughput_mbps,
@@ -127,7 +127,7 @@ pub fn build_mobile_link_diagnosis_from_report(
         uplink_mbps: report.uplink_mbps,
         downlink_mbps: report.downlink_mbps,
         loss_percent: report.loss_percent,
-        same_lan_mdns_missed: report.same_lan_mdns_missed,
+        same_lan_missed: report.same_lan_missed,
         local_env: MobilePeerNetEnv::from(&report.local_env),
         remote_env: MobilePeerNetEnv::from(&report.remote_env),
         clash_mihomo_rules,
@@ -147,7 +147,6 @@ pub struct TransportDiagInput<'a> {
     pub fallback_remote_env: PeerNetEnvSnapshot,
     pub fallback_rtt_samples: &'a [u32],
     pub local_addr: Option<String>,
-    pub mdns_visible: bool,
     pub endpoints: &'a [String],
     pub host_os_label: &'a str,
 }
@@ -277,7 +276,16 @@ pub async fn execute_link_diagnosis_over_transport(
         compute_rtt_stats(&[])
     };
 
-    let same_lan_mdns_missed = input.mdns_visible && path_mode != LinkPathMode::Lan;
+    // 对端活跃地址是私网/本地地址却没走局域网直连，判定同局域网漏直连（无局域网发现，靠地址本身判定）。
+    let same_lan_missed = path_mode != LinkPathMode::Lan
+        && stats.remote_addr.as_deref().is_some_and(|raw| {
+            raw.trim().parse::<SocketAddr>().is_ok_and(|sock| match sock.ip() {
+                IpAddr::V4(v4) => v4.is_private() || v4.is_loopback() || v4.is_link_local(),
+                IpAddr::V6(v6) => {
+                    v6.is_loopback() || v6.is_unique_local() || v6.is_unicast_link_local()
+                }
+            })
+        });
     let report = LinkDiagReport {
         path_mode,
         rtt_avg_ms: rtt_stats.avg_ms,
@@ -289,7 +297,7 @@ pub async fn execute_link_diagnosis_over_transport(
         loss_percent: stats.packet_loss_pct,
         local_env: input.local_env,
         remote_env,
-        same_lan_mdns_missed,
+        same_lan_missed,
     };
     build_mobile_link_diagnosis_from_report(
         &report,
@@ -331,15 +339,6 @@ impl MobileCoreRuntime {
         out
     }
 
-    /// 检查给定目标节点当前是否已在局域网 mDNS 扫描列表中可见。
-    pub(crate) async fn is_peer_mdns_visible(&self, peer_id: &EndpointIdentity) -> bool {
-        self.transport_hub
-            .discovered_lan_peers()
-            .await
-            .iter()
-            .any(|p| &p.endpoint_id == peer_id)
-    }
-
     /// 按会话句柄执行活跃远控会话的无感白话链路诊断。
     pub(crate) async fn diagnose_session_link_by_handle_inner(
         &self,
@@ -369,7 +368,7 @@ impl MobileCoreRuntime {
             self.connect_lightweight_v3_aware_with_rpc(target),
             self.transport_hub.sample_fresh_local_net_env(false),
         );
-        let (peer, transport, rpc_hub) = conn_res?;
+        let (_peer, transport, rpc_hub) = conn_res?;
         let stats = transport.stats();
         let local_addrs = self.transport_hub.local_direct_addrs();
         let local_addr = nndesk_transport::stats::select_local_display_ip_for_remote(
@@ -377,7 +376,6 @@ impl MobileCoreRuntime {
             &local_addrs,
             stats.remote_addr.as_deref(),
         );
-        let mdns_visible = self.is_peer_mdns_visible(&peer.endpoint_id).await;
         let endpoints = self.collect_diagnostic_endpoints(target.relay_url.as_deref());
         let fallback_remote_env = rpc_hub
             .remote_capabilities_ext()
@@ -395,7 +393,6 @@ impl MobileCoreRuntime {
             fallback_remote_env,
             fallback_rtt_samples: &[],
             local_addr,
-            mdns_visible,
             endpoints: &endpoints,
             host_os_label: "远端电脑",
         })
@@ -420,10 +417,11 @@ impl MobileRemoteSession {
             &local_addrs,
             stats.remote_addr.as_deref(),
         );
-        let (mdns_visible, (local_env, _)) = tokio::join!(
-            self.runtime.is_peer_mdns_visible(&snap.target_endpoint),
-            self.runtime.transport_hub.sample_fresh_local_net_env(false),
-        );
+        let (local_env, _) = self
+            .runtime
+            .transport_hub
+            .sample_fresh_local_net_env(false)
+            .await;
         let relay_hint = self
             .mirror
             .lock()
@@ -464,7 +462,6 @@ impl MobileRemoteSession {
             fallback_remote_env,
             fallback_rtt_samples: &rtt_history,
             local_addr,
-            mdns_visible,
             endpoints: &endpoints,
             host_os_label: format_device_os_label(snap.remote_os),
         })

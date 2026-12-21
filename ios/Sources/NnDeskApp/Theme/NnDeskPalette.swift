@@ -11,7 +11,7 @@ import UIKit
 /// 设计原因与约束：
 /// - 严守门禁红线：其他任何 `.swift` 视图或组件文件严禁出现 `Color(red:...)`、`UIColor(...)` 或 `#colorLiteral`；
 /// - 完整映射 `NnDeskColorTokens` 的全部 60+ 语义属性，并额外提供 `2B` 矢量品牌徽标渐变色、
-///   终端 256/真彩转换器、透明色常量与远端 RGBA32 自定义光标 `CGImage` 转换器。
+///   透明色常量与远端 RGBA32 自定义光标 `CGImage` 转换器。
 public struct NnDeskPalette: Equatable, Sendable {
     public let tokens: NnDeskColorTokens
     public let isDark: Bool
@@ -70,7 +70,7 @@ public struct NnDeskPalette: Equatable, Sendable {
     public let osLinux: Color
     public let osOffline: Color
     public let appTileBrowser: Color
-    public let appTileTerminal: Color
+    public let appTileShell: Color
     public let appTileCode: Color
     public let appTileGame: Color
     public let appTileExplorer: Color
@@ -90,13 +90,6 @@ public struct NnDeskPalette: Equatable, Sendable {
     public let logoDotStart: Color
     public let logoDotEnd: Color
     public let logoShadow: Color
-
-    // MARK: - 远程终端表面与 ANSI 16 色
-    public let termBg: Color
-    public let termFg: Color
-    public let termCursor: Color
-    public let termSelection: Color
-    public let termAnsi: [Color]
 
     // MARK: - 共享透明与 UIKit 桥接常量
     public static let clear: Color = .clear
@@ -159,7 +152,7 @@ public struct NnDeskPalette: Equatable, Sendable {
         self.osLinux = Self.color(tokens.osLinux)
         self.osOffline = Self.color(tokens.osOffline)
         self.appTileBrowser = Self.color(tokens.appTileBrowser)
-        self.appTileTerminal = Self.color(tokens.appTileTerminal)
+        self.appTileShell = Self.color(tokens.appTileShell)
         self.appTileCode = Self.color(tokens.appTileCode)
         self.appTileGame = Self.color(tokens.appTileGame)
         self.appTileExplorer = Self.color(tokens.appTileExplorer)
@@ -179,11 +172,6 @@ public struct NnDeskPalette: Equatable, Sendable {
         self.logoDotEnd = Self.color(NnDeskRgba(rgb: 0x007AFF))
         self.logoShadow = Self.color(NnDeskRgba(rgb: 0x0052CC, alpha: 0.18))
 
-        self.termBg = Self.color(tokens.termBg)
-        self.termFg = Self.color(tokens.termFg)
-        self.termCursor = Self.color(tokens.termCursor)
-        self.termSelection = Self.color(tokens.termSelection)
-        self.termAnsi = tokens.termAnsi.map { Self.color($0) }
     }
 
     public static func light() -> NnDeskPalette {
@@ -231,7 +219,7 @@ public struct NnDeskPalette: Equatable, Sendable {
         uiColor(rgba)
     }
 
-    // MARK: - 业务与终端语义色彩查询
+    // MARK: - 业务语义色彩查询
 
     public func statusPillColors(online: Bool) -> (background: Color, foreground: Color) {
         let pair = tokens.statusPillColors(online: online)
@@ -241,22 +229,6 @@ public struct NnDeskPalette: Equatable, Sendable {
     public func remoteAppIconColors(category: RemoteAppCategory) -> (background: Color, foreground: Color) {
         let pair = tokens.remoteAppIconColors(category: category)
         return (Self.color(pair.background), Self.color(pair.foreground))
-    }
-
-    public func resolveTerminalRgb(r: UInt8, g: UInt8, b: UInt8) -> Color {
-        Self.color(NnDeskRgba(r: r, g: g, b: b))
-    }
-
-    public func resolveTerminalIndexed(_ index: Int) -> Color {
-        Self.color(tokens.resolveTerminalIndexedColor(index))
-    }
-
-    public func resolveTerminalIndexed(_ index: UInt8) -> Color {
-        resolveTerminalIndexed(Int(index))
-    }
-
-    public func resolveTerminalColor(_ spec: TerminalCellColor, isForeground: Bool) -> Color {
-        Self.color(tokens.resolveTerminalColor(spec, isForeground: isForeground))
     }
 
     /// 将协议层 `CursorSnapshot` 的 RGBA32 原始像素安全转换为 `CGImage`，供本地 0ms 光标层绘制。

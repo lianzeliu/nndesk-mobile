@@ -259,7 +259,6 @@ pub struct MobileHostCapabilities {
     pub supports_clipboard: bool,
     pub supports_mic_passthrough: bool,
     pub supports_display_scale_switch: bool,
-    pub supports_remote_terminal: bool,
     pub missing_permissions: Vec<String>,
     /// 被控端是否已通过 v3 `PeerCapabilitiesExt` 宣告支持免驱动「单窗就地自适应」（`FEAT_MOBILE_VIEWPORT_FIT`）。
     #[uniffi(default = false)]
@@ -278,7 +277,6 @@ impl From<&HostPlatformCapabilities> for MobileHostCapabilities {
             supports_clipboard: c.supports_clipboard,
             supports_mic_passthrough: c.supports_mic_passthrough,
             supports_display_scale_switch: c.supports_display_scale_switch,
-            supports_remote_terminal: c.supports_remote_terminal,
             missing_permissions: c.missing_permissions.clone(),
             supports_mobile_viewport_fit: false,
         }

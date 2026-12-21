@@ -314,10 +314,10 @@ final class AuditRoundFixesTests: XCTestCase {
         XCTAssertEqual(flag.count, 0, "updateUIView 观察域内注册/解绑内部钩子或幂等写入不得触发 @Observable 自激重绘循环")
     }
 
-    // MARK: - 7. Wave 7 根因回归：IME 粘滞键释放顺序/防隐式 Shift、终端收起键盘归位、appCursorMode 编码与观看模式转屏门禁
+    // MARK: - 7. Wave 7 根因回归：IME 粘滞键释放顺序/防隐式 Shift与观看模式转屏门禁
 
     @MainActor
-    func testWave7ImeOrderTerminalDismissAppCursorAndViewOnlyWindowFitGate() async throws {
+    func testWave7ImeOrderAndViewOnlyWindowFitGate() async throws {
         // 1) [P1-4] 粘滞 Ctrl 激活时敲自动大写 'C' 不得污染为 Ctrl+Shift+C；提交中文词组必须先释放修饰键再发 UnicodeText
         var arbiter = ImeInputArbiter()
         var sticky = StickyModifierMachine()
@@ -341,27 +341,7 @@ final class AuditRoundFixesTests: XCTestCase {
             XCTFail("多字符中文上屏必须先释放单次粘滞修饰键再下发 unicodeText")
         }
 
-        // 2) [P0-3] 终端系统键盘收起归位 .hidden 并清空组词与单次粘滞修饰键
-        let termStore = TerminalStore(backend: MockMobileBackend())
-        termStore.keyboardMode = .systemIme
-        termStore.setImeMarkedText("nihao")
-        termStore.tapModifier(.ctrl)
-        termStore.dismissSystemImeAndResetTransientState()
-        XCTAssertEqual(termStore.keyboardMode, .hidden)
-        XCTAssertNil(termStore.imeMarkedText)
-        XCTAssertFalse(termStore.stickyModifiers.isCtrlActive)
-
-        // 3) [P1-6] 终端 Alternate Screen (appCursorMode) 与修饰方向键编码
-        XCTAssertEqual(
-            TerminalGeekKeyboardCatalog.encodeSpecialOrModifiedKey(specialKeyName: "arrow_up", appCursorMode: true),
-            Data([0x1B, 0x4F, 0x41])
-        )
-        XCTAssertEqual(
-            TerminalGeekKeyboardCatalog.encodeSpecialOrModifiedKey(specialKeyName: "arrow_left", ctrl: true, appCursorMode: true),
-            Data("\u{1B}[1;5D".utf8)
-        )
-
-        // 4) [#159 C.2] 观看模式下转屏绝不触发单窗自适应重同步
+        // 2) [#159 C.2] 观看模式下转屏绝不触发单窗自适应重同步
         let backend = MockMobileBackend()
         let sessionStore = RemoteSessionStore(backend: backend)
         let ok = await sessionStore.connect(SessionConnectRequest(ticketOrEndpoint: "nndesk://peer"))

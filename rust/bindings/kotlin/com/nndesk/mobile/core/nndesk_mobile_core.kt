@@ -748,15 +748,6 @@ internal interface UniffiCallbackInterfaceMobileSessionListenerMethod5 : com.sun
 internal interface UniffiCallbackInterfaceMobileVideoFrameSinkMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`frame`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
-internal interface UniffiCallbackInterfaceMobileTerminalListenerMethod0 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`sessions`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceMobileTerminalListenerMethod1 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`sessionId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
-internal interface UniffiCallbackInterfaceMobileTerminalListenerMethod2 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`sessionId`: RustBuffer.ByValue,`exitCode`: Int,`reason`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
-}
 internal interface UniffiCallbackInterfaceMobileTransferListenerMethod0 : com.sun.jna.Callback {
     fun callback(`uniffiHandle`: Long,`items`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
@@ -854,31 +845,6 @@ internal open class UniffiVTableCallbackInterfaceMobileVideoFrameSink(
         `uniffiFree` = other.`uniffiFree`
         `uniffiClone` = other.`uniffiClone`
         `onVideoFrame` = other.`onVideoFrame`
-    }
-
-}
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "onSessionsUpdated", "onGridUpdated", "onSessionExited")
-internal open class UniffiVTableCallbackInterfaceMobileTerminalListener(
-    @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-    @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-    @JvmField internal var `onSessionsUpdated`: UniffiCallbackInterfaceMobileTerminalListenerMethod0? = null,
-    @JvmField internal var `onGridUpdated`: UniffiCallbackInterfaceMobileTerminalListenerMethod1? = null,
-    @JvmField internal var `onSessionExited`: UniffiCallbackInterfaceMobileTerminalListenerMethod2? = null,
-) : Structure() {
-    class UniffiByValue(
-        `uniffiFree`: UniffiCallbackInterfaceFree? = null,
-        `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-        `onSessionsUpdated`: UniffiCallbackInterfaceMobileTerminalListenerMethod0? = null,
-        `onGridUpdated`: UniffiCallbackInterfaceMobileTerminalListenerMethod1? = null,
-        `onSessionExited`: UniffiCallbackInterfaceMobileTerminalListenerMethod2? = null,
-    ): UniffiVTableCallbackInterfaceMobileTerminalListener(`uniffiFree`,`uniffiClone`,`onSessionsUpdated`,`onGridUpdated`,`onSessionExited`,), Structure.ByValue
-
-   internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceMobileTerminalListener) {
-        `uniffiFree` = other.`uniffiFree`
-        `uniffiClone` = other.`uniffiClone`
-        `onSessionsUpdated` = other.`onSessionsUpdated`
-        `onGridUpdated` = other.`onGridUpdated`
-        `onSessionExited` = other.`onSessionExited`
     }
 
 }
@@ -984,8 +950,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_open_port_forward_client(
     ): Int
-    external fun uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_open_terminal_client(
-    ): Int
     external fun uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_parse_assist_input(
     ): Int
     external fun uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_probe_server(
@@ -1001,8 +965,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_save_settings(
     ): Int
     external fun uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_set_device_favorite(
-    ): Int
-    external fun uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_set_lan_discovery_enabled(
     ): Int
     external fun uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_sync_account_devices(
     ): Int
@@ -1126,32 +1088,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_nndesk_mobile_core_checksum_method_mobileportforwardclient_suggest_local_port(
     ): Int
-    external fun uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_attach_session(
-    ): Int
-    external fun uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_close_client(
-    ): Int
-    external fun uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_extract_selection_text(
-    ): Int
-    external fun uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_grid_snapshot(
-    ): Int
-    external fun uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_kill_session(
-    ): Int
-    external fun uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_list_sessions(
-    ): Int
-    external fun uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_open_session(
-    ): Int
-    external fun uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_rename_session(
-    ): Int
-    external fun uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_resize_session(
-    ): Int
-    external fun uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_scroll_by(
-    ): Int
-    external fun uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_scroll_to_bottom(
-    ): Int
-    external fun uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_send_stdin(
-    ): Int
-    external fun uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_send_text(
-    ): Int
     external fun uniffi_nndesk_mobile_core_checksum_method_mobileportforwardlistener_on_tunnels_updated(
     ): Int
     external fun uniffi_nndesk_mobile_core_checksum_method_mobilemasterkeyprovider_load_master_key(
@@ -1173,12 +1109,6 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_nndesk_mobile_core_checksum_method_mobilesessionlistener_on_session_error(
     ): Int
     external fun uniffi_nndesk_mobile_core_checksum_method_mobilevideoframesink_on_video_frame(
-    ): Int
-    external fun uniffi_nndesk_mobile_core_checksum_method_mobileterminallistener_on_sessions_updated(
-    ): Int
-    external fun uniffi_nndesk_mobile_core_checksum_method_mobileterminallistener_on_grid_updated(
-    ): Int
-    external fun uniffi_nndesk_mobile_core_checksum_method_mobileterminallistener_on_session_exited(
     ): Int
     external fun uniffi_nndesk_mobile_core_checksum_method_mobiletransferlistener_on_transfers_updated(
     ): Int
@@ -1204,7 +1134,6 @@ internal object UniffiLib {
         uniffiCallbackInterfaceMobileMasterKeyProvider.register(this)
         uniffiCallbackInterfaceMobilePortForwardListener.register(this)
         uniffiCallbackInterfaceMobileSessionListener.register(this)
-        uniffiCallbackInterfaceMobileTerminalListener.register(this)
         uniffiCallbackInterfaceMobileTransferListener.register(this)
         uniffiCallbackInterfaceMobileVideoFrameSink.register(this)
         
@@ -1267,8 +1196,6 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_open_port_forward_client(`ptr`: Long,`target`: RustBuffer.ByValue,`listener`: Long,
     ): Long
-    external fun uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_open_terminal_client(`ptr`: Long,`target`: RustBuffer.ByValue,`listener`: Long,
-    ): Long
     external fun uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_parse_assist_input(`ptr`: Long,`rawText`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_probe_server(`ptr`: Long,`serverUrl`: RustBuffer.ByValue,
@@ -1285,8 +1212,6 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_set_device_favorite(`ptr`: Long,`deviceId`: RustBuffer.ByValue,`favorite`: Byte,
     ): Long
-    external fun uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_set_lan_discovery_enabled(`ptr`: Long,`enabled`: Byte,uniffi_out_err: Pointer, 
-    ): Unit
     external fun uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_sync_account_devices(`ptr`: Long,
     ): Long
     external fun uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_wake_device(`ptr`: Long,`deviceId`: RustBuffer.ByValue,
@@ -1317,7 +1242,7 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_nndesk_mobile_core_fn_method_mobileremotesession_native_handle(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_nndesk_mobile_core_fn_method_mobileremotesession_notify_video_frame_rendered(`ptr`: Long,`displayId`: Int,`frameSeq`: Long,`connectionGeneration`: Long,uniffi_out_err: Pointer,
+    external fun uniffi_nndesk_mobile_core_fn_method_mobileremotesession_notify_video_frame_rendered(`ptr`: Long,`displayId`: Int,`frameSeq`: Long,`connectionGeneration`: Long,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_nndesk_mobile_core_fn_method_mobileremotesession_reconnect(`ptr`: Long,
     ): Long
@@ -1421,36 +1346,6 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_nndesk_mobile_core_fn_method_mobileportforwardclient_suggest_local_port(`ptr`: Long,`remotePort`: Int,uniffi_out_err: Pointer, 
     ): Int
-    external fun uniffi_nndesk_mobile_core_fn_clone_mobileterminalclient(`handle`: Long,uniffi_out_err: Pointer, 
-    ): Long
-    external fun uniffi_nndesk_mobile_core_fn_free_mobileterminalclient(`handle`: Long,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_attach_session(`ptr`: Long,`sessionId`: RustBuffer.ByValue,`rows`: Int,`cols`: Int,
-    ): Long
-    external fun uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_close_client(`ptr`: Long,
-    ): Long
-    external fun uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_extract_selection_text(`ptr`: Long,`sessionId`: RustBuffer.ByValue,`startRow`: Int,`startCol`: Int,`endRow`: Int,`endCol`: Int,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_grid_snapshot(`ptr`: Long,`sessionId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_kill_session(`ptr`: Long,`sessionId`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_list_sessions(`ptr`: Long,uniffi_out_err: Pointer, 
-    ): RustBuffer.ByValue
-    external fun uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_open_session(`ptr`: Long,`name`: RustBuffer.ByValue,`shell`: RustBuffer.ByValue,`rows`: Int,`cols`: Int,
-    ): Long
-    external fun uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_rename_session(`ptr`: Long,`sessionId`: RustBuffer.ByValue,`newName`: RustBuffer.ByValue,
-    ): Long
-    external fun uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_resize_session(`ptr`: Long,`sessionId`: RustBuffer.ByValue,`rows`: Int,`cols`: Int,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_scroll_by(`ptr`: Long,`sessionId`: RustBuffer.ByValue,`deltaLines`: Int,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_scroll_to_bottom(`ptr`: Long,`sessionId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_send_stdin(`ptr`: Long,`sessionId`: RustBuffer.ByValue,`data`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_send_text(`ptr`: Long,`sessionId`: RustBuffer.ByValue,`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Unit
     external fun uniffi_nndesk_mobile_core_fn_clone_mobileportforwardlistener(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_nndesk_mobile_core_fn_free_mobileportforwardlistener(`handle`: Long,uniffi_out_err: Pointer, 
@@ -1496,18 +1391,6 @@ internal object UniffiLib {
     external fun uniffi_nndesk_mobile_core_fn_init_callback_vtable_mobilevideoframesink(`vtable`: UniffiVTableCallbackInterfaceMobileVideoFrameSink,
     ): Unit
     external fun uniffi_nndesk_mobile_core_fn_method_mobilevideoframesink_on_video_frame(`ptr`: Long,`frame`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_nndesk_mobile_core_fn_clone_mobileterminallistener(`handle`: Long,uniffi_out_err: Pointer, 
-    ): Long
-    external fun uniffi_nndesk_mobile_core_fn_free_mobileterminallistener(`handle`: Long,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_nndesk_mobile_core_fn_init_callback_vtable_mobileterminallistener(`vtable`: UniffiVTableCallbackInterfaceMobileTerminalListener,
-    ): Unit
-    external fun uniffi_nndesk_mobile_core_fn_method_mobileterminallistener_on_sessions_updated(`ptr`: Long,`sessions`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_nndesk_mobile_core_fn_method_mobileterminallistener_on_grid_updated(`ptr`: Long,`sessionId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
-    ): Unit
-    external fun uniffi_nndesk_mobile_core_fn_method_mobileterminallistener_on_session_exited(`ptr`: Long,`sessionId`: RustBuffer.ByValue,`exitCode`: Int,`reason`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_nndesk_mobile_core_fn_clone_mobiletransferlistener(`handle`: Long,uniffi_out_err: Pointer, 
     ): Long
@@ -1653,7 +1536,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_nndesk_mobile_core_checksum_func_lookup_hid_usage_by_name() and 0xFFFF) != 40065) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_nndesk_mobile_core_checksum_func_filter_remote_apps_query() and 0xFFFF) != 39648) {
+    if ((lib.uniffi_nndesk_mobile_core_checksum_func_filter_remote_apps_query() and 0xFFFF) != 60935) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_account_snapshot() and 0xFFFF) != 41823) {
@@ -1698,7 +1581,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_launch_remote_app() and 0xFFFF) != 30785) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_list_devices() and 0xFFFF) != 714) {
+    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_list_devices() and 0xFFFF) != 5804) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_list_recent_peers() and 0xFFFF) != 49675) {
@@ -1731,9 +1614,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_open_port_forward_client() and 0xFFFF) != 27527) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_open_terminal_client() and 0xFFFF) != 34711) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_parse_assist_input() and 0xFFFF) != 40557) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1756,9 +1636,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_set_device_favorite() and 0xFFFF) != 3111) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_set_lan_discovery_enabled() and 0xFFFF) != 64965) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_sync_account_devices() and 0xFFFF) != 22651) {
@@ -1944,45 +1821,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobileportforwardclient_suggest_local_port() and 0xFFFF) != 16890) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_attach_session() and 0xFFFF) != 59789) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_close_client() and 0xFFFF) != 20649) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_extract_selection_text() and 0xFFFF) != 65491) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_grid_snapshot() and 0xFFFF) != 59217) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_kill_session() and 0xFFFF) != 38554) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_list_sessions() and 0xFFFF) != 50894) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_open_session() and 0xFFFF) != 60853) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_rename_session() and 0xFFFF) != 38136) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_resize_session() and 0xFFFF) != 27061) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_scroll_by() and 0xFFFF) != 43606) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_scroll_to_bottom() and 0xFFFF) != 64199) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_send_stdin() and 0xFFFF) != 17959) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobileterminalclient_send_text() and 0xFFFF) != 23966) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobileportforwardlistener_on_tunnels_updated() and 0xFFFF) != 35673) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2014,15 +1852,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilevideoframesink_on_video_frame() and 0xFFFF) != 34767) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobileterminallistener_on_sessions_updated() and 0xFFFF) != 54701) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobileterminallistener_on_grid_updated() and 0xFFFF) != 23976) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
-    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobileterminallistener_on_session_exited() and 0xFFFF) != 41718) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobiletransferlistener_on_transfers_updated() and 0xFFFF) != 48258) {
@@ -2649,7 +2478,7 @@ public interface MobileCoreRuntimeInterface {
     suspend fun `launchRemoteApp`(`target`: MobileToolTarget, `app`: MobileRemoteAppItem)
     
     /**
-     * 返回合并后的「设备」与局域网受控主机列表（收藏置顶 -> 在线优先，绝不含本机自身）。
+     * 返回合并后的「设备」列表（收藏置顶 -> 在线优先，绝不含本机自身）。
      */
     fun `listDevices`(): List<MobileDeviceItem>
     
@@ -2704,11 +2533,6 @@ public interface MobileCoreRuntimeInterface {
     suspend fun `openPortForwardClient`(`target`: MobileToolTarget, `listener`: MobilePortForwardListener): MobilePortForwardClient
     
     /**
-     * 打开远程持久化终端客户端。
-     */
-    suspend fun `openTerminalClient`(`target`: MobileToolTarget, `listener`: MobileTerminalListener): MobileTerminalClient
-    
-    /**
      * 智能拆填单框或剪贴板中的 `nnd1:` 分享口令与 6 位临时 PIN。
      */
     fun `parseAssistInput`(`rawText`: kotlin.String): MobileParsedAssistInput
@@ -2747,11 +2571,6 @@ public interface MobileCoreRuntimeInterface {
      * 切换指定设备的收藏置顶状态。
      */
     suspend fun `setDeviceFavorite`(`deviceId`: kotlin.String, `favorite`: kotlin.Boolean): MobileDeviceItem
-    
-    /**
-     * 动态开关 Wi-Fi 局域网被动 mDNS 发现（仅在「远程协助」页可见且持有 `MulticastLock` 时开启）。
-     */
-    fun `setLanDiscoveryEnabled`(`enabled`: kotlin.Boolean)
     
     /**
      * 立即向自建服刷新本机主控状态并拉取最新受控电脑列表。
@@ -3179,7 +2998,7 @@ open class MobileCoreRuntime: Disposable, AutoCloseable, MobileCoreRuntimeInterf
 
     
     /**
-     * 返回合并后的「设备」与局域网受控主机列表（收藏置顶 -> 在线优先，绝不含本机自身）。
+     * 返回合并后的「设备」列表（收藏置顶 -> 在线优先，绝不含本机自身）。
      */
     @Throws(MobileException::class)override fun `listDevices`(): List<MobileDeviceItem> {
             return FfiConverterSequenceTypeMobileDeviceItem.lift(
@@ -3413,32 +3232,6 @@ open class MobileCoreRuntime: Disposable, AutoCloseable, MobileCoreRuntimeInterf
 
     
     /**
-     * 打开远程持久化终端客户端。
-     */
-    @Throws(MobileException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `openTerminalClient`(`target`: MobileToolTarget, `listener`: MobileTerminalListener) : MobileTerminalClient {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_open_terminal_client(
-                uniffiHandle,
-                
-        FfiConverterTypeMobileToolTarget.lower(`target`),
-        FfiConverterTypeMobileTerminalListener.lower(`listener`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_nndesk_mobile_core_rust_future_poll_u64(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_nndesk_mobile_core_rust_future_complete_u64(future, continuation) },
-        { future -> UniffiLib.ffi_nndesk_mobile_core_rust_future_free_u64(future) },
-        // lift function
-        { FfiConverterTypeMobileTerminalClient.lift(it) },
-        // Error FFI converter
-        MobileException.ErrorHandler,
-    )
-    }
-
-    
-    /**
      * 智能拆填单框或剪贴板中的 `nnd1:` 分享口令与 6 位临时 PIN。
      */override fun `parseAssistInput`(`rawText`: kotlin.String): MobileParsedAssistInput {
             return FfiConverterTypeMobileParsedAssistInput.lift(
@@ -3616,22 +3409,6 @@ open class MobileCoreRuntime: Disposable, AutoCloseable, MobileCoreRuntimeInterf
         MobileException.ErrorHandler,
     )
     }
-
-    
-    /**
-     * 动态开关 Wi-Fi 局域网被动 mDNS 发现（仅在「远程协助」页可见且持有 `MulticastLock` 时开启）。
-     */override fun `setLanDiscoveryEnabled`(`enabled`: kotlin.Boolean)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_set_lan_discovery_enabled(
-        it,
-        
-        FfiConverterBoolean.lower(`enabled`),_status)
-}
-    }
-    
-    
 
     
     /**
@@ -5582,7 +5359,7 @@ public interface MobileRemoteSessionInterface {
      * 该回执与输入/触点反馈无关；无效显示器、已关闭会话及旧代次事件不会进入当前泵。
      */
     fun `notifyVideoFrameRendered`(`displayId`: kotlin.Int, `frameSeq`: kotlin.ULong, `connectionGeneration`: kotlin.ULong)
-
+    
     /**
      * 手动触发断线重连。
      */
@@ -6093,21 +5870,21 @@ open class MobileRemoteSession: Disposable, AutoCloseable, MobileRemoteSessionIn
      * 接收宿主渲染器对已实际输出视频帧的确认，推进对应代次的光标呈现边界。
      * 该回执与输入/触点反馈无关；无效显示器、已关闭会话及旧代次事件不会进入当前泵。
      */override fun `notifyVideoFrameRendered`(`displayId`: kotlin.Int, `frameSeq`: kotlin.ULong, `connectionGeneration`: kotlin.ULong)
-        =
+        = 
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_nndesk_mobile_core_fn_method_mobileremotesession_notify_video_frame_rendered(
         it,
-
+        
         FfiConverterInt.lower(`displayId`),
         FfiConverterULong.lower(`frameSeq`),
         FfiConverterULong.lower(`connectionGeneration`),_status)
 }
     }
+    
+    
 
-
-
-
+    
     /**
      * 手动触发断线重连。
      */
@@ -7427,994 +7204,6 @@ public object FfiConverterTypeMobileSessionListener: FfiConverter<MobileSessionL
 
 
 /**
- * 移动端持久化远程终端客户端对象（UniFFI 导出）。
- */
-public interface MobileTerminalClientInterface {
-    
-    /**
-     * 附着既有持久化终端会话并接收服务端历史缓冲回放。
-     */
-    suspend fun `attachSession`(`sessionId`: kotlin.String, `rows`: kotlin.Int, `cols`: kotlin.Int)
-    
-    /**
-     * 关闭本地终端桥接流（远端未 Kill 的持久化 PTY 会话继续后台保活）。
-     */
-    suspend fun `closeClient`()
-    
-    /**
-     * 提取长按拖拽选区的纯文本内容供一键复制。
-     */
-    fun `extractSelectionText`(`sessionId`: kotlin.String, `startRow`: kotlin.Int, `startCol`: kotlin.Int, `endRow`: kotlin.Int, `endCol`: kotlin.Int): kotlin.String
-    
-    /**
-     * 读取指定终端会话当前视口可见行列字符与颜色属性快照。
-     */
-    fun `gridSnapshot`(`sessionId`: kotlin.String): MobileTerminalGridSnapshot?
-    
-    /**
-     * 终止并销毁指定远端持久化终端会话。
-     */
-    suspend fun `killSession`(`sessionId`: kotlin.String)
-    
-    /**
-     * 读取被控端当前全部持久化终端会话列表。
-     */
-    fun `listSessions`(): List<MobileTerminalSessionInfo>
-    
-    /**
-     * 新建命名持久化终端会话（受控上限 5 个）。
-     */
-    suspend fun `openSession`(`name`: kotlin.String, `shell`: kotlin.String?, `rows`: kotlin.Int, `cols`: kotlin.Int): kotlin.String
-    
-    /**
-     * 重命名持久化终端会话标签。
-     */
-    suspend fun `renameSession`(`sessionId`: kotlin.String, `newName`: kotlin.String)
-    
-    /**
-     * 0ms 非阻塞调整指定终端会话的行列尺寸。
-     */
-    fun `resizeSession`(`sessionId`: kotlin.String, `rows`: kotlin.Int, `cols`: kotlin.Int)
-    
-    /**
-     * 按行增量上下回溯历史滚屏。
-     */
-    fun `scrollBy`(`sessionId`: kotlin.String, `deltaLines`: kotlin.Int)
-    
-    /**
-     * 一键跳回终端最新输出底部。
-     */
-    fun `scrollToBottom`(`sessionId`: kotlin.String)
-    
-    /**
-     * 0ms 非阻塞写入原始标准输入字节流（同时将滚屏位置归底）。
-     */
-    fun `sendStdin`(`sessionId`: kotlin.String, `data`: kotlin.ByteArray)
-    
-    /**
-     * 0ms 非阻塞发送 UTF-8 文本或 ANSI 快捷转义序列。
-     */
-    fun `sendText`(`sessionId`: kotlin.String, `text`: kotlin.String)
-    
-    companion object
-}
-
-/**
- * 移动端持久化远程终端客户端对象（UniFFI 导出）。
- */
-open class MobileTerminalClient: Disposable, AutoCloseable, MobileTerminalClientInterface
-{
-
-    @Suppress("UNUSED_PARAMETER")
-    /**
-     * @suppress
-     */
-    constructor(withHandle: UniffiWithHandle, handle: Long) {
-        this.handle = handle
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
-    }
-
-    /**
-     * @suppress
-     *
-     * This constructor can be used to instantiate a fake object. Only used for tests. Any
-     * attempt to actually use an object constructed this way will fail as there is no
-     * connected Rust object.
-     */
-    @Suppress("UNUSED_PARAMETER")
-    constructor(noHandle: NoHandle) {
-        this.handle = 0
-        this.cleanable = null
-    }
-
-    protected val handle: Long
-    protected val cleanable: UniffiCleaner.Cleanable?
-
-    private val wasDestroyed = AtomicBoolean(false)
-    private val callCounter = AtomicLong(1)
-
-    /**
-     * Whether the current object has been destroyed and its reference is gone in the Rust side.
-     */
-    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
-
-    override fun destroy() {
-        // Only allow a single call to this method.
-        // TODO: maybe we should log a warning if called more than once?
-        if (this.wasDestroyed.compareAndSet(false, true)) {
-            // This decrement always matches the initial count of 1 given at creation time.
-            if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable?.clean()
-            }
-        }
-    }
-
-    @Synchronized
-    override fun close() {
-        this.destroy()
-    }
-
-    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
-        // Check and increment the call counter, to keep the object alive.
-        // This needs a compare-and-set retry loop in case of concurrent updates.
-        do {
-            val c = this.callCounter.get()
-            if (c == 0L) {
-                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
-            }
-            if (c == Long.MAX_VALUE) {
-                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
-            }
-        } while (! this.callCounter.compareAndSet(c, c + 1L))
-        // Now we can safely do the method call without the handle being freed concurrently.
-        try {
-            return block(this.uniffiCloneHandle())
-        } finally {
-            // This decrement always matches the increment we performed above.
-            if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable?.clean()
-            }
-        }
-    }
-
-    // Use a static inner class instead of a closure so as not to accidentally
-    // capture `this` as part of the cleanable's action.
-    private class UniffiCleanAction(private val handle: Long) : Runnable {
-        override fun run() {
-            if (handle == 0.toLong()) {
-                // Fake object created with `NoHandle`, don't try to free.
-                return;
-            }
-            uniffiRustCall { status ->
-                UniffiLib.uniffi_nndesk_mobile_core_fn_free_mobileterminalclient(handle, status)
-            }
-        }
-    }
-
-    /**
-     * @suppress
-     */
-    fun uniffiCloneHandle(): Long {
-        if (handle == 0.toLong()) {
-            throw InternalException("uniffiCloneHandle() called on NoHandle object");
-        }
-        return uniffiRustCall() { status ->
-            UniffiLib.uniffi_nndesk_mobile_core_fn_clone_mobileterminalclient(handle, status).also {
-                // Use a reachability fence to ensure this object isn't finalized while `handle` is
-                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
-                // finalize this object and free the handle before Rust can clone it.
-                java.lang.ref.Reference.reachabilityFence(this)
-            }
-        }
-    }
-
-    
-    /**
-     * 附着既有持久化终端会话并接收服务端历史缓冲回放。
-     */
-    @Throws(MobileException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `attachSession`(`sessionId`: kotlin.String, `rows`: kotlin.Int, `cols`: kotlin.Int) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_attach_session(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`sessionId`),
-        FfiConverterInt.lower(`rows`),
-        FfiConverterInt.lower(`cols`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_nndesk_mobile_core_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_nndesk_mobile_core_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_nndesk_mobile_core_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        MobileException.ErrorHandler,
-    )
-    }
-
-    
-    /**
-     * 关闭本地终端桥接流（远端未 Kill 的持久化 PTY 会话继续后台保活）。
-     */
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `closeClient`() {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_close_client(
-                uniffiHandle,
-                
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_nndesk_mobile_core_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_nndesk_mobile_core_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_nndesk_mobile_core_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        UniffiNullRustCallStatusErrorHandler,
-    )
-    }
-
-    
-    /**
-     * 提取长按拖拽选区的纯文本内容供一键复制。
-     */override fun `extractSelectionText`(`sessionId`: kotlin.String, `startRow`: kotlin.Int, `startCol`: kotlin.Int, `endRow`: kotlin.Int, `endCol`: kotlin.Int): kotlin.String {
-            return FfiConverterString.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_extract_selection_text(
-        it,
-        
-        FfiConverterString.lower(`sessionId`),
-        FfiConverterInt.lower(`startRow`),
-        FfiConverterInt.lower(`startCol`),
-        FfiConverterInt.lower(`endRow`),
-        FfiConverterInt.lower(`endCol`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * 读取指定终端会话当前视口可见行列字符与颜色属性快照。
-     */override fun `gridSnapshot`(`sessionId`: kotlin.String): MobileTerminalGridSnapshot? {
-            return FfiConverterOptionalTypeMobileTerminalGridSnapshot.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_grid_snapshot(
-        it,
-        
-        FfiConverterString.lower(`sessionId`),_status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * 终止并销毁指定远端持久化终端会话。
-     */
-    @Throws(MobileException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `killSession`(`sessionId`: kotlin.String) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_kill_session(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`sessionId`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_nndesk_mobile_core_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_nndesk_mobile_core_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_nndesk_mobile_core_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        MobileException.ErrorHandler,
-    )
-    }
-
-    
-    /**
-     * 读取被控端当前全部持久化终端会话列表。
-     */override fun `listSessions`(): List<MobileTerminalSessionInfo> {
-            return FfiConverterSequenceTypeMobileTerminalSessionInfo.lift(
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_list_sessions(
-        it,
-        _status)
-}
-    }
-    )
-    }
-    
-
-    
-    /**
-     * 新建命名持久化终端会话（受控上限 5 个）。
-     */
-    @Throws(MobileException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `openSession`(`name`: kotlin.String, `shell`: kotlin.String?, `rows`: kotlin.Int, `cols`: kotlin.Int) : kotlin.String {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_open_session(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`name`),
-        FfiConverterOptionalString.lower(`shell`),
-        FfiConverterInt.lower(`rows`),
-        FfiConverterInt.lower(`cols`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_nndesk_mobile_core_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_nndesk_mobile_core_rust_future_complete_rust_buffer(future, continuation) },
-        { future -> UniffiLib.ffi_nndesk_mobile_core_rust_future_free_rust_buffer(future) },
-        // lift function
-        { FfiConverterString.lift(it) },
-        // Error FFI converter
-        MobileException.ErrorHandler,
-    )
-    }
-
-    
-    /**
-     * 重命名持久化终端会话标签。
-     */
-    @Throws(MobileException::class)
-    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `renameSession`(`sessionId`: kotlin.String, `newName`: kotlin.String) {
-        return uniffiRustCallAsync(
-        callWithHandle { uniffiHandle ->
-            UniffiLib.uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_rename_session(
-                uniffiHandle,
-                
-        FfiConverterString.lower(`sessionId`),
-        FfiConverterString.lower(`newName`),
-            )
-        },
-        { future, callback, continuation -> UniffiLib.ffi_nndesk_mobile_core_rust_future_poll_void(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_nndesk_mobile_core_rust_future_complete_void(future, continuation) },
-        { future -> UniffiLib.ffi_nndesk_mobile_core_rust_future_free_void(future) },
-        // lift function
-        { },
-        
-        // Error FFI converter
-        MobileException.ErrorHandler,
-    )
-    }
-
-    
-    /**
-     * 0ms 非阻塞调整指定终端会话的行列尺寸。
-     */override fun `resizeSession`(`sessionId`: kotlin.String, `rows`: kotlin.Int, `cols`: kotlin.Int)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_resize_session(
-        it,
-        
-        FfiConverterString.lower(`sessionId`),
-        FfiConverterInt.lower(`rows`),
-        FfiConverterInt.lower(`cols`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * 按行增量上下回溯历史滚屏。
-     */override fun `scrollBy`(`sessionId`: kotlin.String, `deltaLines`: kotlin.Int)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_scroll_by(
-        it,
-        
-        FfiConverterString.lower(`sessionId`),
-        FfiConverterInt.lower(`deltaLines`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * 一键跳回终端最新输出底部。
-     */override fun `scrollToBottom`(`sessionId`: kotlin.String)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_scroll_to_bottom(
-        it,
-        
-        FfiConverterString.lower(`sessionId`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * 0ms 非阻塞写入原始标准输入字节流（同时将滚屏位置归底）。
-     */override fun `sendStdin`(`sessionId`: kotlin.String, `data`: kotlin.ByteArray)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_send_stdin(
-        it,
-        
-        FfiConverterString.lower(`sessionId`),
-        FfiConverterByteArray.lower(`data`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * 0ms 非阻塞发送 UTF-8 文本或 ANSI 快捷转义序列。
-     */override fun `sendText`(`sessionId`: kotlin.String, `text`: kotlin.String)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_nndesk_mobile_core_fn_method_mobileterminalclient_send_text(
-        it,
-        
-        FfiConverterString.lower(`sessionId`),
-        FfiConverterString.lower(`text`),_status)
-}
-    }
-    
-    
-
-    
-
-    
-
-
-    
-    
-    /**
-     * @suppress
-     */
-    companion object
-    
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMobileTerminalClient: FfiConverter<MobileTerminalClient, Long> {
-    override fun lower(value: MobileTerminalClient): Long {
-        return value.uniffiCloneHandle()
-    }
-
-    override fun lift(value: Long): MobileTerminalClient {
-        return MobileTerminalClient(UniffiWithHandle, value)
-    }
-
-    override fun read(buf: ByteBuffer): MobileTerminalClient {
-        return lift(buf.getLong())
-    }
-
-    override fun allocationSize(value: MobileTerminalClient) = 8UL
-
-    override fun write(value: MobileTerminalClient, buf: ByteBuffer) {
-        buf.putLong(lower(value))
-    }
-}
-
-
-// This template implements a class for working with a Rust struct via a handle
-// to the live Rust struct on the other side of the FFI.
-//
-// There's some subtlety here, because we have to be careful not to operate on a Rust
-// struct after it has been dropped, and because we must expose a public API for freeing
-// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
-//
-//   * Each instance holds an opaque handle to the underlying Rust struct.
-//     Method calls need to read this handle from the object's state and pass it in to
-//     the Rust FFI.
-//
-//   * When an instance is no longer needed, its handle should be passed to a
-//     special destructor function provided by the Rust FFI, which will drop the
-//     underlying Rust struct.
-//
-//   * Given an instance, calling code is expected to call the special
-//     `destroy` method in order to free it after use, either by calling it explicitly
-//     or by using a higher-level helper like the `use` method. Failing to do so risks
-//     leaking the underlying Rust struct.
-//
-//   * We can't assume that calling code will do the right thing, and must be prepared
-//     to handle Kotlin method calls executing concurrently with or even after a call to
-//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
-//
-//   * We must never allow Rust code to operate on the underlying Rust struct after
-//     the destructor has been called, and must never call the destructor more than once.
-//     Doing so may trigger memory unsafety.
-//
-//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
-//     is implemented to call the destructor when the Kotlin object becomes unreachable.
-//     This is done in a background thread. This is not a panacea, and client code should be aware that
-//      1. the thread may starve if some there are objects that have poorly performing
-//     `drop` methods or do significant work in their `drop` methods.
-//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
-//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
-//
-// If we try to implement this with mutual exclusion on access to the handle, there is the
-// possibility of a race between a method call and a concurrent call to `destroy`:
-//
-//    * Thread A starts a method call, reads the value of the handle, but is interrupted
-//      before it can pass the handle over the FFI to Rust.
-//    * Thread B calls `destroy` and frees the underlying Rust struct.
-//    * Thread A resumes, passing the already-read handle value to Rust and triggering
-//      a use-after-free.
-//
-// One possible solution would be to use a `ReadWriteLock`, with each method call taking
-// a read lock (and thus allowed to run concurrently) and the special `destroy` method
-// taking a write lock (and thus blocking on live method calls). However, we aim not to
-// generate methods with any hidden blocking semantics, and a `destroy` method that might
-// block if called incorrectly seems to meet that bar.
-//
-// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
-// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
-// has been called. These are updated according to the following rules:
-//
-//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
-//      The initial value for the flag is false.
-//
-//    * At the start of each method call, we atomically check the counter.
-//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
-//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
-//
-//    * At the end of each method call, we atomically decrement and check the counter.
-//      If it has reached zero then we destroy the underlying Rust struct.
-//
-//    * When `destroy` is called, we atomically flip the flag from false to true.
-//      If the flag was already true we silently fail.
-//      Otherwise we atomically decrement and check the counter.
-//      If it has reached zero then we destroy the underlying Rust struct.
-//
-// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
-// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
-//
-// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
-// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
-// of the underlying Rust code.
-//
-// This makes a cleaner a better alternative to _not_ calling `destroy()` as
-// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
-// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
-// thread may be starved, and the app will leak memory.
-//
-// In this case, `destroy`ing manually may be a better solution.
-//
-// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
-// with Rust peers are reclaimed:
-//
-// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
-// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
-// 3. The memory is reclaimed when the process terminates.
-//
-// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
-//
-
-
-/**
- * 远程终端事件推送回调接口（供 `@android-tools` 终端视图实时刷新会话页签与画布）。
- */
-public interface MobileTerminalListener {
-    
-    /**
-     * 被控端持久化终端会话列表变更（最多 5 个）。
-     */
-    fun `onSessionsUpdated`(`sessions`: List<MobileTerminalSessionInfo>)
-    
-    /**
-     * 指定会话收到新 PTY 输出并已完成 `vte` 字符网格更新。
-     */
-    fun `onGridUpdated`(`sessionId`: kotlin.String)
-    
-    /**
-     * 指定终端子进程退出或报错回执。
-     */
-    fun `onSessionExited`(`sessionId`: kotlin.String, `exitCode`: kotlin.Int, `reason`: kotlin.String?)
-    
-    companion object
-}
-
-/**
- * 远程终端事件推送回调接口（供 `@android-tools` 终端视图实时刷新会话页签与画布）。
- */
-open class MobileTerminalListenerImpl: Disposable, AutoCloseable, MobileTerminalListener
-{
-
-    @Suppress("UNUSED_PARAMETER")
-    /**
-     * @suppress
-     */
-    constructor(withHandle: UniffiWithHandle, handle: Long) {
-        this.handle = handle
-        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
-    }
-
-    /**
-     * @suppress
-     *
-     * This constructor can be used to instantiate a fake object. Only used for tests. Any
-     * attempt to actually use an object constructed this way will fail as there is no
-     * connected Rust object.
-     */
-    @Suppress("UNUSED_PARAMETER")
-    constructor(noHandle: NoHandle) {
-        this.handle = 0
-        this.cleanable = null
-    }
-
-    protected val handle: Long
-    protected val cleanable: UniffiCleaner.Cleanable?
-
-    private val wasDestroyed = AtomicBoolean(false)
-    private val callCounter = AtomicLong(1)
-
-    /**
-     * Whether the current object has been destroyed and its reference is gone in the Rust side.
-     */
-    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
-
-    override fun destroy() {
-        // Only allow a single call to this method.
-        // TODO: maybe we should log a warning if called more than once?
-        if (this.wasDestroyed.compareAndSet(false, true)) {
-            // This decrement always matches the initial count of 1 given at creation time.
-            if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable?.clean()
-            }
-        }
-    }
-
-    @Synchronized
-    override fun close() {
-        this.destroy()
-    }
-
-    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
-        // Check and increment the call counter, to keep the object alive.
-        // This needs a compare-and-set retry loop in case of concurrent updates.
-        do {
-            val c = this.callCounter.get()
-            if (c == 0L) {
-                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
-            }
-            if (c == Long.MAX_VALUE) {
-                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
-            }
-        } while (! this.callCounter.compareAndSet(c, c + 1L))
-        // Now we can safely do the method call without the handle being freed concurrently.
-        try {
-            return block(this.uniffiCloneHandle())
-        } finally {
-            // This decrement always matches the increment we performed above.
-            if (this.callCounter.decrementAndGet() == 0L) {
-                cleanable?.clean()
-            }
-        }
-    }
-
-    // Use a static inner class instead of a closure so as not to accidentally
-    // capture `this` as part of the cleanable's action.
-    private class UniffiCleanAction(private val handle: Long) : Runnable {
-        override fun run() {
-            if (handle == 0.toLong()) {
-                // Fake object created with `NoHandle`, don't try to free.
-                return;
-            }
-            uniffiRustCall { status ->
-                UniffiLib.uniffi_nndesk_mobile_core_fn_free_mobileterminallistener(handle, status)
-            }
-        }
-    }
-
-    /**
-     * @suppress
-     */
-    fun uniffiCloneHandle(): Long {
-        if (handle == 0.toLong()) {
-            throw InternalException("uniffiCloneHandle() called on NoHandle object");
-        }
-        return uniffiRustCall() { status ->
-            UniffiLib.uniffi_nndesk_mobile_core_fn_clone_mobileterminallistener(handle, status).also {
-                // Use a reachability fence to ensure this object isn't finalized while `handle` is
-                // "in-flight" to the Rust side of things.  Otherwise, it's possible that the GC could
-                // finalize this object and free the handle before Rust can clone it.
-                java.lang.ref.Reference.reachabilityFence(this)
-            }
-        }
-    }
-
-    
-    /**
-     * 被控端持久化终端会话列表变更（最多 5 个）。
-     */override fun `onSessionsUpdated`(`sessions`: List<MobileTerminalSessionInfo>)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_nndesk_mobile_core_fn_method_mobileterminallistener_on_sessions_updated(
-        it,
-        
-        FfiConverterSequenceTypeMobileTerminalSessionInfo.lower(`sessions`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * 指定会话收到新 PTY 输出并已完成 `vte` 字符网格更新。
-     */override fun `onGridUpdated`(`sessionId`: kotlin.String)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_nndesk_mobile_core_fn_method_mobileterminallistener_on_grid_updated(
-        it,
-        
-        FfiConverterString.lower(`sessionId`),_status)
-}
-    }
-    
-    
-
-    
-    /**
-     * 指定终端子进程退出或报错回执。
-     */override fun `onSessionExited`(`sessionId`: kotlin.String, `exitCode`: kotlin.Int, `reason`: kotlin.String?)
-        = 
-    callWithHandle {
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_nndesk_mobile_core_fn_method_mobileterminallistener_on_session_exited(
-        it,
-        
-        FfiConverterString.lower(`sessionId`),
-        FfiConverterInt.lower(`exitCode`),
-        FfiConverterOptionalString.lower(`reason`),_status)
-}
-    }
-    
-    
-
-    
-
-    
-
-
-    
-    
-    /**
-     * @suppress
-     */
-    companion object
-    
-}
-
-
-
-// Put the implementation in an object so we don't pollute the top-level namespace
-internal object uniffiCallbackInterfaceMobileTerminalListener {
-    internal object `onSessionsUpdated`: UniffiCallbackInterfaceMobileTerminalListenerMethod0 {
-        override fun callback(`uniffiHandle`: Long,`sessions`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeMobileTerminalListener.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`onSessionsUpdated`(
-                    FfiConverterSequenceTypeMobileTerminalSessionInfo.lift(`sessions`),
-                )
-            }
-            val writeReturn = { _: Unit -> Unit }
-            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
-        }
-    }
-    internal object `onGridUpdated`: UniffiCallbackInterfaceMobileTerminalListenerMethod1 {
-        override fun callback(`uniffiHandle`: Long,`sessionId`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeMobileTerminalListener.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`onGridUpdated`(
-                    FfiConverterString.lift(`sessionId`),
-                )
-            }
-            val writeReturn = { _: Unit -> Unit }
-            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
-        }
-    }
-    internal object `onSessionExited`: UniffiCallbackInterfaceMobileTerminalListenerMethod2 {
-        override fun callback(`uniffiHandle`: Long,`sessionId`: RustBuffer.ByValue,`exitCode`: Int,`reason`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
-            val uniffiObj = FfiConverterTypeMobileTerminalListener.handleMap.get(uniffiHandle)
-            val makeCall = { ->
-                uniffiObj.`onSessionExited`(
-                    FfiConverterString.lift(`sessionId`),
-                    FfiConverterInt.lift(`exitCode`),
-                    FfiConverterOptionalString.lift(`reason`),
-                )
-            }
-            val writeReturn = { _: Unit -> Unit }
-            uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
-        }
-    }
-
-    internal object uniffiFree: UniffiCallbackInterfaceFree {
-        override fun callback(handle: Long) {
-            FfiConverterTypeMobileTerminalListener.handleMap.remove(handle)
-        }
-    }
-
-    internal object uniffiClone: UniffiCallbackInterfaceClone {
-        override fun callback(handle: Long): Long {
-            return FfiConverterTypeMobileTerminalListener.handleMap.clone(handle)
-        }
-    }
-
-    internal var vtable = UniffiVTableCallbackInterfaceMobileTerminalListener.UniffiByValue(
-        uniffiFree,
-        uniffiClone,
-        `onSessionsUpdated`,
-        `onGridUpdated`,
-        `onSessionExited`,
-    )
-
-    // Registers the foreign callback with the Rust side.
-    // This method is generated for each callback interface.
-    internal fun register(lib: UniffiLib) {
-        lib.uniffi_nndesk_mobile_core_fn_init_callback_vtable_mobileterminallistener(vtable)
-    }
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMobileTerminalListener: FfiConverter<MobileTerminalListener, Long> {
-    internal val handleMap = UniffiHandleMap<MobileTerminalListener>()
-
-    override fun lower(value: MobileTerminalListener): Long {
-        if (value is MobileTerminalListenerImpl) {
-             // Rust-implemented object.  Clone the handle and return it
-            return value.uniffiCloneHandle()
-         } else {
-            // Kotlin object, generate a new vtable handle and return that.
-            return handleMap.insert(value)
-         }
-    }
-
-    override fun lift(value: Long): MobileTerminalListener {
-        if ((value and 1.toLong()) == 0.toLong()) {
-            // Rust-generated handle, construct a new class that uses the handle to implement the
-            // interface
-            return MobileTerminalListenerImpl(UniffiWithHandle, value)
-        } else {
-            // Kotlin-generated handle, get the object from the handle map
-            return handleMap.remove(value)
-        }
-    }
-
-    override fun read(buf: ByteBuffer): MobileTerminalListener {
-        return lift(buf.getLong())
-    }
-
-    override fun allocationSize(value: MobileTerminalListener) = 8UL
-
-    override fun write(value: MobileTerminalListener, buf: ByteBuffer) {
-        buf.putLong(lower(value))
-    }
-}
-
-
-// This template implements a class for working with a Rust struct via a handle
-// to the live Rust struct on the other side of the FFI.
-//
-// There's some subtlety here, because we have to be careful not to operate on a Rust
-// struct after it has been dropped, and because we must expose a public API for freeing
-// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
-//
-//   * Each instance holds an opaque handle to the underlying Rust struct.
-//     Method calls need to read this handle from the object's state and pass it in to
-//     the Rust FFI.
-//
-//   * When an instance is no longer needed, its handle should be passed to a
-//     special destructor function provided by the Rust FFI, which will drop the
-//     underlying Rust struct.
-//
-//   * Given an instance, calling code is expected to call the special
-//     `destroy` method in order to free it after use, either by calling it explicitly
-//     or by using a higher-level helper like the `use` method. Failing to do so risks
-//     leaking the underlying Rust struct.
-//
-//   * We can't assume that calling code will do the right thing, and must be prepared
-//     to handle Kotlin method calls executing concurrently with or even after a call to
-//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
-//
-//   * We must never allow Rust code to operate on the underlying Rust struct after
-//     the destructor has been called, and must never call the destructor more than once.
-//     Doing so may trigger memory unsafety.
-//
-//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
-//     is implemented to call the destructor when the Kotlin object becomes unreachable.
-//     This is done in a background thread. This is not a panacea, and client code should be aware that
-//      1. the thread may starve if some there are objects that have poorly performing
-//     `drop` methods or do significant work in their `drop` methods.
-//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
-//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
-//
-// If we try to implement this with mutual exclusion on access to the handle, there is the
-// possibility of a race between a method call and a concurrent call to `destroy`:
-//
-//    * Thread A starts a method call, reads the value of the handle, but is interrupted
-//      before it can pass the handle over the FFI to Rust.
-//    * Thread B calls `destroy` and frees the underlying Rust struct.
-//    * Thread A resumes, passing the already-read handle value to Rust and triggering
-//      a use-after-free.
-//
-// One possible solution would be to use a `ReadWriteLock`, with each method call taking
-// a read lock (and thus allowed to run concurrently) and the special `destroy` method
-// taking a write lock (and thus blocking on live method calls). However, we aim not to
-// generate methods with any hidden blocking semantics, and a `destroy` method that might
-// block if called incorrectly seems to meet that bar.
-//
-// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
-// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
-// has been called. These are updated according to the following rules:
-//
-//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
-//      The initial value for the flag is false.
-//
-//    * At the start of each method call, we atomically check the counter.
-//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
-//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
-//
-//    * At the end of each method call, we atomically decrement and check the counter.
-//      If it has reached zero then we destroy the underlying Rust struct.
-//
-//    * When `destroy` is called, we atomically flip the flag from false to true.
-//      If the flag was already true we silently fail.
-//      Otherwise we atomically decrement and check the counter.
-//      If it has reached zero then we destroy the underlying Rust struct.
-//
-// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
-// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
-//
-// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
-// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
-// of the underlying Rust code.
-//
-// This makes a cleaner a better alternative to _not_ calling `destroy()` as
-// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
-// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
-// thread may be starved, and the app will leak memory.
-//
-// In this case, `destroy`ing manually may be a better solution.
-//
-// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
-// with Rust peers are reclaimed:
-//
-// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
-// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
-// 3. The memory is reclaimed when the process terminates.
-//
-// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
-//
-
-
-/**
  * 双向文件传输任务队列实时回调接口。
  */
 public interface MobileTransferListener {
@@ -9274,7 +8063,7 @@ public object FfiConverterTypeMobileCursorSnapshot: FfiConverterRustBuffer<Mobil
 
 
 /**
- * 底部主控台「设备」与「局域网发现」统一卡片视图模型。
+ * 底部主控台「设备」卡片视图模型。
  */
 data class MobileDeviceItem (
     var `deviceId`: kotlin.String
@@ -9475,14 +8264,14 @@ data class MobileEncodedVideoFrame (
     var `timestampUs`: kotlin.ULong
     , 
     var `annexBData`: kotlin.ByteArray
-    ,
+    , 
     /**
      * 渲染回执所需的线缆帧身份；代次防止旧渲染器在重连后推进新光标状态。
      */
     var `displayId`: kotlin.Int
-    ,
+    , 
     var `frameSeq`: kotlin.ULong
-    ,
+    , 
     var `connectionGeneration`: kotlin.ULong
     
 ){
@@ -9661,8 +8450,6 @@ data class MobileHostCapabilities (
     , 
     var `supportsDisplayScaleSwitch`: kotlin.Boolean
     , 
-    var `supportsRemoteTerminal`: kotlin.Boolean
-    , 
     var `missingPermissions`: List<kotlin.String>
     , 
     /**
@@ -9693,7 +8480,6 @@ public object FfiConverterTypeMobileHostCapabilities: FfiConverterRustBuffer<Mob
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
             FfiConverterSequenceString.read(buf),
             FfiConverterBoolean.read(buf),
         )
@@ -9708,7 +8494,6 @@ public object FfiConverterTypeMobileHostCapabilities: FfiConverterRustBuffer<Mob
             FfiConverterBoolean.allocationSize(value.`supportsClipboard`) +
             FfiConverterBoolean.allocationSize(value.`supportsMicPassthrough`) +
             FfiConverterBoolean.allocationSize(value.`supportsDisplayScaleSwitch`) +
-            FfiConverterBoolean.allocationSize(value.`supportsRemoteTerminal`) +
             FfiConverterSequenceString.allocationSize(value.`missingPermissions`) +
             FfiConverterBoolean.allocationSize(value.`supportsMobileViewportFit`)
     )
@@ -9722,7 +8507,6 @@ public object FfiConverterTypeMobileHostCapabilities: FfiConverterRustBuffer<Mob
             FfiConverterBoolean.write(value.`supportsClipboard`, buf)
             FfiConverterBoolean.write(value.`supportsMicPassthrough`, buf)
             FfiConverterBoolean.write(value.`supportsDisplayScaleSwitch`, buf)
-            FfiConverterBoolean.write(value.`supportsRemoteTerminal`, buf)
             FfiConverterSequenceString.write(value.`missingPermissions`, buf)
             FfiConverterBoolean.write(value.`supportsMobileViewportFit`, buf)
     }
@@ -9766,7 +8550,7 @@ data class MobileLinkDiagnosis (
     , 
     var `lossPercent`: kotlin.Float
     , 
-    var `sameLanMdnsMissed`: kotlin.Boolean
+    var `sameLanMissed`: kotlin.Boolean
     , 
     var `localEnv`: MobilePeerNetEnv
     , 
@@ -9862,7 +8646,7 @@ public object FfiConverterTypeMobileLinkDiagnosis: FfiConverterRustBuffer<Mobile
             FfiConverterFloat.allocationSize(value.`uplinkMbps`) +
             FfiConverterFloat.allocationSize(value.`downlinkMbps`) +
             FfiConverterFloat.allocationSize(value.`lossPercent`) +
-            FfiConverterBoolean.allocationSize(value.`sameLanMdnsMissed`) +
+            FfiConverterBoolean.allocationSize(value.`sameLanMissed`) +
             FfiConverterTypeMobilePeerNetEnv.allocationSize(value.`localEnv`) +
             FfiConverterTypeMobilePeerNetEnv.allocationSize(value.`remoteEnv`) +
             FfiConverterString.allocationSize(value.`clashMihomoRules`) +
@@ -9890,7 +8674,7 @@ public object FfiConverterTypeMobileLinkDiagnosis: FfiConverterRustBuffer<Mobile
             FfiConverterFloat.write(value.`uplinkMbps`, buf)
             FfiConverterFloat.write(value.`downlinkMbps`, buf)
             FfiConverterFloat.write(value.`lossPercent`, buf)
-            FfiConverterBoolean.write(value.`sameLanMdnsMissed`, buf)
+            FfiConverterBoolean.write(value.`sameLanMissed`, buf)
             FfiConverterTypeMobilePeerNetEnv.write(value.`localEnv`, buf)
             FfiConverterTypeMobilePeerNetEnv.write(value.`remoteEnv`, buf)
             FfiConverterString.write(value.`clashMihomoRules`, buf)
@@ -10760,6 +9544,11 @@ data class MobileSettings (
     var `relayMode`: MobileRelayMode
     , 
     var `customRelayUrls`: List<kotlin.String>
+    , 
+    /**
+     * 自建服务器访问密钥（空串表示未设置）。
+     */
+    var `accessKey`: kotlin.String
     
 ){
     
@@ -10787,6 +9576,7 @@ public object FfiConverterTypeMobileSettings: FfiConverterRustBuffer<MobileSetti
             FfiConverterBoolean.read(buf),
             FfiConverterTypeMobileRelayMode.read(buf),
             FfiConverterSequenceString.read(buf),
+            FfiConverterString.read(buf),
         )
     }
 
@@ -10801,7 +9591,8 @@ public object FfiConverterTypeMobileSettings: FfiConverterRustBuffer<MobileSetti
             FfiConverterBoolean.allocationSize(value.`clipboardSyncEnabled`) +
             FfiConverterBoolean.allocationSize(value.`autoReadClipboardAssist`) +
             FfiConverterTypeMobileRelayMode.allocationSize(value.`relayMode`) +
-            FfiConverterSequenceString.allocationSize(value.`customRelayUrls`)
+            FfiConverterSequenceString.allocationSize(value.`customRelayUrls`) +
+            FfiConverterString.allocationSize(value.`accessKey`)
     )
 
     override fun write(value: MobileSettings, buf: ByteBuffer) {
@@ -10816,6 +9607,7 @@ public object FfiConverterTypeMobileSettings: FfiConverterRustBuffer<MobileSetti
             FfiConverterBoolean.write(value.`autoReadClipboardAssist`, buf)
             FfiConverterTypeMobileRelayMode.write(value.`relayMode`, buf)
             FfiConverterSequenceString.write(value.`customRelayUrls`, buf)
+            FfiConverterString.write(value.`accessKey`, buf)
     }
 }
 
@@ -10945,249 +9737,6 @@ public object FfiConverterTypeMobileTelemetry: FfiConverterRustBuffer<MobileTele
             FfiConverterInt.write(value.`txBitrateKbps`, buf)
             FfiConverterOptionalBoolean.write(value.`hostHwEncode`, buf)
             FfiConverterOptionalString.write(value.`captureBackend`, buf)
-    }
-}
-
-
-
-/**
- * 终端可见网格单个单元快照。
- */
-data class MobileTerminalCell (
-    var `text`: kotlin.String
-    , 
-    var `fgKind`: MobileColorKind
-    , 
-    var `fgAnsiIndex`: kotlin.Int
-    , 
-    var `fgR`: kotlin.Int
-    , 
-    var `fgG`: kotlin.Int
-    , 
-    var `fgB`: kotlin.Int
-    , 
-    var `bgKind`: MobileColorKind
-    , 
-    var `bgAnsiIndex`: kotlin.Int
-    , 
-    var `bgR`: kotlin.Int
-    , 
-    var `bgG`: kotlin.Int
-    , 
-    var `bgB`: kotlin.Int
-    , 
-    var `flagsBitmask`: kotlin.Int
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMobileTerminalCell: FfiConverterRustBuffer<MobileTerminalCell> {
-    override fun read(buf: ByteBuffer): MobileTerminalCell {
-        return MobileTerminalCell(
-            FfiConverterString.read(buf),
-            FfiConverterTypeMobileColorKind.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterTypeMobileColorKind.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: MobileTerminalCell) = (
-            FfiConverterString.allocationSize(value.`text`) +
-            FfiConverterTypeMobileColorKind.allocationSize(value.`fgKind`) +
-            FfiConverterInt.allocationSize(value.`fgAnsiIndex`) +
-            FfiConverterInt.allocationSize(value.`fgR`) +
-            FfiConverterInt.allocationSize(value.`fgG`) +
-            FfiConverterInt.allocationSize(value.`fgB`) +
-            FfiConverterTypeMobileColorKind.allocationSize(value.`bgKind`) +
-            FfiConverterInt.allocationSize(value.`bgAnsiIndex`) +
-            FfiConverterInt.allocationSize(value.`bgR`) +
-            FfiConverterInt.allocationSize(value.`bgG`) +
-            FfiConverterInt.allocationSize(value.`bgB`) +
-            FfiConverterInt.allocationSize(value.`flagsBitmask`)
-    )
-
-    override fun write(value: MobileTerminalCell, buf: ByteBuffer) {
-            FfiConverterString.write(value.`text`, buf)
-            FfiConverterTypeMobileColorKind.write(value.`fgKind`, buf)
-            FfiConverterInt.write(value.`fgAnsiIndex`, buf)
-            FfiConverterInt.write(value.`fgR`, buf)
-            FfiConverterInt.write(value.`fgG`, buf)
-            FfiConverterInt.write(value.`fgB`, buf)
-            FfiConverterTypeMobileColorKind.write(value.`bgKind`, buf)
-            FfiConverterInt.write(value.`bgAnsiIndex`, buf)
-            FfiConverterInt.write(value.`bgR`, buf)
-            FfiConverterInt.write(value.`bgG`, buf)
-            FfiConverterInt.write(value.`bgB`, buf)
-            FfiConverterInt.write(value.`flagsBitmask`, buf)
-    }
-}
-
-
-
-/**
- * 单个终端会话的当前可见屏幕网格快照（按行主序展平 `cells`，长度为 `rows * cols`）。
- */
-data class MobileTerminalGridSnapshot (
-    var `sessionId`: kotlin.String
-    , 
-    var `rows`: kotlin.Int
-    , 
-    var `cols`: kotlin.Int
-    , 
-    var `cursorRow`: kotlin.Int
-    , 
-    var `cursorCol`: kotlin.Int
-    , 
-    var `cursorVisible`: kotlin.Boolean
-    , 
-    var `isAlternateScreen`: kotlin.Boolean
-    , 
-    var `scrollOffset`: kotlin.Int
-    , 
-    var `scrollbackLen`: kotlin.Int
-    , 
-    var `title`: kotlin.String?
-    , 
-    var `cells`: List<MobileTerminalCell>
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMobileTerminalGridSnapshot: FfiConverterRustBuffer<MobileTerminalGridSnapshot> {
-    override fun read(buf: ByteBuffer): MobileTerminalGridSnapshot {
-        return MobileTerminalGridSnapshot(
-            FfiConverterString.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterBoolean.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterOptionalString.read(buf),
-            FfiConverterSequenceTypeMobileTerminalCell.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: MobileTerminalGridSnapshot) = (
-            FfiConverterString.allocationSize(value.`sessionId`) +
-            FfiConverterInt.allocationSize(value.`rows`) +
-            FfiConverterInt.allocationSize(value.`cols`) +
-            FfiConverterInt.allocationSize(value.`cursorRow`) +
-            FfiConverterInt.allocationSize(value.`cursorCol`) +
-            FfiConverterBoolean.allocationSize(value.`cursorVisible`) +
-            FfiConverterBoolean.allocationSize(value.`isAlternateScreen`) +
-            FfiConverterInt.allocationSize(value.`scrollOffset`) +
-            FfiConverterInt.allocationSize(value.`scrollbackLen`) +
-            FfiConverterOptionalString.allocationSize(value.`title`) +
-            FfiConverterSequenceTypeMobileTerminalCell.allocationSize(value.`cells`)
-    )
-
-    override fun write(value: MobileTerminalGridSnapshot, buf: ByteBuffer) {
-            FfiConverterString.write(value.`sessionId`, buf)
-            FfiConverterInt.write(value.`rows`, buf)
-            FfiConverterInt.write(value.`cols`, buf)
-            FfiConverterInt.write(value.`cursorRow`, buf)
-            FfiConverterInt.write(value.`cursorCol`, buf)
-            FfiConverterBoolean.write(value.`cursorVisible`, buf)
-            FfiConverterBoolean.write(value.`isAlternateScreen`, buf)
-            FfiConverterInt.write(value.`scrollOffset`, buf)
-            FfiConverterInt.write(value.`scrollbackLen`, buf)
-            FfiConverterOptionalString.write(value.`title`, buf)
-            FfiConverterSequenceTypeMobileTerminalCell.write(value.`cells`, buf)
-    }
-}
-
-
-
-/**
- * 远端命名持久化终端会话摘要。
- */
-data class MobileTerminalSessionInfo (
-    var `sessionId`: kotlin.String
-    , 
-    var `name`: kotlin.String
-    , 
-    var `shell`: kotlin.String
-    , 
-    var `rows`: kotlin.Int
-    , 
-    var `cols`: kotlin.Int
-    , 
-    var `createdAtUnixSecs`: kotlin.Long
-    , 
-    var `alive`: kotlin.Boolean
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMobileTerminalSessionInfo: FfiConverterRustBuffer<MobileTerminalSessionInfo> {
-    override fun read(buf: ByteBuffer): MobileTerminalSessionInfo {
-        return MobileTerminalSessionInfo(
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterString.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterInt.read(buf),
-            FfiConverterLong.read(buf),
-            FfiConverterBoolean.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: MobileTerminalSessionInfo) = (
-            FfiConverterString.allocationSize(value.`sessionId`) +
-            FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterString.allocationSize(value.`shell`) +
-            FfiConverterInt.allocationSize(value.`rows`) +
-            FfiConverterInt.allocationSize(value.`cols`) +
-            FfiConverterLong.allocationSize(value.`createdAtUnixSecs`) +
-            FfiConverterBoolean.allocationSize(value.`alive`)
-    )
-
-    override fun write(value: MobileTerminalSessionInfo, buf: ByteBuffer) {
-            FfiConverterString.write(value.`sessionId`, buf)
-            FfiConverterString.write(value.`name`, buf)
-            FfiConverterString.write(value.`shell`, buf)
-            FfiConverterInt.write(value.`rows`, buf)
-            FfiConverterInt.write(value.`cols`, buf)
-            FfiConverterLong.write(value.`createdAtUnixSecs`, buf)
-            FfiConverterBoolean.write(value.`alive`, buf)
     }
 }
 
@@ -11424,44 +9973,6 @@ public object FfiConverterTypeMobileAuthKind: FfiConverterRustBuffer<MobileAuthK
 
 
 /**
- * 终端单元格颜色语义类型（16 色 ANSI 交由 Compose `theme/` 深浅色板解析，避免 Rust 硬编码主题色）。
- */
-
-enum class MobileColorKind {
-    
-    DEFAULT,
-    ANSI16,
-    RGB;
-
-    
-
-
-    companion object
-}
-
-
-/**
- * @suppress
- */
-public object FfiConverterTypeMobileColorKind: FfiConverterRustBuffer<MobileColorKind> {
-    override fun read(buf: ByteBuffer) = try {
-        MobileColorKind.values()[buf.getInt() - 1]
-    } catch (e: IndexOutOfBoundsException) {
-        throw RuntimeException("invalid enum value, something is very wrong!!", e)
-    }
-
-    override fun allocationSize(value: MobileColorKind) = 4UL
-
-    override fun write(value: MobileColorKind, buf: ByteBuffer) {
-        buf.putInt(value.ordinal + 1)
-    }
-}
-
-
-
-
-
-/**
  * 远端受控主机操作系统枚举（供 UI 绘制原创几何 OS 图标与适配修饰键映射）。
  */
 
@@ -11583,7 +10094,6 @@ public object FfiConverterTypeMobileDiagHealthLevel: FfiConverterRustBuffer<Mobi
 enum class MobileDiscoverySource {
     
     SAVED,
-    LAN_MDNS,
     QUICK_ASSIST;
 
     
@@ -12334,9 +10844,7 @@ public object FfiConverterTypeMobileQualityPreset: FfiConverterRustBuffer<Mobile
 
 enum class MobileRelayMode {
     
-    DEFAULT_PUBLIC,
-    CUSTOM_SERVER,
-    DIRECT_ONLY;
+    CUSTOM_SERVER;
 
     
 
@@ -12832,38 +11340,6 @@ public object FfiConverterOptionalTypeMobileAsciiHidCombo: FfiConverterRustBuffe
 /**
  * @suppress
  */
-public object FfiConverterOptionalTypeMobileTerminalGridSnapshot: FfiConverterRustBuffer<MobileTerminalGridSnapshot?> {
-    override fun read(buf: ByteBuffer): MobileTerminalGridSnapshot? {
-        if (buf.get().toInt() == 0) {
-            return null
-        }
-        return FfiConverterTypeMobileTerminalGridSnapshot.read(buf)
-    }
-
-    override fun allocationSize(value: MobileTerminalGridSnapshot?): ULong {
-        if (value == null) {
-            return 1UL
-        } else {
-            return 1UL + FfiConverterTypeMobileTerminalGridSnapshot.allocationSize(value)
-        }
-    }
-
-    override fun write(value: MobileTerminalGridSnapshot?, buf: ByteBuffer) {
-        if (value == null) {
-            buf.put(0)
-        } else {
-            buf.put(1)
-            FfiConverterTypeMobileTerminalGridSnapshot.write(value, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterSequenceInt: FfiConverterRustBuffer<List<kotlin.Int>> {
     override fun read(buf: ByteBuffer): List<kotlin.Int> {
         val len = buf.getInt()
@@ -13088,62 +11564,6 @@ public object FfiConverterSequenceTypeMobileRemoteAppItem: FfiConverterRustBuffe
 /**
  * @suppress
  */
-public object FfiConverterSequenceTypeMobileTerminalCell: FfiConverterRustBuffer<List<MobileTerminalCell>> {
-    override fun read(buf: ByteBuffer): List<MobileTerminalCell> {
-        val len = buf.getInt()
-        return List<MobileTerminalCell>(len) {
-            FfiConverterTypeMobileTerminalCell.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<MobileTerminalCell>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeMobileTerminalCell.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<MobileTerminalCell>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeMobileTerminalCell.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
-public object FfiConverterSequenceTypeMobileTerminalSessionInfo: FfiConverterRustBuffer<List<MobileTerminalSessionInfo>> {
-    override fun read(buf: ByteBuffer): List<MobileTerminalSessionInfo> {
-        val len = buf.getInt()
-        return List<MobileTerminalSessionInfo>(len) {
-            FfiConverterTypeMobileTerminalSessionInfo.read(buf)
-        }
-    }
-
-    override fun allocationSize(value: List<MobileTerminalSessionInfo>): ULong {
-        val sizeForLength = 4UL
-        val sizeForItems = value.map { FfiConverterTypeMobileTerminalSessionInfo.allocationSize(it) }.sum()
-        return sizeForLength + sizeForItems
-    }
-
-    override fun write(value: List<MobileTerminalSessionInfo>, buf: ByteBuffer) {
-        buf.putInt(value.size)
-        value.iterator().forEach {
-            FfiConverterTypeMobileTerminalSessionInfo.write(it, buf)
-        }
-    }
-}
-
-
-
-
-/**
- * @suppress
- */
 public object FfiConverterSequenceTypeMobileTransferItem: FfiConverterRustBuffer<List<MobileTransferItem>> {
     override fun read(buf: ByteBuffer): List<MobileTransferItem> {
         val len = buf.getInt()
@@ -13220,10 +11640,7 @@ public object FfiConverterSequenceTypeMobileTransferItem: FfiConverterRustBuffer
     
 
         /**
-         * 使用纯 Rust 零依赖拼音/首字母/英文名/窗口标题联合匹配引擎过滤远端应用列表，并保持运行中应用稳定置顶。
-         *
-         * 设计原因与约束：直接委托 `nndesk_domain::pinyin::matches_app_query`（支持中文全拼如 `weixin`、
-         * 首字母如 `wx`、多音字 DP、大小写不敏感英文与活动窗口标题），双端 UI 零第三方拼音库依赖。
+         * 按名称、英文原名与窗口标题做大小写不敏感包含匹配过滤远端应用列表，并保持运行中应用稳定置顶。
          */ fun `filterRemoteAppsQuery`(`apps`: List<MobileRemoteAppItem>, `query`: kotlin.String): List<MobileRemoteAppItem> {
             return FfiConverterSequenceTypeMobileRemoteAppItem.lift(
     uniffiRustCall() { _status ->

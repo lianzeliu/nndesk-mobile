@@ -3,7 +3,7 @@
 import NnDeskIOSCore
 import SwiftUI
 
-/// 原创几何操作系统图标徽章（Windows 蓝四宫格、macOS 极简显示器轮廓、Linux 暖橙终端符号 `>_`）。
+/// 原创几何操作系统图标徽章（Windows 蓝四宫格、macOS 极简显示器轮廓、Linux 暖橙命令行符号 `>_`）。
 ///
 /// 设计原因与约束：
 /// - 纯矢量 `Canvas` 自绘，零第三方商标版权风险且任意缩放锐利清晰；

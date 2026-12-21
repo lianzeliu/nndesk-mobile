@@ -5,17 +5,16 @@ import androidx.compose.runtime.Immutable
 import com.nndesk.mobile.theme.NnDeskThemeMode
 
 /**
- * 设备来源分类（本地设备簿、自建服账号同步、局域网 mDNS 发现、远程协助历史）。
+ * 设备来源分类（本地设备簿、自建服账号同步、远程协助历史）。
  */
 enum class DiscoverySourceUi {
     SAVED,
     ACCOUNT_SYNC,
-    LAN_MDNS,
     QUICK_ASSIST,
 }
 
 /**
- * 主控台「设备」与「远程协助」局域网列表使用的设备卡片视图模型。
+ * 主控台「设备」列表使用的设备卡片视图模型。
  *
  * 设计原因：完整保留内核上报的全部直连候选地址（`lanAddresses`）、单设备中继提示（`relayUrl`）与同账号免密标记
  * （`sameAccountTrusted`），同时提供 [lanAddress] 兼容只读属性，确保建连与工具目标透传不丢失多网卡/公网地址。
@@ -97,12 +96,10 @@ data class ParsedAssistInputUi(
 )
 
 /**
- * Iroh 中继访问策略模型。
+ * 中继访问策略模型：只走自建服务器中继。
  */
 enum class RelayStrategyUi {
-    DEFAULT_N0,
     CUSTOM_RELAY,
-    LAN_ONLY,
 }
 
 /**
@@ -156,10 +153,10 @@ data class MobilePreferencesUi(
     val defaultLandscape: Boolean = true,
     val defaultAudioEnabled: Boolean = true,
     val autoReadClipboardTicket: Boolean = true,
-    val enableLanDiscovery: Boolean = true,
     val relayStrategy: RelayStrategyUi = RelayStrategyUi.CUSTOM_RELAY,
     val customRelayUrl: String = "http://zeliu.goip.de:21116",
     val serverUrl: String = "http://zeliu.goip.de:21116",
+    val accessKey: String = "",
 )
 
 /**
@@ -169,13 +166,11 @@ data class MobilePreferencesUi(
 data class ConsoleUiState(
     val localEndpointId: String = "",
     val devices: List<DeviceCardUi> = emptyList(),
-    val lanPeers: List<DeviceCardUi> = emptyList(),
     val recentPeers: List<RecentPeerUi> = emptyList(),
     val expandedDeviceId: String? = null,
     val activeSessionPeerName: String? = null,
     val activeSessionEndpointId: String? = null,
     val refreshingDevices: Boolean = false,
-    val lanDiscoveryActive: Boolean = false,
     val account: AccountStateUi = AccountStateUi(),
     val preferences: MobilePreferencesUi = MobilePreferencesUi(),
     val deviceApps: Map<String, DeviceAppsSectionUi> = emptyMap(),

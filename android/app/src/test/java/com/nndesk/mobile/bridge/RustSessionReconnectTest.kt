@@ -51,10 +51,10 @@ import org.mockito.Mockito.`when`
  * 3. 旧代次监听器的迟到 `FAILED` 快照被代次守卫静默丢弃，不会污染新代次活跃会话；
  * 4. 活跃句柄调用 `reconnect()` 抛出取消异常时同样自动降级走全新建连。
  */
-class RustSessionTerminalReconnectTest {
+class RustSessionReconnectTest {
 
     @Test
-    fun `terminal failed phase retires dead handle and reconnect opens fresh session with generation guard`() {
+    fun `failed phase retires dead handle and reconnect opens fresh session with generation guard`() {
         val sessions = CopyOnWriteArrayList<FakeCoreSession>()
         val listeners = CopyOnWriteArrayList<MobileSessionListener>()
         val connectRequests = CopyOnWriteArrayList<MobileConnectRequest>()
@@ -376,7 +376,6 @@ class RustSessionTerminalReconnectTest {
             supportsClipboard = true,
             supportsMicPassthrough = true,
             supportsDisplayScaleSwitch = true,
-            supportsRemoteTerminal = true,
             supportsMobileViewportFit = supportsWindowFit,
             missingPermissions = emptyList(),
         ),
@@ -462,7 +461,6 @@ class RustSessionTerminalReconnectTest {
                 uplinkMbps = 95f,
                 downlinkMbps = 140f,
                 lossPercent = 0f,
-                sameLanMdnsMissed = false,
                 localEnv = env,
                 remoteEnv = env,
                 clashMihomoRules = "  - PROCESS-NAME,nndesk-desktop.exe,DIRECT",

@@ -93,7 +93,6 @@ class MobileCoreV2UiModelsTest {
             uplinkMbps = 12.5f,
             downlinkMbps = 28.4f,
             lossPercent = 1.2f,
-            sameLanMdnsMissed = false,
             localEnv = env,
             remoteEnv = env,
             clashMihomoRules = "- PROCESS-NAME,nndesk-desktop.exe,DIRECT",

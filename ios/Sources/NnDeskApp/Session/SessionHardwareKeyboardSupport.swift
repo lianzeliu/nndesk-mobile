@@ -7,7 +7,7 @@ import UIKit
 import GameController
 #endif
 
-/// `UITextInput` 虚拟文档游标位置对象（以 UTF-16 偏移量度量前导哨兵字符 + 拼音组词缓冲，供会话与终端输入桥共享）。
+/// `UITextInput` 虚拟文档游标位置对象（以 UTF-16 偏移量度量前导哨兵字符 + 拼音组词缓冲，供会话输入桥使用）。
 public final class SessionTextPosition: UITextPosition {
     public let offset: Int
 
@@ -17,7 +17,7 @@ public final class SessionTextPosition: UITextPosition {
     }
 }
 
-/// `UITextInput` 虚拟文档区间对象（供 `SessionKeyInputControl` 与 `TerminalKeyInputControl` 共享）。
+/// `UITextInput` 虚拟文档区间对象（供 `SessionKeyInputControl` 使用）。
 public final class SessionTextRange: UITextRange {
     public let startOffset: Int
     public let endOffset: Int

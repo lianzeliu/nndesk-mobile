@@ -150,7 +150,6 @@ public struct HostCapabilitiesSnapshot: Equatable, Sendable {
     public var supportsClipboard: Bool
     public var supportsMicPassthrough: Bool
     public var supportsDisplayScaleSwitch: Bool
-    public var supportsRemoteTerminal: Bool
     public var supportsMobileViewportFit: Bool
     public var missingPermissions: [String]
 
@@ -163,7 +162,6 @@ public struct HostCapabilitiesSnapshot: Equatable, Sendable {
         supportsClipboard: Bool = true,
         supportsMicPassthrough: Bool = true,
         supportsDisplayScaleSwitch: Bool = true,
-        supportsRemoteTerminal: Bool = true,
         supportsMobileViewportFit: Bool = true,
         missingPermissions: [String] = []
     ) {
@@ -175,7 +173,6 @@ public struct HostCapabilitiesSnapshot: Equatable, Sendable {
         self.supportsClipboard = supportsClipboard
         self.supportsMicPassthrough = supportsMicPassthrough
         self.supportsDisplayScaleSwitch = supportsDisplayScaleSwitch
-        self.supportsRemoteTerminal = supportsRemoteTerminal
         self.supportsMobileViewportFit = supportsMobileViewportFit
         self.missingPermissions = missingPermissions
     }
@@ -422,5 +419,4 @@ public enum SessionToolDrawer: String, Equatable, Sendable {
     case controlCenter
     case fileTransfer
     case portForward
-    case terminal
 }

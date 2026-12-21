@@ -2,7 +2,6 @@
 //!
 //! @author kongweiguang
 
-use nndesk_domain::matches_app_query;
 use nndesk_protocol::{AppCatalogEntryV2, InstalledAppDescriptor};
 
 /// 远端受控电脑可快速启动的已安装桌面应用或自定义启动项（V2 兼容扩展英文名、运行态与可见窗口标题）。
@@ -59,24 +58,26 @@ impl From<AppCatalogEntryV2> for MobileRemoteAppItem {
     }
 }
 
-/// 使用纯 Rust 零依赖拼音/首字母/英文名/窗口标题联合匹配引擎过滤远端应用列表，并保持运行中应用稳定置顶。
-///
-/// 设计原因与约束：直接委托 `nndesk_domain::pinyin::matches_app_query`（支持中文全拼如 `weixin`、
-/// 首字母如 `wx`、多音字 DP、大小写不敏感英文与活动窗口标题），双端 UI 零第三方拼音库依赖。
+/// 按名称、英文原名与窗口标题做大小写不敏感包含匹配过滤远端应用列表，并保持运行中应用稳定置顶。
 #[uniffi::export]
 pub fn filter_remote_apps_query(
     apps: Vec<MobileRemoteAppItem>,
     query: String,
 ) -> Vec<MobileRemoteAppItem> {
+    let needle = query.trim().to_lowercase();
     let mut filtered: Vec<MobileRemoteAppItem> = apps
         .into_iter()
         .filter(|app| {
-            matches_app_query(
-                &query,
-                &app.name,
-                app.english_name.as_deref(),
-                &app.window_titles,
-            )
+            needle.is_empty()
+                || app.name.to_lowercase().contains(&needle)
+                || app
+                    .english_name
+                    .as_deref()
+                    .is_some_and(|name| name.to_lowercase().contains(&needle))
+                || app
+                    .window_titles
+                    .iter()
+                    .any(|title| title.to_lowercase().contains(&needle))
         })
         .collect();
     filtered.sort_by_key(|a| std::cmp::Reverse(a.is_running));

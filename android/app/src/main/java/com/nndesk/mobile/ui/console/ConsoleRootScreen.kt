@@ -42,7 +42,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,9 +56,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nndesk.mobile.bridge.ConnectSessionParams
 import com.nndesk.mobile.bridge.ConsoleBridge
@@ -84,15 +80,13 @@ enum class ConsoleTab(
 
 /**
  * 竖屏底部三栏主控台与独立设备详情页编排宿主：
- * 1. 设备列表点击任意电脑平滑切入全屏 [DeviceDetailScreen]，保留 `rememberSaveable` 使从文件传输/终端/端口映射返回后原地停留在该设备详情页；
- * 2. 在「设备列表页」与「远程协助页」前台可见时按需启用 mDNS 局域网扫描，切入详情页或退后台立即释放组播锁。
+ * 设备列表点击任意电脑平滑切入全屏 [DeviceDetailScreen]，保留 `rememberSaveable` 使从文件传输/端口映射返回后原地停留在该设备详情页。
  */
 @Composable
 fun ConsoleRootScreen(
     bridge: ConsoleBridge,
     onNavigateToSession: (ConnectSessionParams) -> Unit,
     onReturnActiveSession: () -> Unit,
-    onNavigateToTerminal: (endpointOrTicket: String, peerName: String, pinOrPassword: String, deviceId: String) -> Unit,
     onNavigateToFileTransfer: (endpointOrTicket: String, peerName: String, pinOrPassword: String, deviceId: String) -> Unit,
     onNavigateToPortForward: (endpointOrTicket: String, peerName: String, pinOrPassword: String, deviceId: String) -> Unit = { _, _, _, _ -> },
     modifier: Modifier = Modifier,
@@ -111,8 +105,7 @@ fun ConsoleRootScreen(
     val cachedDeviceCredentials by bridge.deviceCredentials.credentials.collectAsStateWithLifecycle()
 
     val detailDevice = selectedDetailDeviceId?.let { targetId ->
-        state.devices.find { it.deviceId == targetId }
-            ?: state.lanPeers.find { it.deviceId == targetId || it.endpointId == targetId }
+        state.devices.find { it.deviceId == targetId || it.endpointId == targetId }
     }
 
     LaunchedEffect(selectedDetailDeviceId, detailDevice) {
@@ -124,28 +117,6 @@ fun ConsoleRootScreen(
     val showingDetail = currentTab == ConsoleTab.DEVICES && detailDevice != null
     BackHandler(enabled = showingDetail) {
         selectedDetailDeviceId = null
-    }
-
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, currentTab, showingDetail) {
-        val updateVisibility = { resumed: Boolean ->
-            val needLanScan = resumed && !showingDetail &&
-                (currentTab == ConsoleTab.ASSIST || currentTab == ConsoleTab.DEVICES)
-            bridge.setAssistTabVisible(needLanScan)
-        }
-        updateVisibility(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_START, Lifecycle.Event.ON_RESUME -> updateVisibility(true)
-                Lifecycle.Event.ON_STOP, Lifecycle.Event.ON_DESTROY -> bridge.setAssistTabVisible(false)
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            bridge.setAssistTabVisible(false)
-        }
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -189,9 +160,6 @@ fun ConsoleRootScreen(
                     onReturnActiveSession = onReturnActiveSession,
                     onOpenFileTransfer = { pinOrPassword ->
                         onNavigateToFileTransfer(activeDetail.endpointId, activeDetail.name, pinOrPassword, activeDetail.deviceId)
-                    },
-                    onOpenTerminal = { pinOrPassword ->
-                        onNavigateToTerminal(activeDetail.endpointId, activeDetail.name, pinOrPassword, activeDetail.deviceId)
                     },
                     onOpenPortForward = { pinOrPassword ->
                         onNavigateToPortForward(activeDetail.endpointId, activeDetail.name, pinOrPassword, activeDetail.deviceId)
@@ -237,9 +205,6 @@ fun ConsoleRootScreen(
                                     onSelectDevice = { device ->
                                         selectedDetailDeviceId = device.deviceId
                                     },
-                                    onConnectLanPeer = { peer ->
-                                        selectedDetailDeviceId = peer.deviceId
-                                    },
                                 )
 
                                 ConsoleTab.ASSIST -> RemoteAssistTabScreen(
@@ -256,7 +221,7 @@ fun ConsoleRootScreen(
                                         if (cleanedPin.isNotEmpty()) {
                                             val parsed = bridge.parseAssistInput(target)
                                             val epKey = (parsed.endpointId ?: target).trim().lowercase()
-                                            val peer = (state.devices + state.lanPeers).firstOrNull {
+                                            val peer = state.devices.firstOrNull {
                                                 epKey.isNotEmpty() && it.endpointId.equals(epKey, ignoreCase = true)
                                             }
                                             if (peer != null) {

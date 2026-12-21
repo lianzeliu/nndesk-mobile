@@ -129,7 +129,7 @@ internal class RustSessionControllerAdapter(
         startConnection(connectRequest)
     }
 
-    /** 返回当前活跃 Rust 会话底层整数句柄（供会话内打开终端/文件传输直接零握手复用连接）。 */
+    /** 返回当前活跃 Rust 会话底层整数句柄（供会话内打开文件传输直接零握手复用连接）。 */
     fun activeNativeHandleOrNull(): Long? = rustSession?.nativeHandle()
 
     /** 在当前已连接远控会话内直接拉起指定远端桌面应用。 */
@@ -171,7 +171,7 @@ internal class RustSessionControllerAdapter(
                 val snap = session.snapshot()
                 _state.update { snap.mergeIntoUiState(it) }
                 if (_state.value.phase == SessionLifecyclePhase.FAILED) {
-                    onTerminalFailure(gen)
+                    onFatalSessionFailure(gen)
                     return@onSuccess
                 }
                 if (surfaceSlot.bindPendingIfPresent(session.nativeHandle())) requestIdr()
@@ -216,7 +216,7 @@ internal class RustSessionControllerAdapter(
     /**
      * 会话进入 `FAILED` 终态：立即销毁已关闭的死句柄并下线前台服务，保留缓存 Surface 供「重新连接」全新建连复用。
      */
-    private fun onTerminalFailure(gen: Long) {
+    private fun onFatalSessionFailure(gen: Long) {
         if (gen != connectGeneration.get()) return
         _state.value.errorMessage?.let { onConnectionFailure(IllegalStateException(it)) }
         timerJob?.cancel()
@@ -471,7 +471,7 @@ internal class RustSessionControllerAdapter(
             if (!live()) return
             _state.update { snapshot.mergeIntoUiState(it) }
             if (_state.value.phase == SessionLifecyclePhase.FAILED) {
-                onTerminalFailure(gen)
+                onFatalSessionFailure(gen)
                 return
             }
             val handle = rustSession?.let { runCatching { it.nativeHandle() }.getOrDefault(0L) } ?: 0L

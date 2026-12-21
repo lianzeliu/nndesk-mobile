@@ -278,7 +278,7 @@ public struct LinkDiagnosisCardView: View {
                     .foregroundStyle(colors.muted)
                     .fixedSize(horizontal: false, vertical: true)
             } else if report.pathMode == .unknown, let relayAddr = report.remoteAddr, !relayAddr.isEmpty {
-                Text("默认中继：\(relayAddr)")
+                Text("自建服中继：\(relayAddr)")
                     .font(.system(size: CGFloat(metrics.monoXs), design: .monospaced))
                     .foregroundStyle(colors.subtle)
                     .fixedSize(horizontal: false, vertical: true)

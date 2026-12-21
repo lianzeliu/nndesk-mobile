@@ -4,7 +4,7 @@ import NnDeskIOSCore
 import SwiftUI
 
 /// 应用全局路由与会话浮层宿主：
-/// - 承载三栏主控台、独立设备详情页、全屏沉浸远控会话（及会话内右侧 `380pt` 文件/端口映射抽屉、全屏终端覆盖层）与独立全屏工具页；
+/// - 承载三栏主控台、独立设备详情页、全屏沉浸远控会话（及会话内右侧 `380pt` 文件/端口映射抽屉）与独立全屏工具页；
 /// - 联动 `OrientationManager` 在进出远控会话时自动按偏好旋转屏幕并控制屏幕常亮；
 /// - 监听 `scenePhase` 驱动前后台硬解暂停/恢复与修饰键安全释放；
 /// - 展示共享内核初始化失败诊断横幅与底部实心 `StableToastBanner`。
@@ -98,13 +98,12 @@ public struct RootNavigationHost: View {
         }
     }
 
-    // MARK: - 全屏沉浸远控会话 + 会话内 380pt 右侧工具抽屉 / 全屏终端覆盖层
+    // MARK: - 全屏沉浸远控会话 + 会话内 380pt 右侧工具抽屉
 
     private var remoteSessionWithDrawers: some View {
         let activeDrawer = container.sessionStore.activeDrawer
         let hasToolOverlay = activeDrawer == .fileTransfer ||
-            activeDrawer == .portForward ||
-            activeDrawer == .terminal
+            activeDrawer == .portForward
 
         return GeometryReader { proxy in
             let safeDrawerWidth = min(CGFloat(metrics.toolDrawerWidth), max(proxy.size.width, 1))
@@ -122,11 +121,6 @@ public struct RootNavigationHost: View {
                     onOpenFileTransfer: {
                         Task {
                             await container.openSessionDrawerTool(.fileTransfer)
-                        }
-                    },
-                    onOpenTerminal: {
-                        Task {
-                            await container.openSessionDrawerTool(.terminal)
                         }
                     },
                     onOpenPortForward: {
@@ -181,17 +175,6 @@ public struct RootNavigationHost: View {
                     .transition(.move(edge: .trailing).combined(with: .opacity))
                 }
 
-                if activeDrawer == .terminal {
-                    RemoteTerminalView(
-                        store: container.terminalStore,
-                        inSessionOverlay: true,
-                        onBack: {
-                            container.closeSessionDrawer()
-                        }
-                    )
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .transition(.opacity)
-                }
             }
             .animation(motion.transitionAnimation, value: activeDrawer)
         }
@@ -202,18 +185,6 @@ public struct RootNavigationHost: View {
     @ViewBuilder
     private func standaloneToolHost(for kind: StandaloneToolKind) -> some View {
         switch kind {
-        case .terminal:
-            RemoteTerminalView(
-                store: container.terminalStore,
-                inSessionOverlay: false,
-                onBack: {
-                    Task {
-                        await container.terminalStore.close()
-                        popFromStandaloneTool()
-                    }
-                }
-            )
-
         case .fileTransfer:
             FileTransferView(
                 store: container.fileTransferStore,

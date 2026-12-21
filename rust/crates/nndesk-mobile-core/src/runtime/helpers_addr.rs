@@ -67,9 +67,9 @@ impl MobileCoreRuntime {
             .await?)
     }
 
-    /// 合并实时局域网 mDNS、分享票据、入参直传地址、本地设备簿与自建服云端缓存，构造多网卡 `PeerAddress`。
+    /// 合并分享票据、入参直传地址、本地设备簿与自建服云端缓存，构造多网卡 `PeerAddress`。
     ///
-    /// 设计原因与约束：严格将实时 mDNS 局域网地址与其他私网 LAN 地址排在陈旧公网 WAN 地址之前，
+    /// 设计原因与约束：严格将私网 LAN 地址排在陈旧公网 WAN 地址之前，
     /// 避免局域网同网段场景因云端缓存的旧公网地址占先导致打洞绕路或握手变慢。
     pub(crate) async fn resolve_peer_address(
         &self,
@@ -83,13 +83,6 @@ impl MobileCoreRuntime {
             && let Some(r) = extra_relay.map(str::trim).filter(|s| !s.is_empty())
         {
             addr.relay_url = Some(r.to_owned());
-        }
-
-        let mut live_mdns_addrs = Vec::new();
-        for lan_peer in self.transport_hub.discovered_lan_peers().await {
-            if lan_peer.endpoint_id == addr.endpoint_id {
-                live_mdns_addrs.extend(lan_peer.addresses);
-            }
         }
 
         let mut saved_addrs = Vec::new();
@@ -111,10 +104,12 @@ impl MobileCoreRuntime {
             }
         }
 
-        addr.direct_addrs = merge_and_prioritize_direct_addrs(
-            &live_mdns_addrs,
-            &[&addr.direct_addrs, extra_direct, &saved_addrs, &cloud_addrs],
-        );
+        addr.direct_addrs = merge_and_prioritize_direct_addrs(&[
+            &addr.direct_addrs,
+            extra_direct,
+            &saved_addrs,
+            &cloud_addrs,
+        ]);
 
         if addr.relay_url.is_none() {
             let (adv_relay, _) = self.account.advertised_custom_relay();
@@ -190,26 +185,13 @@ pub fn resolve_effective_relay_policy_and_hint(
             };
             (RelayPolicy::Custom(urls), hint)
         }
-        RelayPolicy::DefaultN0 => {
-            if let Some(url) = adv_url.filter(|u| !u.trim().is_empty()) {
-                (RelayPolicy::Custom(vec![url]), adv_hint)
-            } else {
-                (RelayPolicy::DefaultN0, CustomRelayHint::default())
-            }
-        }
         RelayPolicy::Disabled => (RelayPolicy::Disabled, CustomRelayHint::default()),
     }
 }
 
-/// 按「实时 mDNS 发现 -> 其他私网/LAN 直连地址 -> 公网/陈旧 WAN 地址」的优先级去重合并候选直连地址。
-pub fn merge_and_prioritize_direct_addrs(
-    live_mdns: &[String],
-    other_sources: &[&[String]],
-) -> Vec<String> {
+/// 按「私网/LAN 直连地址 -> 公网/陈旧 WAN 地址」的优先级去重合并候选直连地址。
+pub fn merge_and_prioritize_direct_addrs(other_sources: &[&[String]]) -> Vec<String> {
     let mut out = Vec::new();
-    for raw in live_mdns {
-        push_unique_direct_addr(&mut out, raw);
-    }
     for source in other_sources {
         for raw in *source {
             if is_lan_or_local_socket_addr(raw) {
