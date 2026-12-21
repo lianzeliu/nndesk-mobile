@@ -70,6 +70,15 @@ class AndroidConsoleBridge(
     private val safUriBridge: SafUriFileBridge,
     backendOverride: MobileRuntimeBackend? = null,
     private val initializationDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val backendFactory: (DeviceCredentialCache) -> MobileRuntimeBackend = { credentials ->
+        RustMobileCoreBackend(
+            appContext = appContext,
+            keystoreProvider = keyProvider,
+            clipboardBridge = clipboardBridge,
+            safUriBridge = safUriBridge,
+            deviceCredentials = credentials,
+        )
+    },
 ) : ConsoleBridge {
     override val deviceCredentials = DeviceCredentialCache()
 
@@ -136,13 +145,7 @@ class AndroidConsoleBridge(
         }
         scope.launch(initializationDispatcher) {
             try {
-                val created = RustMobileCoreBackend(
-                    appContext = appContext,
-                    keystoreProvider = keyProvider,
-                    clipboardBridge = clipboardBridge,
-                    safUriBridge = safUriBridge,
-                    deviceCredentials = deviceCredentials,
-                )
+                val created = backendFactory(deviceCredentials)
                 attachReadyBackend(created)
                 lastInitFailure = null
             } catch (err: Throwable) {

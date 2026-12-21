@@ -37,17 +37,28 @@ class UnreadyControllersTest {
     fun restoreMainDispatcher() = Dispatchers.resetMain()
 
     /** 暂停初始化队列，让真实桥接入口稳定处于冷启动窗口。 */
-    private fun coldBridge(): AndroidConsoleBridge {
+    private fun coldBridge(
+        backendFactory: ((DeviceCredentialCache) -> MobileRuntimeBackend)? = null,
+    ): AndroidConsoleBridge {
         val context = mock(Context::class.java)
         val preferences = mock(SharedPreferences::class.java)
         `when`(context.applicationContext).thenReturn(context)
         `when`(context.getSharedPreferences(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyInt()))
             .thenReturn(preferences)
-        return AndroidConsoleBridge(
-            context, mock(KeystoreMasterKeyProvider::class.java),
-            mock(ClipboardBridge::class.java), mock(SafUriFileBridge::class.java),
-            initializationDispatcher = dispatcher,
-        )
+        return if (backendFactory == null) {
+            AndroidConsoleBridge(
+                context, mock(KeystoreMasterKeyProvider::class.java),
+                mock(ClipboardBridge::class.java), mock(SafUriFileBridge::class.java),
+                initializationDispatcher = dispatcher,
+            )
+        } else {
+            AndroidConsoleBridge(
+                context, mock(KeystoreMasterKeyProvider::class.java),
+                mock(ClipboardBridge::class.java), mock(SafUriFileBridge::class.java),
+                initializationDispatcher = dispatcher,
+                backendFactory = backendFactory,
+            )
+        }
     }
 
     /** 首次点击只提示进度，就绪后撤下提示，下一次点击才允许导航。 */
@@ -71,34 +82,28 @@ class UnreadyControllersTest {
     /** 首次配置失败后必须能由原入口重试，不能复用只完成部分初始化的后端。 */
     @Test
     fun failedBackendSetupCanBeRetriedFromTheSameEntry() {
-        mockConstruction(RustMobileCoreBackend::class.java) { backend, construction ->
+        var creations = 0
+        val bridge = coldBridge {
+            creations++
+            val backend = mock(MobileRuntimeBackend::class.java)
             `when`(backend.state).thenReturn(MutableStateFlow(ConsoleUiState()))
-            if (construction.count == 1) {
-                // ArgumentMatchers.isA/any(Class) 运行时返回 null，只登记匹配器；
-                // 直接传给 Kotlin 非空参数 syncPreferences 时，空检查会在 Mockito
-                // 登记完桩之前抛 NPE，留下未完成桩污染后续测试
-                // （UnfinishedStubbingException），且构造器初始化器抛错被
-                // ensureBackendInitializedAsync 当成初始化失败吞掉，重试的第二次
-                // 构造又撞上残留状态而没被计数。先把匹配器收进可空变量，
-                // 再用真实实例兜底传参（mockito-kotlin 的 any() 同理），
-                // 匹配语义仍由已登记的 isA 决定。
-                val matcher: MobilePreferencesUi? =
-                    org.mockito.ArgumentMatchers.isA(MobilePreferencesUi::class.java)
-                org.mockito.Mockito.doAnswer { throw IllegalStateException("setup failed") }
+            if (creations == 1) {
+                org.mockito.Mockito.doThrow(IllegalStateException("setup failed"))
                     .`when`(backend)
-                    .syncPreferences(matcher ?: MobilePreferencesUi())
+                    .syncPreferences(org.mockito.ArgumentMatchers.any(MobilePreferencesUi::class.java)
+                        ?: MobilePreferencesUi())
             }
-        }.use { creations ->
-            val bridge = coldBridge()
-            dispatcher.scheduler.runCurrent()
-            assertTrue(bridge.state.value.bannerIsError)
-            assertFalse(bridge.prepareControllerOpen())
-            assertFalse(bridge.state.value.bannerIsError)
-            dispatcher.scheduler.runCurrent()
-            assertEquals(2, creations.constructed().size)
-            assertTrue(bridge.prepareControllerOpen())
-            assertNull(bridge.state.value.bannerMessage)
+            backend
         }
+        dispatcher.scheduler.runCurrent()
+        assertEquals(1, creations)
+        assertTrue(bridge.state.value.bannerIsError)
+        assertFalse(bridge.prepareControllerOpen())
+        assertFalse(bridge.state.value.bannerIsError)
+        dispatcher.scheduler.runCurrent()
+        assertEquals(2, creations)
+        assertTrue(bridge.prepareControllerOpen())
+        assertNull(bridge.state.value.bannerMessage)
     }
 
     /** 断开失败会话时，既有订阅者应收到关闭状态，重复退出也安全。 */
