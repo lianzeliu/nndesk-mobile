@@ -59,6 +59,28 @@ impl From<MobileAuthKind> for AuthMethod {
 /// - `TrustedPeer`：固定返回 `b"trusted-peer"`（严格对齐 `nndesk_application::host::auth` 挑战响应固定上下文）；
 /// - `TemporaryPin`：自动剔除用户粘贴或手输时混入的空格与连字符（如 `"847 291"` / `"847-291"` -> `"847291"`）；
 /// - `UnattendedPassword`：原样保留 UTF-8 密码字节。
+/// 6 位纯数字凭据的另一种鉴权类型（临时 PIN 与 6 位数字无人值守密码外观不可区分）。
+///
+/// 设计原因：UI 层按「6 位纯数字 = 临时 PIN」启发式判定，用户把无人值守密码设成
+/// 6 位数字时会被误判，被控端按临时 PIN 核验必然失败。连接层在鉴权失败后用
+/// 本函数给出的另一种类型自动重试一次，两种凭据都能连。非 6 位纯数字或受信任
+/// 节点无歧义，返回 `None` 不重试。
+pub fn alternate_auth_kind(kind: MobileAuthKind, raw_credential: &str) -> Option<MobileAuthKind> {
+    let compact: String = raw_credential
+        .trim()
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '-')
+        .collect();
+    if compact.len() != 6 || !compact.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    match kind {
+        MobileAuthKind::TemporaryPin => Some(MobileAuthKind::UnattendedPassword),
+        MobileAuthKind::UnattendedPassword => Some(MobileAuthKind::TemporaryPin),
+        MobileAuthKind::TrustedPeer => None,
+    }
+}
+
 pub fn resolve_auth_wire_credential(kind: MobileAuthKind, raw_credential: &str) -> Vec<u8> {
     match kind {
         MobileAuthKind::TrustedPeer => b"trusted-peer".to_vec(),

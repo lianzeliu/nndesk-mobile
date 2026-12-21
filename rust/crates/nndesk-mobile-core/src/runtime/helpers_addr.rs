@@ -19,7 +19,7 @@ use crate::{
     assist_parser::normalize_custom_alias,
     error::MobileError,
     runtime::MobileCoreRuntime,
-    types::{MobileToolTarget, resolve_auth_wire_credential},
+    types::{MobileToolTarget, alternate_auth_kind, resolve_auth_wire_credential},
 };
 
 impl MobileCoreRuntime {
@@ -55,17 +55,34 @@ impl MobileCoreRuntime {
             }
         }
 
-        Ok(self
-            .lightweight_pool
-            .get_or_connect(
-                &self.transport_hub,
-                self.tokio_rt.handle(),
-                peer,
-                target.auth_kind.into(),
-                resolve_auth_wire_credential(target.auth_kind, &target.credential),
-                self.current_device_name(),
-            )
-            .await?)
+        // 与远控会话一致：6 位纯数字凭据鉴权失败时换另一种类型重试一次
+        // （临时 PIN 与 6 位数字无人值守密码外观不可区分）。
+        let mut auth_kind = target.auth_kind;
+        loop {
+            match self
+                .lightweight_pool
+                .get_or_connect(
+                    &self.transport_hub,
+                    self.tokio_rt.handle(),
+                    peer.clone(),
+                    auth_kind.into(),
+                    resolve_auth_wire_credential(auth_kind, &target.credential),
+                    self.current_device_name(),
+                )
+                .await
+            {
+                Ok(transport) => return Ok(transport),
+                Err(err) => {
+                    let mobile_err = MobileError::from(err);
+                    match alternate_auth_kind(auth_kind, &target.credential) {
+                        Some(alt) if matches!(mobile_err, MobileError::AuthFailed { .. }) => {
+                            auth_kind = alt;
+                        }
+                        _ => return Err(mobile_err),
+                    }
+                }
+            }
+        }
     }
 
     /// 合并分享票据、入参直传地址、本地设备簿与自建服云端缓存，构造多网卡 `PeerAddress`。

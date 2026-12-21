@@ -8,7 +8,7 @@ use nndesk_application::{ShutdownDeadline, ViewerConnectRequest, ViewerSessionOr
 use nndesk_domain::{AccessMode, DeviceOs, PrivacyScreenMode};
 use nndesk_protocol::{
     ClipboardPayload, CodecCapabilities, ControlMessage, KeyState, NormalizedCoord,
-    ReliableInputEvent, RemotePowerAction, hid::usage,
+    ReliableInputEvent, RemotePowerAction,
 };
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -35,7 +35,7 @@ use crate::{
     },
     types::{
         MobileConnectRequest, MobileDeviceOs, MobileInteractionMode, MobileMouseButton,
-        MobilePowerAction, MobileQualityPreset, MobileSessionListener,
+        MobilePowerAction, MobileQualityPreset, MobileSessionListener, alternate_auth_kind,
         resolve_auth_wire_credential,
     },
 };
@@ -122,28 +122,42 @@ impl MobileRemoteSession {
         caps.max_height = 2160;
         caps.max_fps = req.max_screen_fps.clamp(30, 120) as u16;
 
-        let viewer_req = ViewerConnectRequest {
-            target: target.clone(),
-            device_id,
-            access_mode,
-            profile: profile.clone(),
-            auth_method: req.auth_kind.into(),
-            credential: resolve_auth_wire_credential(req.auth_kind, &req.credential),
-            capabilities: caps,
-            client_name: runtime.current_device_name(),
-            client_os: DeviceOs::Unknown,
+        let mut auth_kind = req.auth_kind;
+        let (orchestrator, viewer_req, snap) = loop {
+            let viewer_req = ViewerConnectRequest {
+                target: target.clone(),
+                device_id,
+                access_mode,
+                profile: profile.clone(),
+                auth_method: auth_kind.into(),
+                credential: resolve_auth_wire_credential(auth_kind, &req.credential),
+                capabilities: caps.clone(),
+                client_name: runtime.current_device_name(),
+                client_os: DeviceOs::Unknown,
+            };
+            let orchestrator = Arc::new(ViewerSessionOrchestrator::new(
+                runtime.transport_hub.clone(),
+                target.endpoint_id.clone(),
+                device_id,
+                access_mode,
+                profile.clone(),
+            )?);
+            let deadline = ShutdownDeadline::from_timeout(Duration::from_secs(15));
+            match orchestrator.connect(viewer_req.clone(), deadline).await {
+                Ok(snap) => break (orchestrator, viewer_req, snap),
+                Err(err) => {
+                    // 6 位纯数字凭据可能是临时 PIN 也可能是无人值守密码，UI 启发式
+                    // 判定可能误判；鉴权失败时换另一种类型自动重试一次。
+                    let mobile_err = MobileError::from(err);
+                    match alternate_auth_kind(auth_kind, &req.credential) {
+                        Some(alt) if matches!(mobile_err, MobileError::AuthFailed { .. }) => {
+                            auth_kind = alt;
+                        }
+                        _ => return Err(mobile_err),
+                    }
+                }
+            }
         };
-
-        let orchestrator = Arc::new(ViewerSessionOrchestrator::new(
-            runtime.transport_hub.clone(),
-            target.endpoint_id.clone(),
-            device_id,
-            access_mode,
-            profile,
-        )?);
-
-        let deadline = ShutdownDeadline::from_timeout(Duration::from_secs(15));
-        let snap = orchestrator.connect(viewer_req.clone(), deadline).await?;
         // 远控视频会话建立后立即驱逐同 endpoint 的旧轻量连接，防止后续退出桌面时复用陈旧路径
         runtime.lightweight_pool.evict(&target.endpoint_id).await;
         let media_engine = Arc::new(SessionMediaEngine::new());
@@ -278,21 +292,16 @@ impl MobileRemoteSession {
         action: MobilePowerAction,
     ) -> Result<(), MobileError> {
         self.ensure_remote_mutation_permitted("执行远端电源或安全指令")?;
+        // Ctrl+Alt+Del 只能走 PowerAction 让被控端调 SendSAS；普通键注入
+        // （SendInput）触发不了安全注意序列，还会在安全桌面出现后误注入 Del。
+        // 发送失败必须透传给 UI，不能吞错假装已发送；被控端执行结果走
+        // SystemControlAck 回执（需被控端以系统服务/管理员运行）。
         if action == MobilePowerAction::SendCtrlAltDel {
-            let _ = self
+            return self
                 .send_raw_control(ControlMessage::PowerAction(
                     RemotePowerAction::SendCtrlAltDel,
                 ))
                 .await;
-            let combo = vec![
-                i32::from(usage::CONTROL_LEFT),
-                i32::from(usage::ALT_LEFT),
-                i32::from(usage::DELETE),
-            ];
-            for ev in expand_key_combo_events(&combo) {
-                let _ = self.orchestrator.send_reliable_input(ev).await;
-            }
-            return Ok(());
         }
         self.send_raw_control(ControlMessage::PowerAction(action.into()))
             .await
