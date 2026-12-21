@@ -74,11 +74,19 @@ class UnreadyControllersTest {
         mockConstruction(RustMobileCoreBackend::class.java) { backend, construction ->
             `when`(backend.state).thenReturn(MutableStateFlow(ConsoleUiState()))
             if (construction.count == 1) {
-                // doThrow+any(Class) 在 Kotlin 非空参数上会留下未完成桩，
-                // 污染后续测试（UnfinishedStubbingException）；改 doAnswer+isA。
+                // ArgumentMatchers.isA/any(Class) 运行时返回 null，只登记匹配器；
+                // 直接传给 Kotlin 非空参数 syncPreferences 时，空检查会在 Mockito
+                // 登记完桩之前抛 NPE，留下未完成桩污染后续测试
+                // （UnfinishedStubbingException），且构造器初始化器抛错被
+                // ensureBackendInitializedAsync 当成初始化失败吞掉，重试的第二次
+                // 构造又撞上残留状态而没被计数。先把匹配器收进可空变量，
+                // 再用真实实例兜底传参（mockito-kotlin 的 any() 同理），
+                // 匹配语义仍由已登记的 isA 决定。
+                val matcher: MobilePreferencesUi? =
+                    org.mockito.ArgumentMatchers.isA(MobilePreferencesUi::class.java)
                 org.mockito.Mockito.doAnswer { throw IllegalStateException("setup failed") }
                     .`when`(backend)
-                    .syncPreferences(org.mockito.ArgumentMatchers.isA(MobilePreferencesUi::class.java))
+                    .syncPreferences(matcher ?: MobilePreferencesUi())
             }
         }.use { creations ->
             val bridge = coldBridge()
