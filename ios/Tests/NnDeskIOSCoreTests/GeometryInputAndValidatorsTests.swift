@@ -51,11 +51,15 @@ final class GeometryInputAndValidatorsTests: XCTestCase {
         )
         XCTAssertLessThanOrEqual(shiftedCursorPt.y, occluded.visibleClippedHeight)
 
-        // 8 像素对齐自适应虚拟屏与高刷档位计算
+        // 8 像素对齐自适应虚拟屏与高刷档位计算：竖屏输入必须保持竖屏（真机回归：
+        // 旧实现强制横屏，竖屏下建出的虚拟屏仍是横屏），横屏输入保持横屏且与竖屏互为转置。
         let aligned = SessionViewportMath.alignedAdaptiveResolution(screenWidthPx: 1179, screenHeightPx: 2556)
         XCTAssertEqual(aligned.width % 8, 0)
         XCTAssertEqual(aligned.height % 8, 0)
-        XCTAssertGreaterThan(aligned.width, aligned.height)
+        XCTAssertLessThan(aligned.width, aligned.height)
+        let alignedLandscape = SessionViewportMath.alignedAdaptiveResolution(screenWidthPx: 2556, screenHeightPx: 1179)
+        XCTAssertEqual(alignedLandscape.width, aligned.height)
+        XCTAssertEqual(alignedLandscape.height, aligned.width)
         XCTAssertEqual(SessionViewportMath.supportedFpsTiers(maxScreenFps: 60), [30, 60])
         XCTAssertEqual(SessionViewportMath.supportedFpsTiers(maxScreenFps: 120), [30, 60, 90, 120])
     }

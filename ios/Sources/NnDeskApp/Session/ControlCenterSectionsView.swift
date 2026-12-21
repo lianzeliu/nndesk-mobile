@@ -92,15 +92,18 @@ struct ControlCenterSectionsView: View {
                 isOn: store.snapshot.adaptiveDisplayEnabled,
                 isEnabled: caps.supportsVirtualDisplay
             ) { wantEnable in
+                // 按容器实际方向传像素宽高：竖屏就传竖屏，绝不能用 max/min 把长边塞进宽度强制横屏，
+                // 也不能用 1280/720 下限单独钳宽高扭曲长宽比；等比钳制与 8 对齐由
+                // `alignedAdaptiveResolution` 与 Rust 核心统一处理。
                 let scale = max(displayScale, 2.0)
-                let wPx = Int32((max(containerSize.width, containerSize.height) * scale).rounded())
-                let hPx = Int32((min(containerSize.width, containerSize.height) * scale).rounded())
+                let wPx = Int32((containerSize.width * scale).rounded())
+                let hPx = Int32((containerSize.height * scale).rounded())
                 let hz = min(max(store.maxScreenFps, 30), 120)
                 Task {
                     await store.setAdaptiveDisplay(
                         wantEnable,
-                        screenWidthPx: max(wPx, 1280),
-                        screenHeightPx: max(hPx, 720),
+                        screenWidthPx: max(wPx, 1),
+                        screenHeightPx: max(hPx, 1),
                         refreshHz: hz
                     )
                 }

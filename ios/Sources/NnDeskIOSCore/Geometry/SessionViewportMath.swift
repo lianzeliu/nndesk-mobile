@@ -350,23 +350,36 @@ public enum SessionViewportMath {
         )
     }
 
-    /// 计算匹配手机/平板横屏比例的远端自适应虚拟屏分辨率（强制横屏长边作宽，向下对齐 8 的整数倍）。
+    /// 计算匹配手机/平板当前方向与长宽比的远端自适应虚拟屏分辨率（8 像素对齐）。
+    ///
+    /// 设计原因与约束：
+    /// - 必须尊重传入方向：竖屏（宽 < 高）返回竖屏分辨率，绝不能强制翻成横屏，
+    ///   否则 Rust 核心 `compute_adaptive_mobile_virtual_resolution` 的竖屏保持逻辑永远收不到竖屏输入，
+    ///   竖屏下建出的仍是横屏虚拟屏、画面上下大黑边（真机已复现）；
+    /// - 长边等比钳制到 `1280...2560`（与 Rust 核心的长边上限一致），短边按原始长宽比等比缩放，
+    ///   两边就近对齐 8 像素，确保 NVENC / VideoToolbox YUV420 宏块零绿边。
     public static func alignedAdaptiveResolution(
         screenWidthPx: Int32,
         screenHeightPx: Int32
     ) -> (width: Int32, height: Int32) {
-        let rawLong = max(screenWidthPx, screenHeightPx)
+        let portrait = screenWidthPx < screenHeightPx
+        let rawLong = max(max(screenWidthPx, screenHeightPx), 1)
         let rawShort = max(min(screenWidthPx, screenHeightPx), 1)
 
-        var targetW = min(max(rawLong, 1280), 3840)
-        let aspect = Double(rawShort) / Double(max(rawLong, 1))
-        var targetH = Int32((Double(targetW) * aspect).rounded())
-        targetH = min(max(targetH, 720), 2160)
+        let targetLong = min(max(rawLong, 1280), 2560)
+        let targetShort = Int32(
+            (Double(targetLong) * Double(rawShort) / Double(rawLong)).rounded()
+        )
 
-        // 向下对齐 8 像素，确保 NVENC / VideoToolbox YUV420 宏块零绿边。
-        targetW = (targetW / 8) * 8
-        targetH = (targetH / 8) * 8
-        return (max(targetW, 800), max(targetH, 600))
+        // 就近对齐 8 像素（与 Android `alignToMultipleOf8` 一致），避免向下取整放大比例误差。
+        func align8(_ value: Int32) -> Int32 {
+            max(((value + 4) / 8) * 8, 8)
+        }
+        let alignedLong = align8(targetLong)
+        let alignedShort = align8(targetShort)
+        return portrait
+            ? (width: alignedShort, height: alignedLong)
+            : (width: alignedLong, height: alignedShort)
     }
 
     /// 根据当前设备物理屏幕最高刷新率（如 ProMotion 120Hz 或普通 60Hz）返回真实可选帧率档位，绝不虚标。

@@ -320,8 +320,22 @@ fn adaptive_virtual_display_respects_portrait_and_closes_rejection_and_reconnect
     };
     let existing_topology = vec![make_display(0, false), make_display(2, true)];
 
-    state.begin_request(req, Some(0), &existing_topology);
+    let seq = state.begin_request(req, Some(0), &existing_topology);
     assert!(state.enabled && state.pending_attach);
+    // 挂载完成前的中间拓扑只有先前已存在的虚拟屏时不得误切/清 pending，
+    // 否则真屏随后出现不再切屏、拒绝 ack 也无法回滚（开关假「开」）。
+    assert_eq!(
+        state.on_topology(&existing_topology),
+        AdaptiveTopologyAction::None
+    );
+    assert!(state.enabled && state.pending_attach);
+    // 旧尝试的超时不得误杀当前尝试；同序号超时必须回滚。
+    assert!(!state.on_attach_timeout(seq.wrapping_add(1)));
+    assert!(state.enabled && state.pending_attach);
+    assert!(state.on_attach_timeout(seq));
+    assert!(!state.enabled && !state.pending_attach);
+
+    state.begin_request(req, Some(0), &existing_topology);
     assert!(state.on_attach_rejected());
     assert!(!state.enabled && !state.pending_attach);
 
@@ -346,9 +360,13 @@ fn adaptive_virtual_display_respects_portrait_and_closes_rejection_and_reconnect
 
     state.arm_resync();
     let only_physical = vec![make_display(0, false)];
+    let reattach_seq = state.attach_seq.wrapping_add(1);
     assert_eq!(
         state.on_topology(&only_physical),
-        AdaptiveTopologyAction::Reattach(req)
+        AdaptiveTopologyAction::Reattach {
+            request: req,
+            seq: reattach_seq,
+        }
     );
     assert!(state.pending_attach);
 }

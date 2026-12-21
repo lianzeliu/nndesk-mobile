@@ -36,6 +36,12 @@ struct ControlCenterWindowFitSection: View {
         if !hostSupportsViewportFit {
             return "升级远端电脑至新版后可用"
         }
+        if !store.snapshot.grantedFullControl {
+            return "当前会话为只读观看授权，无法调整远端窗口"
+        }
+        if store.snapshot.interactionMode == .viewOnly {
+            return "当前处于观看模式，切换到操控模式后可用"
+        }
         if store.snapshot.mobileWindowFitUserOverridden {
             return "检测到远端电脑前有人手动调整窗口，已暂停自动适配"
         }
