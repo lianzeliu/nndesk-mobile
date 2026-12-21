@@ -123,8 +123,8 @@ fn pure_rust_opus_playback_jitter_ring_and_mic_uplink_roundtrip() {
     let mut stereo_enc = OpusAudioEncoder::new_system_stereo().expect("stereo enc");
     let mut opus_pkt = Vec::new();
 
-    // 推入 4 帧（40ms > 20ms 预缓冲门控）440Hz 双声道正弦波
-    for seq in 1..=4u32 {
+    // 推入 12 帧（120ms > 60ms 初始目标延迟）440Hz 双声道正弦波
+    for seq in 1..=12u32 {
         let mut pcm = Vec::with_capacity(OPUS_FRAME_SAMPLES_PER_CHANNEL * 2);
         for i in 0..OPUS_FRAME_SAMPLES_PER_CHANNEL {
             let phase = 2.0 * PI * 440.0 * ((seq as usize * 480 + i) as f32) / 48_000.0;
@@ -228,8 +228,8 @@ fn mono_opus_playback_pulls_tail_and_plc_via_pcm16_upmix() {
     let mut mono_enc = OpusAudioEncoder::new_microphone_mono().expect("mono enc");
     let mut opus_pkt = Vec::new();
 
-    // 推入 2 帧（20ms）440Hz 单声道 Opus：刚满抖动缓冲预缓冲水位，拉空环形缓冲后再拉取将触发 jitter_mono 尾帧/PLC 上混补偿
-    for seq in 1..=2u32 {
+    // 推入 12 帧（120ms > 60ms 初始目标延迟）440Hz 单声道 Opus
+    for seq in 1..=12u32 {
         let pcm: Vec<f32> = (0..OPUS_FRAME_SAMPLES_PER_CHANNEL)
             .map(|i| {
                 let phase = 2.0 * PI * 440.0 * ((seq as usize * 480 + i) as f32) / 48_000.0;
@@ -242,11 +242,11 @@ fn mono_opus_playback_pulls_tail_and_plc_via_pcm16_upmix() {
         audio.push_opus_packet(seq, 1, 10, &opus_pkt);
     }
 
-    // 一次性请求 3 帧（30ms = 1440 帧 = 2880 个双声道交错 i16 样本）：前 2 帧来自环形缓冲，第 3 帧触发单声道 PLC 补偿且左右声道对称
-    let mut out_i16 = vec![0i16; 2_880];
+    // 请求 13 帧：前 12 帧为解码音频，尾帧触发单声道 PLC 补偿且左右声道对称
+    let mut out_i16 = vec![0i16; 480 * 13 * 2];
     let pulled = audio.pull_playback_pcm16(&mut out_i16);
-    assert_eq!(pulled, 1_440);
-    let plc_tail = &out_i16[1_920..2_880];
+    assert_eq!(pulled, 480 * 13);
+    let plc_tail = &out_i16[480 * 12 * 2..];
     let plc_peak = plc_tail.iter().map(|s| s.unsigned_abs()).max().unwrap_or(0);
     assert!(
         plc_peak > 200,
@@ -318,7 +318,7 @@ fn muted_audio_engine_short_circuits_opus_decode_and_recovers_after_seq_jump() {
 
     // 2. 解除静音后即便序号跨越大段静音期（如 seq=5000..=5004），也必须立即锚定并恢复清晰波形
     audio.set_local_muted(false);
-    for seq in 5_000..=5_004u32 {
+    for seq in 5_000..=5_012u32 {
         let mut pcm = Vec::with_capacity(OPUS_FRAME_SAMPLES_PER_CHANNEL * 2);
         for i in 0..OPUS_FRAME_SAMPLES_PER_CHANNEL {
             let phase = 2.0 * PI * 440.0 * ((seq as usize * 480 + i) as f32) / 48_000.0;
@@ -397,4 +397,57 @@ fn telemetry_snapshot_preserves_honest_connecting_path_kind_even_with_nonzero_rt
     assert_eq!(relay_snap.path_kind, TransportPathKind::Relay);
     assert_eq!(relay_snap.rtt_ms, 42);
     assert_eq!(relay_snap.remote_addr.as_deref(), Some("relay.example.com"));
+}
+
+/// 推入一段 440Hz 双声道 Opus 并返回 iOS 平面拉取峰值（模拟 iOS 只拉环、不驱动 PLC 的路径）。
+fn push_sine_and_pull_peak(
+    audio: &MobileAudioEngine,
+    enc: &mut OpusAudioEncoder,
+    seqs: std::ops::RangeInclusive<u32>,
+) -> f32 {
+    let mut opus_pkt = Vec::new();
+    for seq in seqs {
+        let mut pcm = Vec::with_capacity(OPUS_FRAME_SAMPLES_PER_CHANNEL * 2);
+        for i in 0..OPUS_FRAME_SAMPLES_PER_CHANNEL {
+            let phase = 2.0 * PI * 440.0 * ((seq as usize * 480 + i) as f32) / 48_000.0;
+            let sample = phase.sin() * 0.65;
+            pcm.push(sample);
+            pcm.push(sample);
+        }
+        enc.encode_10ms_frame(&pcm, &mut opus_pkt).expect("encode");
+        audio.push_opus_packet(seq, 2, 10, &opus_pkt);
+    }
+    let mut left = vec![0.0_f32; 48_000];
+    let mut right = vec![0.0_f32; 48_000];
+    let popped = audio.pull_playback_f32_planar(&mut left, &mut right);
+    left[..popped]
+        .iter()
+        .map(|v| v.abs())
+        .fold(0.0_f32, f32::max)
+}
+
+#[test]
+fn audio_recovers_after_stall_seq_jump_without_reconnect() {
+    let audio = MobileAudioEngine::new();
+    let mut enc = OpusAudioEncoder::new_system_stereo().expect("stereo enc");
+    // 正常播放一段（超过 60ms 初始目标延迟起播）。
+    assert!(push_sine_and_pull_peak(&audio, &mut enc, 1..=12) > 0.2);
+    // 断流数秒：序号大幅前跳恢复。旧实现期望序号卡在断流前、后续包全积重排窗口，永久无声。
+    std::thread::sleep(Duration::from_millis(250));
+    let peak = push_sine_and_pull_peak(&audio, &mut enc, 500..=530);
+    assert!(
+        peak > 0.2,
+        "audio must recover after stall seq jump, peak={peak}"
+    );
+}
+
+#[test]
+fn audio_reset_playback_allows_seq_restart_from_zero() {
+    let audio = MobileAudioEngine::new();
+    let mut enc = OpusAudioEncoder::new_system_stereo().expect("stereo enc");
+    assert!(push_sine_and_pull_peak(&audio, &mut enc, 100..=115) > 0.2);
+    // 重连后被控端采集序号从 0 重启：不重置会被判短回跳永久丢弃。
+    audio.reset_playback();
+    let peak = push_sine_and_pull_peak(&audio, &mut enc, 0..=15);
+    assert!(peak > 0.2, "audio must play after seq restart, peak={peak}");
 }

@@ -39,6 +39,8 @@ struct PlaybackJitterPipeline {
     jitter_stereo: AdaptiveJitterBuffer,
     jitter_mono: AdaptiveJitterBuffer,
     active_channels: u8,
+    /// 上一包下行序号，用于识别断流后序号大幅跳变/采集重启并重新锚定抖动缓冲。
+    last_seq: Option<u32>,
     pop_scratch: Vec<f32>,
     upmix_scratch: Vec<f32>,
 }
@@ -77,6 +79,7 @@ impl MobileAudioEngine {
                 jitter_stereo: AdaptiveJitterBuffer::new(STREAM_AUDIO_SAMPLE_RATE, 2),
                 jitter_mono: AdaptiveJitterBuffer::new(STREAM_AUDIO_SAMPLE_RATE, 1),
                 active_channels: 2,
+                last_seq: None,
                 pop_scratch: vec![0.0; STEREO_10MS_SAMPLES],
                 upmix_scratch: Vec::with_capacity(STEREO_10MS_SAMPLES),
             }),
@@ -157,43 +160,116 @@ impl MobileAudioEngine {
         let frame_samples_per_ch =
             ((STREAM_AUDIO_SAMPLE_RATE as usize) * usize::from(frame_ms.max(5)) / 1000).max(240);
 
+        // 序号大幅跳变（断流数秒后恢复、被控端采集重启）：旧期望序号与新流相距
+        // 超过重排窗口，继续等 PLC 逐帧推进只会长时间无声。直接重置抖动缓冲
+        // 以当前包重新锚定（等同桌面端新 generation），小丢包仍走 PLC/FEC。
+        if let Some(last) = pipe.last_seq {
+            let delta = seq.wrapping_sub(last) as i32;
+            if delta != 1 && delta.unsigned_abs() > 64 {
+                pipe.jitter_stereo = AdaptiveJitterBuffer::new(STREAM_AUDIO_SAMPLE_RATE, 2);
+                pipe.jitter_mono = AdaptiveJitterBuffer::new(STREAM_AUDIO_SAMPLE_RATE, 1);
+                self.playback_ring.clear();
+            }
+        }
+        pipe.last_seq = Some(seq);
+
         if channels == 1 {
             pipe.active_channels = 1;
             let _ = pipe
                 .jitter_mono
                 .push_packet(seq, frame_ms, payload, &mut pipe.decoder_mono);
-            while pipe.jitter_mono.buffered_pcm_frames() >= frame_samples_per_ch {
-                pipe.pop_scratch.resize(frame_samples_per_ch, 0.0);
-                if pipe
-                    .jitter_mono
-                    .pop_samples(&mut pipe.pop_scratch, &mut pipe.decoder_mono)
-                    .is_err()
-                {
-                    break;
-                }
-                pipe.upmix_scratch.clear();
-                for &mono in &pipe.pop_scratch {
-                    pipe.upmix_scratch.push(mono);
-                    pipe.upmix_scratch.push(mono);
-                }
-                self.playback_ring.push_slice(&pipe.upmix_scratch);
-            }
+            self.drain_jitter_to_ring(pipe, 1, frame_samples_per_ch);
         } else {
             pipe.active_channels = 2;
             let _ =
                 pipe.jitter_stereo
                     .push_packet(seq, frame_ms, payload, &mut pipe.decoder_stereo);
-            while pipe.jitter_stereo.buffered_pcm_frames() >= frame_samples_per_ch {
-                let total = frame_samples_per_ch * 2;
-                pipe.pop_scratch.resize(total, 0.0);
-                if pipe
-                    .jitter_stereo
-                    .pop_samples(&mut pipe.pop_scratch, &mut pipe.decoder_stereo)
-                    .is_err()
-                {
-                    break;
+            self.drain_jitter_to_ring(pipe, 2, frame_samples_per_ch);
+        }
+    }
+
+    /// 重连/新代次时彻底重置播放管线：被控端采集序号从 0 重启，旧抖动缓冲的期望序号
+    /// 会把新流整段判为迟到/短回跳永久丢弃（连上没声音）；同时清空播放环残留旧声。
+    pub fn reset_playback(&self) {
+        let mut guard = self.playback.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(pipe) = guard.as_mut() {
+            pipe.jitter_stereo = AdaptiveJitterBuffer::new(STREAM_AUDIO_SAMPLE_RATE, 2);
+            pipe.jitter_mono = AdaptiveJitterBuffer::new(STREAM_AUDIO_SAMPLE_RATE, 1);
+            pipe.last_seq = None;
+        }
+        self.playback_ring.clear();
+    }
+
+    /// 把抖动缓冲中可播放帧泵入播放环，并驱动丢包恢复：
+    /// 期望包丢失、后续包积在重排窗口时，已解码 PCM 为空，单靠「有 PCM 才弹出」
+    /// 期望序号永不推进（断流恢复后永久无声，iOS 拉取路径不驱动 PLC 尤甚）。
+    /// 这里用真实时钟 `pop_available` 有界推进：截止时间已过则 PLC 补帧推进序号，
+    /// 连续 PLC 耗尽进入持续欠载后，下一包到达即对齐新序号恢复。
+    fn drain_jitter_to_ring(
+        &self,
+        pipe: &mut PlaybackJitterPipeline,
+        channels: usize,
+        frame_samples_per_ch: usize,
+    ) {
+        // 单包到达最多推进 4 帧（40ms），避免恢复瞬间把大量 PLC/静音灌满播放环增加延迟。
+        for _ in 0..4 {
+            let (buffered, total, playing, target) = if channels == 1 {
+                (
+                    pipe.jitter_mono.buffered_pcm_frames(),
+                    pipe.jitter_mono.total_queued_frames(),
+                    pipe.jitter_mono.is_playing(),
+                    pipe.jitter_mono.target_delay_frames(),
+                )
+            } else {
+                (
+                    pipe.jitter_stereo.buffered_pcm_frames(),
+                    pipe.jitter_stereo.total_queued_frames(),
+                    pipe.jitter_stereo.is_playing(),
+                    pipe.jitter_stereo.target_delay_frames(),
+                )
+            };
+            let gap_behind_missing_packet = total > buffered;
+            if buffered < frame_samples_per_ch
+                && !(gap_behind_missing_packet && (playing || total >= target))
+            {
+                break;
+            }
+            let total_samples = frame_samples_per_ch * channels;
+            pipe.pop_scratch.resize(total_samples, 0.0);
+            // 已解码 PCM 在手时直接弹出（突发到达不被真实时钟起播门控误伤）；
+            // 缺包恢复才用真实时钟判断播放截止时间是否已过，避免提前 PLC 误杀迟到包。
+            let produced = if buffered >= frame_samples_per_ch {
+                let r = if channels == 1 {
+                    pipe.jitter_mono
+                        .pop_samples(&mut pipe.pop_scratch, &mut pipe.decoder_mono)
+                } else {
+                    pipe.jitter_stereo
+                        .pop_samples(&mut pipe.pop_scratch, &mut pipe.decoder_stereo)
+                };
+                r.map(|()| frame_samples_per_ch)
+            } else if channels == 1 {
+                pipe.jitter_mono
+                    .pop_available(&mut pipe.pop_scratch, &mut pipe.decoder_mono)
+            } else {
+                pipe.jitter_stereo
+                    .pop_available(&mut pipe.pop_scratch, &mut pipe.decoder_stereo)
+            };
+            let Ok(produced_frames) = produced else { break };
+            if produced_frames == 0 {
+                // 尚未到播放截止时间：等待后续包/下一次到达再推进，不灌静音占环。
+                break;
+            }
+            let produced_samples = (produced_frames * channels).min(total_samples);
+            if channels == 1 {
+                pipe.upmix_scratch.clear();
+                for &mono in &pipe.pop_scratch[..produced_samples] {
+                    pipe.upmix_scratch.push(mono);
+                    pipe.upmix_scratch.push(mono);
                 }
-                self.playback_ring.push_slice(&pipe.pop_scratch);
+                self.playback_ring.push_slice(&pipe.upmix_scratch);
+            } else {
+                self.playback_ring
+                    .push_slice(&pipe.pop_scratch[..produced_samples]);
             }
         }
     }

@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use nndesk_application::ViewerCursorCoordinator;
+use nndesk_application::{AppError, ViewerCursorCoordinator};
 use nndesk_domain::{CursorCaptureMode, CursorPresentation, SessionGeneration, compute_rtt_stats};
 use nndesk_protocol::{
     ClipboardPayload, ControlMessage, CursorBitmap, CursorPresentationUpdate, CursorShapeUpdate,
@@ -640,6 +640,9 @@ async fn run_datagram_and_ping_pump(
                         }
                     }
                     Ok(Some(_)) => {}
+                    // 单包协议解码失败只跳过该包（与桌面端一致）：旧实现直接 break，
+                    // 音频与遥测泵永久死亡，表现为连上没声音/断流后声音不恢复。
+                    Err(AppError::Protocol(_)) => {}
                     Ok(None) | Err(_) => break,
                 }
             }

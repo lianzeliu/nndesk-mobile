@@ -326,6 +326,8 @@ impl MobileRemoteSession {
         self.service_takeover_reconnecting
             .store(false, Ordering::Release);
         self.service_takeover_attempt.store(0, Ordering::Release);
+        // 新代次被控端音频序号从 0 重启，旧抖动缓冲会把新流判迟到永久丢弃，必须重置。
+        self.media_engine.audio().reset_playback();
         if let Some(neg) = &reconnected.negotiated {
             self.media_engine
                 .update_stream_params(neg.selected_codec, neg.width, neg.height);

@@ -30,6 +30,8 @@ public final class SampleBufferVideoRendererEngine: VideoRendererEngineProtocol,
     private let stateLock = NSLock()
     private var pendingFrames: [EncodedVideoFramePacket] = []
     private var drainScheduled: Bool = false
+    /// 渲染器背压重试是否已排期，避免重复定时器堆积。
+    private var backpressureRetryScheduled: Bool = false
     private var isSuspended: Bool = false
     private var awaitingKeyframe: Bool = true
     private var countRendered: UInt64 = 0
@@ -375,6 +377,36 @@ public final class SampleBufferVideoRendererEngine: VideoRendererEngineProtocol,
 
             #if canImport(AVFoundation) && canImport(VideoToolbox) && canImport(CoreMedia)
             let submission = submitConvertedFrameToAppleRenderer(frame: frame, converted: converted)
+            if submission.backpressure {
+                // 渲染器队列满是正常背压、不是解码失败：帧放回队首稍后重试，
+                // 绝不置 awaitingKeyframe 等关键帧（旧实现每逢突发就断流数秒等 IDR）。
+                stateLock.lock()
+                if !isSuspended {
+                    pendingFrames.insert(frame, at: 0)
+                }
+                let shouldScheduleRetry = !backpressureRetryScheduled && !isSuspended
+                if shouldScheduleRetry {
+                    backpressureRetryScheduled = true
+                }
+                drainScheduled = false
+                stateLock.unlock()
+                if shouldScheduleRetry {
+                    decodeQueue.asyncAfter(deadline: .now() + 0.008) { [weak self] in
+                        guard let self else { return }
+                        self.stateLock.lock()
+                        self.backpressureRetryScheduled = false
+                        let shouldDrain = !self.drainScheduled && !self.pendingFrames.isEmpty && !self.isSuspended
+                        if shouldDrain {
+                            self.drainScheduled = true
+                        }
+                        self.stateLock.unlock()
+                        if shouldDrain {
+                            self.drainPendingFramesOnSerialQueue()
+                        }
+                    }
+                }
+                return
+            }
             stateLock.lock()
             #if DEBUG
             latestConvertedOutput = converted
@@ -600,7 +632,7 @@ public final class SampleBufferVideoRendererEngine: VideoRendererEngineProtocol,
     private func submitConvertedFrameToAppleRenderer(
         frame: EncodedVideoFramePacket,
         converted: AnnexBConversionOutput
-    ) -> (accepted: Bool, enqueued: Bool, presentationGeneration: UInt64) {
+    ) -> (accepted: Bool, enqueued: Bool, presentationGeneration: UInt64, backpressure: Bool) {
         stateLock.lock()
         let activeRenderer = videoRenderer
         var presentationGeneration = presentationTracker.generation
@@ -609,7 +641,7 @@ public final class SampleBufferVideoRendererEngine: VideoRendererEngineProtocol,
 
         if converted.formatDescriptionChanged || formatDesc == nil {
             guard let rebuilt = Self.createVideoFormatDescription(from: converted.parameterSets) else {
-                return (accepted: false, enqueued: false, presentationGeneration: presentationGeneration)
+                return (accepted: false, enqueued: false, presentationGeneration: presentationGeneration, backpressure: false)
             }
             formatDesc = rebuilt
             let dims = CMVideoFormatDescriptionGetDimensions(rebuilt)
@@ -634,12 +666,12 @@ public final class SampleBufferVideoRendererEngine: VideoRendererEngineProtocol,
                   isSyncFrame: converted.containsKeyframeNal || frame.isKeyframe
               )
         else {
-            return (accepted: false, enqueued: false, presentationGeneration: presentationGeneration)
+            return (accepted: false, enqueued: false, presentationGeneration: presentationGeneration, backpressure: false)
         }
 
         // 无头单测可继续验证样例构造，但没有实际输出，绝不能冒充呈现回执。
         guard let renderer = activeRenderer else {
-            return (accepted: true, enqueued: false, presentationGeneration: presentationGeneration)
+            return (accepted: true, enqueued: false, presentationGeneration: presentationGeneration, backpressure: false)
         }
 
         if renderer.status == .failed || renderer.requiresFlushToResumeDecoding {
@@ -648,7 +680,7 @@ public final class SampleBufferVideoRendererEngine: VideoRendererEngineProtocol,
             // flush 后只允许当前关键帧继续，且必须重新获得当前代次与回调使能位。
             let isSync = converted.containsKeyframeNal || frame.isKeyframe
             guard isSync, renderer.status != .failed, renderer.isReadyForMoreMediaData else {
-                return (accepted: false, enqueued: false, presentationGeneration: presentationGeneration)
+                return (accepted: false, enqueued: false, presentationGeneration: presentationGeneration, backpressure: false)
             }
             stateLock.lock()
             presentationCallbacksEnabled = videoRenderer === renderer
@@ -658,7 +690,7 @@ public final class SampleBufferVideoRendererEngine: VideoRendererEngineProtocol,
             stateLock.unlock()
         }
         guard renderer.isReadyForMoreMediaData else {
-            return (accepted: false, enqueued: false, presentationGeneration: presentationGeneration)
+            return (accepted: false, enqueued: false, presentationGeneration: presentationGeneration, backpressure: true)
         }
         stateLock.lock()
         let generationIsCurrent = presentationCallbacksEnabled
@@ -670,7 +702,7 @@ public final class SampleBufferVideoRendererEngine: VideoRendererEngineProtocol,
         }
         stateLock.unlock()
         guard generationIsCurrent else {
-            return (accepted: false, enqueued: false, presentationGeneration: presentationGeneration)
+            return (accepted: false, enqueued: false, presentationGeneration: presentationGeneration, backpressure: false)
         }
         renderer.enqueue(sampleBuffer)
         let accepted = renderer.status != .failed
@@ -678,7 +710,7 @@ public final class SampleBufferVideoRendererEngine: VideoRendererEngineProtocol,
             _ = invalidatePresentationProgress()
         }
         // 即使 accepted，也只返回 enqueued；真正的 emitted 由 acknowledgePresentation 决定。
-        return (accepted: accepted, enqueued: accepted, presentationGeneration: presentationGeneration)
+        return (accepted: accepted, enqueued: accepted, presentationGeneration: presentationGeneration, backpressure: false)
     }
     #endif
 }
