@@ -50,6 +50,21 @@ impl MobileCoreRuntime {
                     .diagnostics
                     .record("network", format!("切网重绑端点异常：{err}"));
             }
+            // 重绑后本机直连地址已变：已登录则立即同步一次，把新地址上报
+            // 服务端并刷新主机列表，否则对端仍按旧地址找本机。
+            if rt_clone.account.snapshot().signed_in {
+                let dev_name = rt_clone.current_device_name();
+                let local_addr = rt_clone.transport_hub.local_peer_address();
+                if let Err(err) = rt_clone
+                    .account
+                    .sync_devices_internal(&dev_name, &local_addr)
+                    .await
+                {
+                    rt_clone
+                        .diagnostics
+                        .record("network", format!("切网后账号同步异常：{err}"));
+                }
+            }
             for sess in rt_clone.live_sessions() {
                 let _ = sess.trigger_network_reconnect().await;
             }

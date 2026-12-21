@@ -77,8 +77,40 @@ public final class IosNetworkPathObserver: NetworkPathObserverProtocol, @uncheck
         case .requiresConnection: "req"
         @unknown default: "other"
         }
-        let interfaces = path.availableInterfaces.map(\.name).joined(separator: ",")
-        return "\(statusText):\(interfaces):exp=\(path.isExpensive)"
+        let interfaces = path.availableInterfaces
+            .map { "\($0.name)/\($0.type)" }
+            .joined(separator: ",")
+        // 换 Wi-Fi 前后接口名同为 en0、状态同为 satisfied，只看接口名会判定
+        // 「没变化」而不重绑，旧 UDP 套接字绑在旧地址上连不上同内网机器。
+        // 签名必须带网关与本机地址，地址一变就触发核心重绑。
+        let gateways = path.gateways.map { "\($0)" }.joined(separator: ",")
+        return "\(statusText):\(interfaces):gw=\(gateways):addrs=\(localAddressSignature()):exp=\(path.isExpensive)"
+    }
+
+    /// 枚举本机非回环接口地址（IPv4/IPv6）拼签名，DHCP 换址即可被发现。
+    private static func localAddressSignature() -> String {
+        var head: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&head) == 0, let first = head else { return "" }
+        defer { freeifaddrs(head) }
+        var parts: [String] = []
+        var cursor: UnsafeMutablePointer<ifaddrs>? = first
+        while let entry = cursor {
+            defer { cursor = entry.pointee.ifa_next }
+            guard let addr = entry.pointee.ifa_addr else { continue }
+            let family = addr.pointee.sa_family
+            guard family == sa_family_t(AF_INET) || family == sa_family_t(AF_INET6) else { continue }
+            let flags = Int32(entry.pointee.ifa_flags)
+            guard flags & IFF_UP != 0, flags & IFF_LOOPBACK == 0 else { continue }
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            let len = socklen_t(family == sa_family_t(AF_INET)
+                ? MemoryLayout<sockaddr_in>.size
+                : MemoryLayout<sockaddr_in6>.size)
+            guard getnameinfo(addr, len, &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0
+            else { continue }
+            let name = String(cString: entry.pointee.ifa_name)
+            parts.append("\(name)=\(String(cString: host))")
+        }
+        return parts.sorted().joined(separator: ",")
     }
     #endif
 }

@@ -92,10 +92,18 @@ class NetworkChangeMonitor(
         val hasWifi = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
         val hasCell = caps?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
         val hasEth = caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true
-        val iface = linkProps?.interfaceName.orEmpty()
+        // onAvailable/onCapabilitiesChanged 不带 LinkProperties，主动补查，
+        // 否则签名里 iface 时有时无会误判变化；地址/网关进签名才能发现
+        // 同一 Wi-Fi 重连换 IP 这类 networkHandle 不变的切换。
+        val props = linkProps ?: connectivityManager?.getLinkProperties(network)
+        val iface = props?.interfaceName.orEmpty()
+        val addrs = props?.linkAddresses?.map { it.toString() }?.sorted()?.joinToString(",").orEmpty()
+        val gateways = props?.routes?.mapNotNull { it.gateway?.hostAddress }?.sorted()
+            ?.joinToString(",").orEmpty()
         _wifiConnected.value = hasWifi
 
-        val signature = "${network.networkHandle}|w=$hasWifi|c=$hasCell|e=$hasEth|if=$iface"
+        val signature =
+            "${network.networkHandle}|w=$hasWifi|c=$hasCell|e=$hasEth|if=$iface|addrs=$addrs|gw=$gateways"
         val previous = lastSignature
         lastSignature = signature
         if (previous.isNotEmpty() && previous != signature) {
