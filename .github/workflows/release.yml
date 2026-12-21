@@ -129,7 +129,7 @@ jobs:
       - name: Checkout companion nndesk shared crates
         uses: actions/checkout@v4
         with:
-          repository: kongweiguang/nndesk
+          repository: lianzeliu/nndesk
           ref: ${{ needs.preflight.outputs.nndesk_ref }}
           path: nndesk
 
@@ -286,7 +286,7 @@ jobs:
       - name: Checkout companion nndesk shared crates
         uses: actions/checkout@v4
         with:
-          repository: kongweiguang/nndesk
+          repository: lianzeliu/nndesk
           ref: ${{ needs.preflight.outputs.nndesk_ref }}
           path: nndesk
 
