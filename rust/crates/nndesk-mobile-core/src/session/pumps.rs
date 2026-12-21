@@ -586,15 +586,31 @@ async fn handle_inbound_control(
     }
 }
 
+/// 视频会话期间 `TelemetryPing` 的上行节拍（50ms）。
+///
+/// 背景：Android 手机在无上行流量约 0.2–0.5s 后进入 Wi-Fi PS/Doze，而 PC→手机的下行包
+/// 只在 AP 的 DTIM 缓存，不会让射频退出省电。2026-12-20 同一局域网实测空闲手机 ICMP：
+/// P50 `最短 3ms / 最长 160ms`、vivo `最短 1ms / 最长 1096ms / 80% 丢包`；
+/// 手机以 5Hz（200ms 间隔）持续上行后，vivo 恢复为 `2–6ms / 0% 丢包`。
+/// 50ms 节拍约 20 包/秒、每包数十字节，同时提供 20Hz 的 RTT 采样。
+const TELEMETRY_PING_PERIOD: Duration = Duration::from_millis(50);
+/// 遥测快照仍按 1s 聚合刷新，避免 20Hz 节拍重复加锁与 UI 抖动。
+const TELEMETRY_REFRESH_TICKS: u32 = 20;
+
 async fn run_datagram_and_ping_pump(
     session: Arc<MobileRemoteSession>,
     transport: Arc<dyn nndesk_application::ports::transport::PeerTransport>,
     generation: SessionGeneration,
     cancel: CancellationToken,
 ) {
-    let mut ping_ticker = tokio::time::interval(Duration::from_secs(1));
+    let mut ping_ticker = tokio::time::interval(TELEMETRY_PING_PERIOD);
     ping_ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut ping_seq = 1u64;
+    let mut refresh_ticks = 0u32;
+    // 3 样本中位数：单次 Wi-Fi 脉冲不直接跳上 UI。
+    let mut rtt_ring = [0u32; 3];
+    let mut rtt_len = 0usize;
+    let mut rtt_idx = 0usize;
 
     loop {
         while let Some(mic_pkt) = session.media_engine.audio().pop_outbound_mic_datagram() {
@@ -614,7 +630,11 @@ async fn run_datagram_and_ping_pump(
                     client_ts_us: ts,
                 }).await;
                 ping_seq = ping_seq.wrapping_add(1);
-                refresh_session_telemetry(&session, &transport, generation);
+                refresh_ticks = refresh_ticks.wrapping_add(1);
+                if refresh_ticks >= TELEMETRY_REFRESH_TICKS {
+                    refresh_ticks = 0;
+                    refresh_session_telemetry(&session, &transport, generation);
+                }
             }
             dgram = transport.recv_datagram() => {
                 match dgram {
@@ -624,7 +644,13 @@ async fn run_datagram_and_ping_pump(
                     Ok(Some(DatagramPacket::TelemetryPong { client_ts_us, host_encode_us, .. })) => {
                         let now_us = now_unix_micros();
                         let rtt_ms = (now_us.saturating_sub(client_ts_us) / 1_000) as u32;
-                        session.latest_rtt_ms.store(rtt_ms, Ordering::Relaxed);
+                        rtt_ring[rtt_idx] = rtt_ms;
+                        rtt_idx = (rtt_idx + 1) % rtt_ring.len();
+                        if rtt_len < rtt_ring.len() {
+                            rtt_len += 1;
+                        }
+                        let display_rtt_ms = median_rtt_ms(&rtt_ring[..rtt_len], rtt_ms);
+                        session.latest_rtt_ms.store(display_rtt_ms, Ordering::Relaxed);
                         {
                             let mut hist = session.rtt_history_ms.lock().unwrap_or_else(|p| p.into_inner());
                             if hist.len() >= 16 {
@@ -808,4 +834,38 @@ fn now_unix_micros() -> u64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_micros().min(u128::from(u64::MAX)) as u64)
         .unwrap_or(0)
+}
+
+/// 返回最近 RTT 样本的中位数；样本不足时取单值或均值。
+fn median_rtt_ms(samples: &[u32], fallback: u32) -> u32 {
+    match samples {
+        [] => fallback,
+        [only] => *only,
+        [a, b] => (a + b) / 2,
+        _ => {
+            let mut sorted = [samples[0], samples[1], samples[2]];
+            sorted.sort_unstable();
+            sorted[1]
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::median_rtt_ms;
+
+    #[test]
+    fn median_uses_single_value_when_one_sample() {
+        assert_eq!(median_rtt_ms(&[7], 0), 7);
+    }
+
+    #[test]
+    fn median_averages_two_samples() {
+        assert_eq!(median_rtt_ms(&[4, 8], 0), 6);
+    }
+
+    #[test]
+    fn median_ignores_single_spike() {
+        assert_eq!(median_rtt_ms(&[3, 180, 4], 0), 4);
+    }
 }
