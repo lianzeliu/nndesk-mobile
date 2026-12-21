@@ -349,7 +349,7 @@ impl MobileRemoteSession {
             let _ = self
                 .orchestrator
                 .send_peer_capabilities_ext(
-                    crate::runtime::diagnostics::mobile_viewer_capabilities_ext(),
+                    crate::runtime::control_rpc::mobile_viewer_capabilities_ext(),
                 )
                 .await;
         }

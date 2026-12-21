@@ -60,7 +60,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nndesk.mobile.bridge.ConnectSessionParams
 import com.nndesk.mobile.bridge.ConsoleBridge
 import com.nndesk.mobile.bridge.DiscoverySourceUi
-import com.nndesk.mobile.bridge.DeviceAppsSectionUi
 import com.nndesk.mobile.theme.NnDeskTheme
 import com.nndesk.mobile.ui.components.NnDeskBrandMark
 import com.nndesk.mobile.ui.components.StableTopBanner
@@ -130,12 +129,9 @@ fun ConsoleRootScreen(
             modifier = Modifier.fillMaxSize(),
         ) { activeDetail ->
             if (activeDetail != null) {
-                val appsKey = activeDetail.endpointId.trim().lowercase()
-                val credentialKey = activeDetail.deviceId to appsKey
-                val appsSection = state.deviceApps[appsKey] ?: DeviceAppsSectionUi()
+                val credentialKey = activeDetail.deviceId to activeDetail.endpointId.trim().lowercase()
                 DeviceDetailScreen(
                     device = activeDetail,
-                    appsSection = appsSection,
                     activeSessionPeerName = state.activeSessionPeerName,
                     activeSessionEndpointId = state.activeSessionEndpointId,
                     cachedCredential = cachedDeviceCredentials[credentialKey],
@@ -145,7 +141,7 @@ fun ConsoleRootScreen(
                     },
                     bridge = bridge,
                     onBack = { selectedDetailDeviceId = null },
-                    onEnterDesktop = { mode, launchApp, pinOrPassword ->
+                    onEnterDesktop = { mode, pinOrPassword ->
                         onNavigateToSession(
                             ConnectSessionParams(
                                 targetTicketOrEndpoint = activeDetail.endpointId,
@@ -153,7 +149,6 @@ fun ConsoleRootScreen(
                                 deviceId = activeDetail.deviceId,
                                 displayNameHint = activeDetail.name,
                                 initialMode = mode,
-                                initialLaunchApp = launchApp,
                             ),
                         )
                     },

@@ -283,9 +283,9 @@ final class StoresAndRustBridgeTests: XCTestCase {
         XCTAssertTrue(container.portForwardStore.tunnels.isEmpty)
     }
 
-    /// 验证带空格/连字符 PIN 清洗与快速启动单连接闭环（失败留当前页，成功复用会话句柄并弹成功 Toast）。
+    /// 验证带空格/连字符 PIN 清洗与进入桌面建连闭环（失败清凭据，成功进远控会话）。
     @MainActor
-    func testCredentialNormalizationAndQuickLaunchSingleSessionClosedLoop() async throws {
+    func testCredentialNormalizationAndEnterDesktopClosedLoop() async throws {
         XCTAssertEqual(
             ConnectionAuthKind.resolve(sameAccountTrusted: true, rawCredential: "847 291").kind,
             .trustedPeer
@@ -320,25 +320,20 @@ final class StoresAndRustBridgeTests: XCTestCase {
         XCTAssertEqual(assistReq.authKind, .temporaryPin)
         XCTAssertEqual(assistReq.credential, "847291")
 
-        // 快速启动：建连失败时必须留在详情页且不发起 launchRemoteApp
+        // 进入桌面：建连失败时清除已拒绝凭据且不留下活跃会话
         container.openDeviceDetail(deviceId: untrustedDev.deviceId)
         container.consoleStore.deviceAuthorization.remember("847 291", for: untrustedDev)
         mockBackend.failNextSessionConnectError = "验证码错误"
-        let app = RemoteAppItem(name: "Blender", executablePath: "C:\\Blender\\blender.exe")
-        await container.launchQuickAppAndEnterSession(app, on: untrustedDev, credential: "847 291")
-        XCTAssertEqual(container.activeRoute, .deviceDetail(deviceId: untrustedDev.deviceId))
-        XCTAssertNil(mockBackend.lastLaunchedApp)
+        await container.startDeviceSession(untrustedDev, credential: "847 291")
+        XCTAssertFalse(container.hasActiveSession)
         XCTAssertNil(container.consoleStore.deviceAuthorization.credential(for: untrustedDev, activeSession: false))
 
-        // 快速启动：建连成功时复用同一会话 activeSessionHandle 单连接启动并弹出成功 Toast
+        // 进入桌面：建连成功进远控会话，PIN 已清洗为紧凑 6 位
         mockBackend.failNextSessionConnectError = nil
-        await container.launchQuickAppAndEnterSession(app, on: untrustedDev, credential: "847 291")
+        await container.startDeviceSession(untrustedDev, credential: "847 291")
         XCTAssertEqual(container.activeRoute, .remoteSession)
         XCTAssertEqual(mockBackend.lastConnectRequest?.authKind, .temporaryPin)
         XCTAssertEqual(mockBackend.lastConnectRequest?.credential, "847291")
-        XCTAssertEqual(mockBackend.lastLaunchedAppTarget?.activeSessionHandle, 1001)
-        XCTAssertEqual(mockBackend.lastLaunchedApp?.name, "Blender")
-        XCTAssertEqual(container.toast?.text, "已为您在远端启动「Blender」")
     }
 
     /// 验证观看模式双向锁、大小写无关 `endpointId` 恢复操控、空剪贴板提示与多分块流式文件拷贝。

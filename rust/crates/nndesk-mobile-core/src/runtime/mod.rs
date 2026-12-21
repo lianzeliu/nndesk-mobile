@@ -5,8 +5,6 @@
 
 pub mod bootstrap;
 pub mod control_rpc;
-pub mod diagnostics;
-pub mod diagnostics_local;
 pub mod helpers;
 pub mod lightweight_pool;
 mod lightweight_pump;
@@ -35,10 +33,9 @@ use crate::{
     },
     types::{
         MobileAccountSnapshot, MobileConnectRequest, MobileDeviceItem, MobileDeviceOs,
-        MobileLinkDiagnosis, MobileLocalPortCheck, MobileMasterKeyProvider,
-        MobileParsedAssistInput, MobilePortForwardListener, MobileRecentPeer, MobileRemoteAppItem,
-        MobileRuntimeConfig, MobileServerProbe, MobileSessionListener, MobileSettings,
-        MobileToolTarget, MobileTransferListener,
+        MobileLocalPortCheck, MobileMasterKeyProvider, MobileParsedAssistInput,
+        MobilePortForwardListener, MobileRecentPeer, MobileRuntimeConfig, MobileServerProbe,
+        MobileSessionListener, MobileSettings, MobileToolTarget, MobileTransferListener,
     },
 };
 
@@ -301,67 +298,6 @@ impl MobileCoreRuntime {
                 Ok::<_, MobileError>(())
             })
             .await;
-    }
-
-    /// 枚举目标电脑已安装桌面应用列表（自动优先复用活跃远控会话，否则建立免视频 Plane 0 轻量连接）。
-    pub async fn list_remote_apps(
-        self: Arc<Self>,
-        target: MobileToolTarget,
-    ) -> Result<Vec<MobileRemoteAppItem>, MobileError> {
-        let rt = Arc::clone(&self);
-        self.spawn_on_tokio(async move { rt.list_remote_apps_inner(&target).await })
-            .await
-    }
-
-    /// 枚举目标电脑增强应用目录（V2：含英文名、运行态与可见窗口标题，运行中置顶；旧版被控端自动平滑降级 V1）。
-    pub async fn list_remote_apps_v2(
-        self: Arc<Self>,
-        target: MobileToolTarget,
-    ) -> Result<Vec<MobileRemoteAppItem>, MobileError> {
-        let rt = Arc::clone(&self);
-        self.spawn_on_tokio(async move { rt.list_remote_apps_v2_inner(&target).await })
-            .await
-    }
-
-    /// 针对指定活跃远控会话句柄执行 1.5s 无感白话链路诊断，返回 8 分支归因、直连规则与 AI 排障提示词。
-    pub async fn diagnose_session_link(
-        self: Arc<Self>,
-        session_handle: i64,
-    ) -> Result<MobileLinkDiagnosis, MobileError> {
-        let rt = Arc::clone(&self);
-        self.spawn_on_tokio(async move {
-            rt.diagnose_session_link_by_handle_inner(session_handle)
-                .await
-        })
-        .await
-    }
-
-    /// 针对指定远端设备执行 1.5s 无感白话链路诊断（优先复用活跃会话，否则走免视频轻量连接）。
-    pub async fn diagnose_device_link(
-        self: Arc<Self>,
-        target: MobileToolTarget,
-    ) -> Result<MobileLinkDiagnosis, MobileError> {
-        let rt = Arc::clone(&self);
-        self.spawn_on_tokio(async move { rt.diagnose_device_link_inner(&target).await })
-            .await
-    }
-
-    /// 面向「我的」页的无目标本机网络环境体检（无需远端凭据即可检测本机 NAT/IPv6/TUN/代理并生成规则与 AI 提示词）。
-    pub async fn diagnose_local_link(self: Arc<Self>) -> Result<MobileLinkDiagnosis, MobileError> {
-        let rt = Arc::clone(&self);
-        self.spawn_on_tokio(async move { rt.diagnose_local_link_inner().await })
-            .await
-    }
-
-    /// 一键拉起目标电脑上的指定桌面应用（支持设备详情页免视频预拉起或活跃会话内启动）。
-    pub async fn launch_remote_app(
-        self: Arc<Self>,
-        target: MobileToolTarget,
-        app: MobileRemoteAppItem,
-    ) -> Result<(), MobileError> {
-        let rt = Arc::clone(&self);
-        self.spawn_on_tokio(async move { rt.launch_remote_app_inner(&target, app).await })
-            .await
     }
 
     /// 检测手机本地 `127.0.0.1:<preferred_port>` 是否可绑定监听，并自动推荐可用空闲端口。

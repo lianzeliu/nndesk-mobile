@@ -43,10 +43,10 @@ import com.nndesk.mobile.ui.components.OutlineActionButton
 import com.nndesk.mobile.ui.components.PrimaryActionButton
 
 /**
- * 设备详情「常用应用」非同账号/无缓存凭据设备的密码/验证码输入底部抽屉。
+ * 设备详情非同账号/无缓存凭据设备的密码/验证码输入底部抽屉。
  *
- * 设计原因：非同账号且尚无缓存凭据或活跃复用会话时，点击应用不能盲发空密码走免密握手；
- * 通过底部抽屉引导用户输入 6 位临时验证码或无人值守密码，提交后携带凭据建连并直接拉起目标应用。
+ * 设计原因：非同账号且尚无缓存凭据或活跃复用会话时，远端操作不能盲发空密码走免密握手；
+ * 通过底部抽屉引导用户输入 6 位临时验证码或无人值守密码，提交后携带凭据执行目标操作。
  * 约束与取舍：
  * - 输入框采用等宽字体并支持明暗文一键显隐切换，切换热区与底部操作按钮均满足 `>= 48.dp` 触控底线；
  * - 凭据仅在当前进程内存会话级缓存（不落明文 SharedPreferences），避免持久化敏感口令风险；
@@ -54,11 +54,10 @@ import com.nndesk.mobile.ui.components.PrimaryActionButton
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun QuickLaunchCredentialSheet(
+internal fun DeviceCredentialSheet(
     deviceName: String,
-    appName: String,
     initialCredential: String = "",
-    actionTitle: String = "连接并启动",
+    actionTitle: String = "连接远程桌面",
     legacyServerMode: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (credential: String) -> Unit,
@@ -67,7 +66,7 @@ internal fun QuickLaunchCredentialSheet(
     val spacing = NnDeskTheme.spacing
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    var credentialDraft by rememberSaveable(deviceName, appName) {
+    var credentialDraft by rememberSaveable(deviceName) {
         mutableStateOf(initialCredential)
     }
     var showPlainText by rememberSaveable { mutableStateOf(false) }
@@ -99,8 +98,6 @@ internal fun QuickLaunchCredentialSheet(
                 Text(
                     text = if (legacyServerMode) {
                         "当前自建服务端版本偏旧，暂不支持同账号免密直连。请先输入「$deviceName」的 6 位临时验证码或无人值守密码以继续（升级服务端至 v0.1.1+ 后可免密）。"
-                    } else if (appName.isNotBlank()) {
-                        "「$deviceName」非同账号免密设备，请输入 6 位临时验证码或无人值守密码以连接并启动「$appName」。"
                     } else {
                         "「$deviceName」非同账号免密设备，请输入 6 位临时验证码或无人值守密码以继续。"
                     },

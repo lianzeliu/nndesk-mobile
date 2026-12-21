@@ -1,8 +1,6 @@
 // @author kongweiguang
 package com.nndesk.mobile.bridge
 
-import com.nndesk.mobile.bridge.RustCoreMappers.toCoreApp
-import com.nndesk.mobile.bridge.RustCoreMappers.toUiApp
 import com.nndesk.mobile.bridge.RustCoreMappers.toUiCheck
 import com.nndesk.mobile.bridge.RustCoreMappers.toUiTunnel
 import com.nndesk.mobile.core.MobileAuthKind
@@ -10,7 +8,6 @@ import com.nndesk.mobile.core.MobileException
 import com.nndesk.mobile.core.MobileLocalPortCheck
 import com.nndesk.mobile.core.MobilePortForwardTunnel
 import com.nndesk.mobile.core.MobilePortTunnelState
-import com.nndesk.mobile.core.MobileRemoteAppItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -33,18 +30,7 @@ class RustCoreMappersTest {
     }
 
     @Test
-    fun `maps MobileRemoteAppItem and MobilePortForwardTunnel cleanly between UniFFI and UI`() {
-        val coreApp = MobileRemoteAppItem(
-            name = "Windows PowerShell",
-            executablePath = "C:\\Program Files\\PowerShell\\7\\pwsh.exe",
-            iconKey = "terminal",
-            args = listOf("-NoLogo"),
-        )
-        val uiApp = coreApp.toUiApp()
-        assertEquals("Windows PowerShell", uiApp.name)
-        assertEquals(RemoteAppCategoryUi.TERMINAL, uiApp.category)
-        assertEquals(listOf("-NoLogo"), uiApp.toCoreApp().args)
-
+    fun `maps MobilePortForwardTunnel cleanly between UniFFI and UI`() {
         val check = MobileLocalPortCheck(
             requestedPort = 22,
             available = false,

@@ -177,12 +177,6 @@ interface RemoteSessionController {
     /** 一键强制还原被控端全部经单窗自适应调整过的窗口几何与字号。 */
     fun restoreAllRemoteWindows() {}
 
-    /** 对当前活跃远控会话执行白话链路诊断并生成代理规则与 AI 排障提示词。 */
-    fun runLinkDiagnosis() {}
-
-    /** 在远控会话内将诊断生成的代理规则或 AI 排障提示词写入手机剪贴板并弹出轻提示。 */
-    fun copyTextToClipboard(label: String, text: String) {}
-
     /** 幂等断开当前远控会话（自动释放修饰键、还原自适应虚拟屏并停止前台保活服务）。 */
     fun disconnect()
 }
@@ -287,7 +281,6 @@ data class ConnectSessionParams(
     val deviceId: String? = null,
     val displayNameHint: String? = null,
     val initialMode: SessionInteractionMode? = null,
-    val initialLaunchApp: RemoteAppItemUi? = null,
 )
 
 /**
@@ -373,9 +366,6 @@ interface ConsoleBridge {
     /** 导出脱敏诊断日志并通过系统 `FileProvider` 调起分享面板。 */
     fun exportAndShareDiagnostics()
 
-    /** 在「我的」页免凭据执行本机网络环境体检（NAT/IPv6/TUN/代理检测 + 规则与提示词）。 */
-    fun runLocalLinkDiagnosis() {}
-
     /** 关闭主控台顶部提示条。 */
     fun dismissBanner()
 
@@ -403,20 +393,6 @@ interface ConsoleBridge {
         pinOrPassword: String = "",
         deviceId: String? = null,
     ): PortForwardController
-
-    /** 异步拉取或刷新指定受控电脑的已安装桌面应用列表（非同账号设备可透传凭据）。 */
-    fun refreshRemoteApps(device: DeviceCardUi, pinOrPassword: String = "")
-
-    /** 为指定受控电脑添加自定义快速启动程序路径并本地持久化。 */
-    fun addCustomRemoteApp(
-        endpointId: String,
-        name: String,
-        executablePath: String,
-        args: List<String> = emptyList(),
-    )
-
-    /** 移除指定受控电脑下的单条自定义快速启动项。 */
-    fun removeCustomRemoteApp(endpointId: String, executablePath: String)
 
     /** 强制立即断开所有活跃远控会话（供通知栏「立即断开」与进程划掉兜底调用）。 */
     fun disconnectAllSessions(reason: String)

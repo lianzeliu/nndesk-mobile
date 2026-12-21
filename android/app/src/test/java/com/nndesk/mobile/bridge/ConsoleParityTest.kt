@@ -18,7 +18,7 @@ import org.junit.Test
  * Android 与 iOS 对齐能力的纯逻辑单测：
  * 1. 私网/CGNAT/链路本地/ULA/fe80 vs 公网直连地址分类与标签格式；
  * 2. `DeviceCardUi`、`buildMobileConnectRequest`、`createMobileToolTarget` 完整保留并透传 `lanAddresses` 与 `relayUrl`；
- * 3. 设备详情「快速启动」同账号/活跃会话/缓存凭据直启与非信任设备弹窗鉴权判定。
+ * 3. 设备详情远端操作同账号/活跃会话/缓存凭据直达与非信任设备弹窗鉴权判定。
  */
 class ConsoleParityTest {
 
@@ -171,10 +171,10 @@ class ConsoleParityTest {
     }
 
     /**
-     * 验证设备详情「快速启动」凭据弹窗判定：非同账号且无缓存凭据/活跃会话必须弹窗，其余场景保持直启。
+     * 验证设备详情远端操作凭据弹窗判定：非同账号且无缓存凭据/活跃会话必须弹窗，其余场景保持直达。
      */
     @Test
-    fun `gates quick launch credential prompt for untrusted devices while allowing direct launch when trusted or cached`() {
+    fun `gates device action credential prompt for untrusted devices while allowing direct access when trusted or cached`() {
         val untrustedSaved = DeviceCardUi(
             deviceId = "dev-saved-1",
             endpointId = "ep-saved-1",
@@ -197,20 +197,20 @@ class ConsoleParityTest {
         assertFalse(untrustedSaved.copy(activeSessionOpen = true).ownsSession(untrustedQuickAssist.endpointId))
 
         // 非同账号、无缓存凭据、无活跃会话 -> 必须弹密码/验证码抽屉
-        assertTrue(requiresCredentialForQuickLaunch(untrustedSaved, cachedCredential = null, hasActiveSession = false))
-        assertTrue(requiresCredentialForQuickLaunch(untrustedSaved, cachedCredential = "   ", hasActiveSession = false))
-        assertTrue(requiresCredentialForQuickLaunch(untrustedQuickAssist, cachedCredential = "", hasActiveSession = false))
+        assertTrue(requiresCredentialForDeviceAction(untrustedSaved, cachedCredential = null, hasActiveSession = false))
+        assertTrue(requiresCredentialForDeviceAction(untrustedSaved, cachedCredential = "   ", hasActiveSession = false))
+        assertTrue(requiresCredentialForDeviceAction(untrustedQuickAssist, cachedCredential = "", hasActiveSession = false))
 
-        // 同账号已信任（显式标记或 ACCOUNT_SYNC 来源）-> 保持直启
-        assertFalse(requiresCredentialForQuickLaunch(trustedByFlag, cachedCredential = null, hasActiveSession = false))
-        assertFalse(requiresCredentialForQuickLaunch(trustedBySource, cachedCredential = null, hasActiveSession = false))
+        // 同账号已信任（显式标记或 ACCOUNT_SYNC 来源）-> 保持直达
+        assertFalse(requiresCredentialForDeviceAction(trustedByFlag, cachedCredential = null, hasActiveSession = false))
+        assertFalse(requiresCredentialForDeviceAction(trustedBySource, cachedCredential = null, hasActiveSession = false))
 
-        // 已缓存非空凭据 -> 保持直启
-        assertFalse(requiresCredentialForQuickLaunch(untrustedSaved, cachedCredential = "847291", hasActiveSession = false))
-        assertFalse(requiresCredentialForQuickLaunch(untrustedQuickAssist, cachedCredential = "my-pass", hasActiveSession = false))
+        // 已缓存非空凭据 -> 保持直达
+        assertFalse(requiresCredentialForDeviceAction(untrustedSaved, cachedCredential = "847291", hasActiveSession = false))
+        assertFalse(requiresCredentialForDeviceAction(untrustedQuickAssist, cachedCredential = "my-pass", hasActiveSession = false))
 
-        // 当前已有指向该设备的活跃会话 -> 保持直启
-        assertFalse(requiresCredentialForQuickLaunch(untrustedSaved, cachedCredential = null, hasActiveSession = true))
-        assertFalse(requiresCredentialForQuickLaunch(untrustedSaved.copy(activeSessionOpen = true)))
+        // 当前已有指向该设备的活跃会话 -> 保持直达
+        assertFalse(requiresCredentialForDeviceAction(untrustedSaved, cachedCredential = null, hasActiveSession = true))
+        assertFalse(requiresCredentialForDeviceAction(untrustedSaved.copy(activeSessionOpen = true)))
     }
 }

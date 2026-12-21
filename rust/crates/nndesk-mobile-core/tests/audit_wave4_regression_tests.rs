@@ -2,9 +2,8 @@
 //! 1. `[P0-1]` `MobileInteractionMode::TouchScroll` 四态枚举与 `MobileExtraPrefs` `"touch_scroll"` 1:1 落盘往返；
 //! 2. `[P0-2]` 严苛 v3 特性位门禁与存量 `<= v0.1.10` 旧版主机零崩溃兼容：
 //!    - `validate_window_fit_access_and_capability` 与 `MobileHostCapabilities.supports_mobile_viewport_fit`；
-//!    - `execute_link_diagnosis_over_transport` 在 `PeerCapabilitiesExt == None` 时零 `DiagProbeRequest` 发包；
 //!    - `LightweightTransportPool::get_or_connect_v3_aware_via_endpoint` 对新版 `video_free` v3 主机按需协商扩展能力，
-//!      对收到任何 v3 消息即断流的 `<= v0.1.10` 主机 1 RTT 锁定 `ConfirmedLegacyV1`、重连纯 v1 并成功返回 V1 应用列表。
+//!      对收到任何 v3 消息即断流的 `<= v0.1.10` 主机 1 RTT 锁定 `ConfirmedLegacyV1` 并重连纯 v1。
 //!
 //! @author kongweiguang
 
@@ -25,24 +24,19 @@ use nndesk_application::{
     },
 };
 use nndesk_domain::{
-    AccessMode, ChromaSubsampling, ColorDepth, DeviceOs, EndpointIdentity, NatTopologyKind,
-    PeerNetEnvSnapshot, TransportPathKind, VideoCodecKind,
+    AccessMode, ChromaSubsampling, ColorDepth, DeviceOs, EndpointIdentity, TransportPathKind,
+    VideoCodecKind,
 };
 use nndesk_mobile_core::{
-    MobileError, MobileHostCapabilities, MobileInteractionMode, MobileLinkPathMode,
-    runtime::{
-        control_rpc::{PeerProtocolTier, query_remote_apps_v2_over_transport},
-        diagnostics::{TransportDiagInput, execute_link_diagnosis_over_transport},
-        lightweight_pool::LightweightTransportPool,
-    },
+    MobileError, MobileHostCapabilities, MobileInteractionMode,
+    runtime::{control_rpc::PeerProtocolTier, lightweight_pool::LightweightTransportPool},
     security_adapter::MobileExtraPrefs,
     session::viewport_fit::validate_window_fit_access_and_capability,
 };
 use nndesk_protocol::{
-    AppCatalogEntryV2, AuthMethod, BulkChannelKind, ControlMessage, DatagramPacket,
-    DisplayDescriptor, FEAT_APPS_CATALOG_V2, FEAT_DIAG_PROBE, FEAT_MOBILE_VIEWPORT_FIT,
-    HostPlatformCapabilities, InstalledAppDescriptor, PeerCapabilitiesExtInfo, StreamNegotiation,
-    VideoFrameHeader, compute_auth_proof_digest,
+    AuthMethod, BulkChannelKind, ControlMessage, DatagramPacket, DisplayDescriptor,
+    FEAT_CURSOR_PRESENTATION, FEAT_MOBILE_VIEWPORT_FIT, HostPlatformCapabilities,
+    PeerCapabilitiesExtInfo, StreamNegotiation, VideoFrameHeader, compute_auth_proof_digest,
 };
 
 #[test]
@@ -95,7 +89,7 @@ fn p0_2_viewport_fit_capability_gate_blocks_view_only_and_legacy_hosts() {
         validate_window_fit_access_and_capability(
             true,
             Some(&PeerCapabilitiesExtInfo {
-                feature_bits: FEAT_DIAG_PROBE,
+                feature_bits: FEAT_CURSOR_PRESENTATION,
                 hw_encode: true,
                 capture_backend: "DXGI".to_owned(),
             }),
@@ -232,13 +226,9 @@ impl PeerTransport for SimHostConnection {
                 .await;
             }
             ControlMessage::PeerCapabilitiesExt { .. }
-            | ControlMessage::ListAppsCatalogV2
-            | ControlMessage::DiagProbeRequest { .. }
             | ControlMessage::MobileViewportFitRequest { .. } => {
                 let label = match message {
                     ControlMessage::PeerCapabilitiesExt { .. } => "PeerCapabilitiesExt",
-                    ControlMessage::ListAppsCatalogV2 => "ListAppsCatalogV2",
-                    ControlMessage::DiagProbeRequest { .. } => "DiagProbeRequest",
                     _ => "MobileViewportFitRequest",
                 };
                 self.wire_log.lock().unwrap().push(label.to_owned());
@@ -252,43 +242,14 @@ impl PeerTransport for SimHostConnection {
                         ControlMessage::PeerCapabilitiesExt { .. },
                     ) => {
                         self.push(Some(ControlMessage::PeerCapabilitiesExt {
-                            feature_bits: FEAT_APPS_CATALOG_V2
-                                | FEAT_DIAG_PROBE
-                                | FEAT_MOBILE_VIEWPORT_FIT,
+                            feature_bits: FEAT_MOBILE_VIEWPORT_FIT,
                             hw_encode: true,
                             capture_backend: "DXGI".to_owned(),
                         }))
                         .await;
                     }
-                    (SimHostKind::ModernV3VideoFree, ControlMessage::ListAppsCatalogV2) => {
-                        self.push(Some(ControlMessage::AppsCatalogV2 {
-                            apps: vec![AppCatalogEntryV2 {
-                                name: "飞书".to_owned(),
-                                english_name: Some("Feishu".to_owned()),
-                                executable_path: r"C:\Program Files\Feishu\Feishu.exe".to_owned(),
-                                icon_key: Some("chat".to_owned()),
-                                is_running: true,
-                                window_titles: vec!["飞书会议".to_owned()],
-                            }],
-                        }))
-                        .await;
-                    }
                     _ => {}
                 }
-            }
-            ControlMessage::ListInstalledApps => {
-                self.wire_log
-                    .lock()
-                    .unwrap()
-                    .push("ListInstalledApps".to_owned());
-                self.push(Some(ControlMessage::InstalledAppsList {
-                    apps: vec![InstalledAppDescriptor {
-                        name: "LegacyCalc".to_owned(),
-                        executable_path: r"C:\Windows\System32\calc.exe".to_owned(),
-                        icon_key: None,
-                    }],
-                }))
-                .await;
             }
             _ => {}
         }
@@ -390,7 +351,7 @@ async fn p0_2_lightweight_v3_discovery_handles_strict_v0110_legacy_and_modern_vi
         wire_log: Arc::new(Mutex::new(Vec::new())),
     };
     let pool = LightweightTransportPool::new();
-    let (tr1, hub1) = pool
+    let (_tr1, hub1) = pool
         .get_or_connect_v3_aware_via_endpoint(
             &legacy_ep,
             &handle,
@@ -407,21 +368,14 @@ async fn p0_2_lightweight_v3_discovery_handles_strict_v0110_legacy_and_modern_vi
     );
     assert_eq!(legacy_ep.connect_calls.load(Ordering::SeqCst), 2);
 
-    let apps = query_remote_apps_v2_over_transport(tr1.as_ref(), &hub1)
-        .await
-        .expect("v1 fallback must succeed on reconnected transport");
-    assert_eq!(apps.len(), 1);
-    assert_eq!(apps[0].name, "LegacyCalc");
+    assert!(hub1.remote_capabilities_ext().is_none());
     assert_eq!(
         *legacy_ep.wire_log.lock().unwrap(),
-        vec![
-            "PeerCapabilitiesExt".to_owned(),
-            "ListInstalledApps".to_owned()
-        ]
+        vec!["PeerCapabilitiesExt".to_owned()]
     );
 
     pool.evict(&legacy_peer.endpoint_id).await;
-    let (tr2, hub2) = pool
+    let (_tr2, hub2) = pool
         .get_or_connect_v3_aware_via_endpoint(
             &legacy_ep,
             &handle,
@@ -433,28 +387,11 @@ async fn p0_2_lightweight_v3_discovery_handles_strict_v0110_legacy_and_modern_vi
         .await
         .expect("cached tier must connect pure v1 directly");
     assert_eq!(legacy_ep.connect_calls.load(Ordering::SeqCst), 3);
-    let diag = execute_link_diagnosis_over_transport(TransportDiagInput {
-        transport: tr2.as_ref(),
-        rpc_hub: &hub2,
-        local_env: PeerNetEnvSnapshot {
-            nat_kind: NatTopologyKind::Cone,
-            ..PeerNetEnvSnapshot::default()
-        },
-        fallback_remote_env: PeerNetEnvSnapshot::default(),
-        fallback_rtt_samples: &[6, 8, 7],
-        local_addr: Some("192.168.1.12".to_owned()),
-        endpoints: &[],
-        host_os_label: "Windows",
-    })
-    .await;
-    assert_eq!(diag.path_mode, MobileLinkPathMode::Lan);
-    assert_eq!(diag.rtt_avg_ms, 7);
-    assert!(
-        !legacy_ep
-            .wire_log
-            .lock()
-            .unwrap()
-            .contains(&"DiagProbeRequest".to_owned())
+    // 已记忆 ConfirmedLegacyV1：第二次连接纯 v1，零额外 v3 探测帧
+    assert!(hub2.remote_capabilities_ext().is_none());
+    assert_eq!(
+        *legacy_ep.wire_log.lock().unwrap(),
+        vec!["PeerCapabilitiesExt".to_owned()]
     );
 
     let modern_peer = PeerAddress::from_endpoint(EndpointIdentity::parse("3".repeat(64)).unwrap());
@@ -465,7 +402,7 @@ async fn p0_2_lightweight_v3_discovery_handles_strict_v0110_legacy_and_modern_vi
         connect_calls: AtomicUsize::new(0),
         wire_log: Arc::new(Mutex::new(Vec::new())),
     };
-    let (tr_v3, hub_v3) = pool
+    let (_tr_v3, hub_v3) = pool
         .get_or_connect_v3_aware_via_endpoint(
             &modern_ep,
             &handle,
@@ -481,10 +418,8 @@ async fn p0_2_lightweight_v3_discovery_handles_strict_v0110_legacy_and_modern_vi
         pool.peer_tier(&modern_peer.endpoint_id),
         PeerProtocolTier::ConfirmedV3(_)
     ));
-    let v2_apps = query_remote_apps_v2_over_transport(tr_v3.as_ref(), &hub_v3)
-        .await
-        .expect("v2 catalog");
-    assert_eq!(v2_apps.len(), 1);
-    assert_eq!(v2_apps[0].name, "飞书");
-    assert!(v2_apps[0].is_running);
+    let ext = hub_v3
+        .remote_capabilities_ext()
+        .expect("modern v3 host ext must be recorded");
+    assert!(ext.supports(FEAT_MOBILE_VIEWPORT_FIT));
 }

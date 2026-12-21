@@ -20,7 +20,7 @@ use crate::{
     error::MobileError,
     media::SessionMediaEngine,
     runtime::{
-        MobileCoreRuntime, control_rpc::ControlRpcHub, diagnostics::mobile_viewer_capabilities_ext,
+        MobileCoreRuntime, control_rpc::ControlRpcHub, control_rpc::mobile_viewer_capabilities_ext,
         helpers::parse_device_uuid,
     },
     session::{

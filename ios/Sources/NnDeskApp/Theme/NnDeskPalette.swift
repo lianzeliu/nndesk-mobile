@@ -135,7 +135,6 @@ public struct NnDeskPalette: Equatable, Sendable {
         self.popupBorder = Self.color(tokens.popupBorder)
         self.scrim = Self.color(tokens.scrim)
 
-
         self.videoCanvasBackdrop = Self.color(tokens.videoCanvasBackdrop)
         self.hudSurface = Self.color(tokens.hudSurface)
         self.hudBorder = Self.color(tokens.hudBorder)
@@ -223,11 +222,6 @@ public struct NnDeskPalette: Equatable, Sendable {
 
     public func statusPillColors(online: Bool) -> (background: Color, foreground: Color) {
         let pair = tokens.statusPillColors(online: online)
-        return (Self.color(pair.background), Self.color(pair.foreground))
-    }
-
-    public func remoteAppIconColors(category: RemoteAppCategory) -> (background: Color, foreground: Color) {
-        let pair = tokens.remoteAppIconColors(category: category)
         return (Self.color(pair.background), Self.color(pair.foreground))
     }
 

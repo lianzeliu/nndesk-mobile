@@ -7,23 +7,17 @@ import SwiftUI
 /// 非同账号且尚无活跃会话时，详情页挂起等待用户输入验证码/密码后再执行的受保护动作。
 public enum PendingAuthenticatedDeviceAction: Identifiable, Equatable, Sendable {
     case enterDesktop(viewOnly: Bool)
-    case launchApp(RemoteAppItem)
     case openTool(StandaloneToolKind)
     case powerAction(RemotePowerActionKind)
-    case refreshApps
 
     public var id: String {
         switch self {
         case .enterDesktop(let viewOnly):
             "desktop:\(viewOnly)"
-        case .launchApp(let app):
-            "app:\(app.stableKey)"
         case .openTool(let kind):
             "tool:\(kind.rawValue)"
         case .powerAction(let kind):
             "power:\(kind.rawValue)"
-        case .refreshApps:
-            "refresh_apps"
         }
     }
 
@@ -32,8 +26,6 @@ public enum PendingAuthenticatedDeviceAction: Identifiable, Equatable, Sendable 
         switch self {
         case .enterDesktop(let viewOnly):
             viewOnly ? "进入观看模式" : "连接远程桌面"
-        case .launchApp(let app):
-            "启动「\(app.name)」"
         case .openTool(let kind):
             switch kind {
             case .fileTransfer: "打开文件传输"
@@ -47,8 +39,6 @@ public enum PendingAuthenticatedDeviceAction: Identifiable, Equatable, Sendable 
             case .shutdown: "关闭远端电脑"
             case .sendCtrlAltDel: "发送安全组合键"
             }
-        case .refreshApps:
-            "同步应用列表"
         }
     }
 }

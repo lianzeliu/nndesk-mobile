@@ -99,8 +99,6 @@ public final class MockMobileBackend: MobileBackendProtocol, @unchecked Sendable
     public var mockEndpointId: String
     public var mockCacheDir: String
     public var mockDevices: [DeviceItem]
-    public var mockRemoteApps: [RemoteAppItem]
-    public var mockDiagnosis: LinkDiagnosisSnapshot = MockMobileBackend.defaultMockDiagnosis(isLocalOnly: true)
     public var mockRecentPeers: [RecentPeerItem] = []
     public var mockAccount: AccountSnapshot = AccountSnapshot()
     public var mockSettings: AppPreferences = AppPreferences()
@@ -110,8 +108,6 @@ public final class MockMobileBackend: MobileBackendProtocol, @unchecked Sendable
     public private(set) var lastPortForwardClient: MockPortForwardClient?
     public private(set) var sessionConnectCallCount: Int = 0
     public private(set) var lastConnectRequest: SessionConnectRequest?
-    public private(set) var lastLaunchedAppTarget: ToolLaunchTarget?
-    public private(set) var lastLaunchedApp: RemoteAppItem?
     public private(set) var openFileTransferCallCount: Int = 0
     public private(set) var openPortForwardCallCount: Int = 0
     public var simulateInitialDownloadFailure: Bool = false
@@ -130,10 +126,6 @@ public final class MockMobileBackend: MobileBackendProtocol, @unchecked Sendable
         try? FileManager.default.createDirectory(atPath: tempRoot, withIntermediateDirectories: true)
         self.mockCacheDir = tempRoot
         self.mockDevices = devices
-        self.mockRemoteApps = [
-            RemoteAppItem(name: "Visual Studio Code", executablePath: "C:\\Program Files\\Microsoft VS Code\\Code.exe", iconKey: "code"),
-            RemoteAppItem(name: "PowerShell 7", executablePath: "C:\\Program Files\\PowerShell\\7\\pwsh.exe", iconKey: "terminal"),
-        ]
     }
 
     public func localEndpointId() -> String { mockEndpointId }
@@ -283,14 +275,6 @@ public final class MockMobileBackend: MobileBackendProtocol, @unchecked Sendable
     }
 
     public func disconnectAllSessions(reason: String) async {}
-    public func listRemoteApps(target: ToolLaunchTarget) async throws -> [RemoteAppItem] { mockRemoteApps }
-    public func launchRemoteApp(target: ToolLaunchTarget, app: RemoteAppItem) async throws {
-        lock.withLock {
-            lastLaunchedAppTarget = target
-            lastLaunchedApp = app
-        }
-    }
-
     public func checkLocalTcpPort(_ preferredPort: Int) -> LocalPortCheckResult {
         if preferredPort < PortForwardValidator.minUnprivilegedLocalPort {
             let s = PortForwardPreset.defaultSuggestedLocalPort(for: preferredPort)

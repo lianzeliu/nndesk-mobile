@@ -22,13 +22,12 @@ use nndesk_application::{
 use nndesk_domain::{
     AccessMode, ChromaSubsampling, ColorDepth, DeviceOs, EndpointIdentity, VideoCodecKind,
 };
-use nndesk_mobile_core::runtime::{
-    control_rpc::query_remote_apps_over_transport,
-    lightweight_pool::{LightweightTransportPool, is_skippable_unknown_control_error},
+use nndesk_mobile_core::runtime::lightweight_pool::{
+    LightweightTransportPool, is_skippable_unknown_control_error,
 };
 use nndesk_protocol::{
     AuthMethod, BulkChannelKind, ControlMessage, DatagramPacket, DisplayDescriptor,
-    HostPlatformCapabilities, InstalledAppDescriptor, ProtocolError, StreamNegotiation,
+    FEAT_MOBILE_VIEWPORT_FIT, HostPlatformCapabilities, ProtocolError, StreamNegotiation,
     VideoFrameHeader, compute_auth_proof_digest,
 };
 
@@ -135,21 +134,6 @@ impl PeerTransport for MockLightweightTransport {
                         adjustment_reasons: Vec::new(),
                     },
                 )))
-                .await;
-            }
-            ControlMessage::ListInstalledApps => {
-                // 先注入一条高版本未知枚举变体错误（覆盖 postcard 1.2 SerdeDeCustom 与 DeserializeBadEnum），再下发真实响应
-                self.push_inbound(ScriptedInbound::Err(AppError::Protocol(
-                    ProtocolError::Codec("Serde Deserialization Error".to_owned()),
-                )))
-                .await;
-                self.push_inbound(ScriptedInbound::Msg(ControlMessage::InstalledAppsList {
-                    apps: vec![InstalledAppDescriptor {
-                        name: "WeChat".to_owned(),
-                        executable_path: r"C:\Program Files\WeChat\WeChat.exe".to_owned(),
-                        icon_key: Some("chat".to_owned()),
-                    }],
-                }))
                 .await;
             }
             _ => {}
@@ -374,13 +358,27 @@ async fn lightweight_pool_coalesces_concurrent_connects_and_skips_unknown_contro
         "singleflight connect must never close('replaced') an in-flight peer connection"
     );
 
-    let tr = first_transport.unwrap();
+    let _tr = first_transport.unwrap();
     let rpc = first_rpc.unwrap();
-    let apps = query_remote_apps_over_transport(tr.as_ref(), &rpc)
+    // 先注入一条高版本未知枚举变体错误，再下发真实 PeerCapabilitiesExt：
+    // 接收泵必须跳过未知帧不断连，并把扩展能力写入 rpc_hub。
+    created[0]
+        .push_inbound(ScriptedInbound::Err(AppError::Protocol(
+            ProtocolError::Codec("Serde Deserialization Error".to_owned()),
+        )))
+        .await;
+    created[0]
+        .push_inbound(ScriptedInbound::Msg(ControlMessage::PeerCapabilitiesExt {
+            feature_bits: FEAT_MOBILE_VIEWPORT_FIT,
+            hw_encode: true,
+            capture_backend: "DXGI".to_owned(),
+        }))
+        .await;
+    let ext = rpc
+        .wait_peer_capabilities_ext(Duration::from_secs(2))
         .await
-        .expect("unknown ControlMessage must be skipped without breaking RPC");
-    assert_eq!(apps.len(), 1);
-    assert_eq!(apps[0].name, "WeChat");
+        .expect("unknown ControlMessage must be skipped without breaking control pump");
+    assert!(ext.supports(FEAT_MOBILE_VIEWPORT_FIT));
     assert!(pool.contains_active(&peer_id));
 
     pool.clear_all().await;

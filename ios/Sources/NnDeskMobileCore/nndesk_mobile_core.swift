@@ -707,21 +707,6 @@ public protocol MobileCoreRuntimeProtocol: AnyObject, Sendable {
     func deleteDevice(deviceId: String) async throws  -> Bool
     
     /**
-     * 针对指定远端设备执行 1.5s 无感白话链路诊断（优先复用活跃会话，否则走免视频轻量连接）。
-     */
-    func diagnoseDeviceLink(target: MobileToolTarget) async throws  -> MobileLinkDiagnosis
-    
-    /**
-     * 面向「我的」页的无目标本机网络环境体检（无需远端凭据即可检测本机 NAT/IPv6/TUN/代理并生成规则与 AI 提示词）。
-     */
-    func diagnoseLocalLink() async throws  -> MobileLinkDiagnosis
-    
-    /**
-     * 针对指定活跃远控会话句柄执行 1.5s 无感白话链路诊断，返回 8 分支归因、直连规则与 AI 排障提示词。
-     */
-    func diagnoseSessionLink(sessionHandle: Int64) async throws  -> MobileLinkDiagnosis
-    
-    /**
      * 一键优雅断开全部活跃远控会话（供前台服务 `onTaskRemoved` 兜底调用）。
      */
     func disconnectAllSessions(reason: String) async 
@@ -732,11 +717,6 @@ public protocol MobileCoreRuntimeProtocol: AnyObject, Sendable {
     func exportDiagnosticLogs()  -> String
     
     /**
-     * 一键拉起目标电脑上的指定桌面应用（支持设备详情页免视频预拉起或活跃会话内启动）。
-     */
-    func launchRemoteApp(target: MobileToolTarget, app: MobileRemoteAppItem) async throws 
-    
-    /**
      * 返回合并后的「设备」列表（收藏置顶 -> 在线优先，绝不含本机自身）。
      */
     func listDevices() throws  -> [MobileDeviceItem]
@@ -745,16 +725,6 @@ public protocol MobileCoreRuntimeProtocol: AnyObject, Sendable {
      * 查询最近连接胶囊列表。
      */
     func listRecentPeers()  -> [MobileRecentPeer]
-    
-    /**
-     * 枚举目标电脑已安装桌面应用列表（自动优先复用活跃远控会话，否则建立免视频 Plane 0 轻量连接）。
-     */
-    func listRemoteApps(target: MobileToolTarget) async throws  -> [MobileRemoteAppItem]
-    
-    /**
-     * 枚举目标电脑增强应用目录（V2：含英文名、运行态与可见窗口标题，运行中置顶；旧版被控端自动平滑降级 V1）。
-     */
-    func listRemoteAppsV2(target: MobileToolTarget) async throws  -> [MobileRemoteAppItem]
     
     /**
      * 读取当前生效的移动端偏好设置。
@@ -1029,63 +999,6 @@ open func deleteDevice(deviceId: String)async throws  -> Bool  {
 }
     
     /**
-     * 针对指定远端设备执行 1.5s 无感白话链路诊断（优先复用活跃会话，否则走免视频轻量连接）。
-     */
-open func diagnoseDeviceLink(target: MobileToolTarget)async throws  -> MobileLinkDiagnosis  {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_diagnose_device_link(
-                        self.uniffiCloneHandle(),FfiConverterTypeMobileToolTarget_lower(target)
-                )
-            },
-            pollFunc: ffi_nndesk_mobile_core_rust_future_poll_rust_buffer,
-            completeFunc: ffi_nndesk_mobile_core_rust_future_complete_rust_buffer,
-            freeFunc: ffi_nndesk_mobile_core_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterTypeMobileLinkDiagnosis_lift,
-            errorHandler: FfiConverterTypeMobileError_lift
-        )
-}
-    
-    /**
-     * 面向「我的」页的无目标本机网络环境体检（无需远端凭据即可检测本机 NAT/IPv6/TUN/代理并生成规则与 AI 提示词）。
-     */
-open func diagnoseLocalLink()async throws  -> MobileLinkDiagnosis  {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_diagnose_local_link(
-                        self.uniffiCloneHandle()
-                )
-            },
-            pollFunc: ffi_nndesk_mobile_core_rust_future_poll_rust_buffer,
-            completeFunc: ffi_nndesk_mobile_core_rust_future_complete_rust_buffer,
-            freeFunc: ffi_nndesk_mobile_core_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterTypeMobileLinkDiagnosis_lift,
-            errorHandler: FfiConverterTypeMobileError_lift
-        )
-}
-    
-    /**
-     * 针对指定活跃远控会话句柄执行 1.5s 无感白话链路诊断，返回 8 分支归因、直连规则与 AI 排障提示词。
-     */
-open func diagnoseSessionLink(sessionHandle: Int64)async throws  -> MobileLinkDiagnosis  {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_diagnose_session_link(
-                        self.uniffiCloneHandle(),FfiConverterInt64.lower(sessionHandle)
-                )
-            },
-            pollFunc: ffi_nndesk_mobile_core_rust_future_poll_rust_buffer,
-            completeFunc: ffi_nndesk_mobile_core_rust_future_complete_rust_buffer,
-            freeFunc: ffi_nndesk_mobile_core_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterTypeMobileLinkDiagnosis_lift,
-            errorHandler: FfiConverterTypeMobileError_lift
-        )
-}
-    
-    /**
      * 一键优雅断开全部活跃远控会话（供前台服务 `onTaskRemoved` 兜底调用）。
      */
 open func disconnectAllSessions(reason: String)async   {
@@ -1118,25 +1031,6 @@ open func exportDiagnosticLogs() -> String  {
 }
     
     /**
-     * 一键拉起目标电脑上的指定桌面应用（支持设备详情页免视频预拉起或活跃会话内启动）。
-     */
-open func launchRemoteApp(target: MobileToolTarget, app: MobileRemoteAppItem)async throws   {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_launch_remote_app(
-                        self.uniffiCloneHandle(),FfiConverterTypeMobileToolTarget_lower(target),FfiConverterTypeMobileRemoteAppItem_lower(app)
-                )
-            },
-            pollFunc: ffi_nndesk_mobile_core_rust_future_poll_void,
-            completeFunc: ffi_nndesk_mobile_core_rust_future_complete_void,
-            freeFunc: ffi_nndesk_mobile_core_rust_future_free_void,
-            liftFunc: { $0 },
-            errorHandler: FfiConverterTypeMobileError_lift
-        )
-}
-    
-    /**
      * 返回合并后的「设备」列表（收藏置顶 -> 在线优先，绝不含本机自身）。
      */
 open func listDevices()throws  -> [MobileDeviceItem]  {
@@ -1158,44 +1052,6 @@ open func listRecentPeers() -> [MobileRecentPeer]  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
-}
-    
-    /**
-     * 枚举目标电脑已安装桌面应用列表（自动优先复用活跃远控会话，否则建立免视频 Plane 0 轻量连接）。
-     */
-open func listRemoteApps(target: MobileToolTarget)async throws  -> [MobileRemoteAppItem]  {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_list_remote_apps(
-                        self.uniffiCloneHandle(),FfiConverterTypeMobileToolTarget_lower(target)
-                )
-            },
-            pollFunc: ffi_nndesk_mobile_core_rust_future_poll_rust_buffer,
-            completeFunc: ffi_nndesk_mobile_core_rust_future_complete_rust_buffer,
-            freeFunc: ffi_nndesk_mobile_core_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterSequenceTypeMobileRemoteAppItem.lift,
-            errorHandler: FfiConverterTypeMobileError_lift
-        )
-}
-    
-    /**
-     * 枚举目标电脑增强应用目录（V2：含英文名、运行态与可见窗口标题，运行中置顶；旧版被控端自动平滑降级 V1）。
-     */
-open func listRemoteAppsV2(target: MobileToolTarget)async throws  -> [MobileRemoteAppItem]  {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_nndesk_mobile_core_fn_method_mobilecoreruntime_list_remote_apps_v2(
-                        self.uniffiCloneHandle(),FfiConverterTypeMobileToolTarget_lower(target)
-                )
-            },
-            pollFunc: ffi_nndesk_mobile_core_rust_future_poll_rust_buffer,
-            completeFunc: ffi_nndesk_mobile_core_rust_future_complete_rust_buffer,
-            freeFunc: ffi_nndesk_mobile_core_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterSequenceTypeMobileRemoteAppItem.lift,
-            errorHandler: FfiConverterTypeMobileError_lift
-        )
 }
     
     /**
@@ -2656,29 +2512,9 @@ public protocol MobileRemoteSessionProtocol: AnyObject, Sendable {
     func detachVideoSink() 
     
     /**
-     * 在活跃远控会话上执行 1.5s 无感白话链路诊断，输出 8 分支归因、直连规则与双角色 AI 排障提示词。
-     */
-    func diagnoseSessionLink() async throws  -> MobileLinkDiagnosis
-    
-    /**
      * 优雅退出远控会话：停硬解、释放修饰键、拔除自适应虚拟屏、按需锁屏并关闭 QUIC 连接。
      */
     func disconnect(reason: String) async throws 
-    
-    /**
-     * 在活跃远控会话内一键拉起远端电脑指定应用。
-     */
-    func launchRemoteApp(app: MobileRemoteAppItem) async throws 
-    
-    /**
-     * 在活跃远控会话内枚举远端电脑已安装应用列表。
-     */
-    func listRemoteApps() async throws  -> [MobileRemoteAppItem]
-    
-    /**
-     * 在活跃远控会话内枚举增强应用目录（V2：含英文名、运行态与窗口标题，旧版被控端平滑降级 V1）。
-     */
-    func listRemoteAppsV2() async throws  -> [MobileRemoteAppItem]
     
     /**
      * 返回与 JNI `NnDeskNativeBridge` 绑定的安全整数句柄。
@@ -2974,25 +2810,6 @@ open func detachVideoSink()  {try! rustCall() {
 }
     
     /**
-     * 在活跃远控会话上执行 1.5s 无感白话链路诊断，输出 8 分支归因、直连规则与双角色 AI 排障提示词。
-     */
-open func diagnoseSessionLink()async throws  -> MobileLinkDiagnosis  {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_nndesk_mobile_core_fn_method_mobileremotesession_diagnose_session_link(
-                        self.uniffiCloneHandle()
-                )
-            },
-            pollFunc: ffi_nndesk_mobile_core_rust_future_poll_rust_buffer,
-            completeFunc: ffi_nndesk_mobile_core_rust_future_complete_rust_buffer,
-            freeFunc: ffi_nndesk_mobile_core_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterTypeMobileLinkDiagnosis_lift,
-            errorHandler: FfiConverterTypeMobileError_lift
-        )
-}
-    
-    /**
      * 优雅退出远控会话：停硬解、释放修饰键、拔除自适应虚拟屏、按需锁屏并关闭 QUIC 连接。
      */
 open func disconnect(reason: String)async throws   {
@@ -3007,63 +2824,6 @@ open func disconnect(reason: String)async throws   {
             completeFunc: ffi_nndesk_mobile_core_rust_future_complete_void,
             freeFunc: ffi_nndesk_mobile_core_rust_future_free_void,
             liftFunc: { $0 },
-            errorHandler: FfiConverterTypeMobileError_lift
-        )
-}
-    
-    /**
-     * 在活跃远控会话内一键拉起远端电脑指定应用。
-     */
-open func launchRemoteApp(app: MobileRemoteAppItem)async throws   {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_nndesk_mobile_core_fn_method_mobileremotesession_launch_remote_app(
-                        self.uniffiCloneHandle(),FfiConverterTypeMobileRemoteAppItem_lower(app)
-                )
-            },
-            pollFunc: ffi_nndesk_mobile_core_rust_future_poll_void,
-            completeFunc: ffi_nndesk_mobile_core_rust_future_complete_void,
-            freeFunc: ffi_nndesk_mobile_core_rust_future_free_void,
-            liftFunc: { $0 },
-            errorHandler: FfiConverterTypeMobileError_lift
-        )
-}
-    
-    /**
-     * 在活跃远控会话内枚举远端电脑已安装应用列表。
-     */
-open func listRemoteApps()async throws  -> [MobileRemoteAppItem]  {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_nndesk_mobile_core_fn_method_mobileremotesession_list_remote_apps(
-                        self.uniffiCloneHandle()
-                )
-            },
-            pollFunc: ffi_nndesk_mobile_core_rust_future_poll_rust_buffer,
-            completeFunc: ffi_nndesk_mobile_core_rust_future_complete_rust_buffer,
-            freeFunc: ffi_nndesk_mobile_core_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterSequenceTypeMobileRemoteAppItem.lift,
-            errorHandler: FfiConverterTypeMobileError_lift
-        )
-}
-    
-    /**
-     * 在活跃远控会话内枚举增强应用目录（V2：含英文名、运行态与窗口标题，旧版被控端平滑降级 V1）。
-     */
-open func listRemoteAppsV2()async throws  -> [MobileRemoteAppItem]  {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_nndesk_mobile_core_fn_method_mobileremotesession_list_remote_apps_v2(
-                        self.uniffiCloneHandle()
-                )
-            },
-            pollFunc: ffi_nndesk_mobile_core_rust_future_poll_rust_buffer,
-            completeFunc: ffi_nndesk_mobile_core_rust_future_complete_rust_buffer,
-            freeFunc: ffi_nndesk_mobile_core_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterSequenceTypeMobileRemoteAppItem.lift,
             errorHandler: FfiConverterTypeMobileError_lift
         )
 }
@@ -5396,191 +5156,6 @@ public func FfiConverterTypeMobileHostCapabilities_lift(_ buf: RustBuffer) throw
 
 
 /**
- * 移动端一键无感白话链路诊断完整输出（供控制中心连接头栏与「我的」页直接渲染与复制）。
- */
-public struct MobileLinkDiagnosis: Equatable, Hashable {
-    public var cause: MobileLinkRootCause
-    public var level: MobileDiagHealthLevel
-    public var qualityVerdict: MobileLinkQualityVerdict
-    public var headline: String
-    public var detail: String
-    public var suggestGuides: Bool
-    public var pathMode: MobileLinkPathMode
-    public var remoteAddr: String?
-    public var localAddr: String?
-    public var rttAvgMs: Int32
-    public var rttMinMs: Int32
-    public var rttMaxMs: Int32
-    public var jitterMs: Int32
-    public var uplinkMbps: Float
-    public var downlinkMbps: Float
-    public var lossPercent: Float
-    public var sameLanMissed: Bool
-    public var localEnv: MobilePeerNetEnv
-    public var remoteEnv: MobilePeerNetEnv
-    /**
-     * Clash / Clash Verge / Mihomo `DIRECT` + `fake-ip-filter` 完整规则片段。
-     */
-    public var clashMihomoRules: String
-    /**
-     * 单独的 Clash `dns.fake-ip-filter` 列表片段。
-     */
-    public var clashFakeIpFilter: String
-    /**
-     * Surge / Loon 直连规则片段。
-     */
-    public var surgeRules: String
-    /**
-     * sing-box JSON 直连规则片段。
-     */
-    public var singBoxRules: String
-    /**
-     * 面向带文件/终端权限 AI Agent 的「先备份再自动改配并验证」排障提示词。
-     */
-    public var aiAgentPrompt: String
-    /**
-     * 面向 ChatGPT / Claude / DeepSeek 对话助手的分步排障向导提示词。
-     */
-    public var aiChatPrompt: String
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(cause: MobileLinkRootCause, level: MobileDiagHealthLevel, qualityVerdict: MobileLinkQualityVerdict, headline: String, detail: String, suggestGuides: Bool, pathMode: MobileLinkPathMode, remoteAddr: String?, localAddr: String?, rttAvgMs: Int32, rttMinMs: Int32, rttMaxMs: Int32, jitterMs: Int32, uplinkMbps: Float, downlinkMbps: Float, lossPercent: Float, sameLanMissed: Bool, localEnv: MobilePeerNetEnv, remoteEnv: MobilePeerNetEnv, 
-        /**
-         * Clash / Clash Verge / Mihomo `DIRECT` + `fake-ip-filter` 完整规则片段。
-         */clashMihomoRules: String, 
-        /**
-         * 单独的 Clash `dns.fake-ip-filter` 列表片段。
-         */clashFakeIpFilter: String, 
-        /**
-         * Surge / Loon 直连规则片段。
-         */surgeRules: String, 
-        /**
-         * sing-box JSON 直连规则片段。
-         */singBoxRules: String, 
-        /**
-         * 面向带文件/终端权限 AI Agent 的「先备份再自动改配并验证」排障提示词。
-         */aiAgentPrompt: String, 
-        /**
-         * 面向 ChatGPT / Claude / DeepSeek 对话助手的分步排障向导提示词。
-         */aiChatPrompt: String) {
-        self.cause = cause
-        self.level = level
-        self.qualityVerdict = qualityVerdict
-        self.headline = headline
-        self.detail = detail
-        self.suggestGuides = suggestGuides
-        self.pathMode = pathMode
-        self.remoteAddr = remoteAddr
-        self.localAddr = localAddr
-        self.rttAvgMs = rttAvgMs
-        self.rttMinMs = rttMinMs
-        self.rttMaxMs = rttMaxMs
-        self.jitterMs = jitterMs
-        self.uplinkMbps = uplinkMbps
-        self.downlinkMbps = downlinkMbps
-        self.lossPercent = lossPercent
-        self.sameLanMissed = sameLanMissed
-        self.localEnv = localEnv
-        self.remoteEnv = remoteEnv
-        self.clashMihomoRules = clashMihomoRules
-        self.clashFakeIpFilter = clashFakeIpFilter
-        self.surgeRules = surgeRules
-        self.singBoxRules = singBoxRules
-        self.aiAgentPrompt = aiAgentPrompt
-        self.aiChatPrompt = aiChatPrompt
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension MobileLinkDiagnosis: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeMobileLinkDiagnosis: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileLinkDiagnosis {
-        return
-            try MobileLinkDiagnosis(
-                cause: FfiConverterTypeMobileLinkRootCause.read(from: &buf), 
-                level: FfiConverterTypeMobileDiagHealthLevel.read(from: &buf), 
-                qualityVerdict: FfiConverterTypeMobileLinkQualityVerdict.read(from: &buf), 
-                headline: FfiConverterString.read(from: &buf), 
-                detail: FfiConverterString.read(from: &buf), 
-                suggestGuides: FfiConverterBool.read(from: &buf), 
-                pathMode: FfiConverterTypeMobileLinkPathMode.read(from: &buf), 
-                remoteAddr: FfiConverterOptionString.read(from: &buf), 
-                localAddr: FfiConverterOptionString.read(from: &buf), 
-                rttAvgMs: FfiConverterInt32.read(from: &buf), 
-                rttMinMs: FfiConverterInt32.read(from: &buf), 
-                rttMaxMs: FfiConverterInt32.read(from: &buf), 
-                jitterMs: FfiConverterInt32.read(from: &buf), 
-                uplinkMbps: FfiConverterFloat.read(from: &buf), 
-                downlinkMbps: FfiConverterFloat.read(from: &buf), 
-                lossPercent: FfiConverterFloat.read(from: &buf), 
-                sameLanMissed: FfiConverterBool.read(from: &buf), 
-                localEnv: FfiConverterTypeMobilePeerNetEnv.read(from: &buf), 
-                remoteEnv: FfiConverterTypeMobilePeerNetEnv.read(from: &buf), 
-                clashMihomoRules: FfiConverterString.read(from: &buf), 
-                clashFakeIpFilter: FfiConverterString.read(from: &buf), 
-                surgeRules: FfiConverterString.read(from: &buf), 
-                singBoxRules: FfiConverterString.read(from: &buf), 
-                aiAgentPrompt: FfiConverterString.read(from: &buf), 
-                aiChatPrompt: FfiConverterString.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: MobileLinkDiagnosis, into buf: inout [UInt8]) {
-        FfiConverterTypeMobileLinkRootCause.write(value.cause, into: &buf)
-        FfiConverterTypeMobileDiagHealthLevel.write(value.level, into: &buf)
-        FfiConverterTypeMobileLinkQualityVerdict.write(value.qualityVerdict, into: &buf)
-        FfiConverterString.write(value.headline, into: &buf)
-        FfiConverterString.write(value.detail, into: &buf)
-        FfiConverterBool.write(value.suggestGuides, into: &buf)
-        FfiConverterTypeMobileLinkPathMode.write(value.pathMode, into: &buf)
-        FfiConverterOptionString.write(value.remoteAddr, into: &buf)
-        FfiConverterOptionString.write(value.localAddr, into: &buf)
-        FfiConverterInt32.write(value.rttAvgMs, into: &buf)
-        FfiConverterInt32.write(value.rttMinMs, into: &buf)
-        FfiConverterInt32.write(value.rttMaxMs, into: &buf)
-        FfiConverterInt32.write(value.jitterMs, into: &buf)
-        FfiConverterFloat.write(value.uplinkMbps, into: &buf)
-        FfiConverterFloat.write(value.downlinkMbps, into: &buf)
-        FfiConverterFloat.write(value.lossPercent, into: &buf)
-        FfiConverterBool.write(value.sameLanMissed, into: &buf)
-        FfiConverterTypeMobilePeerNetEnv.write(value.localEnv, into: &buf)
-        FfiConverterTypeMobilePeerNetEnv.write(value.remoteEnv, into: &buf)
-        FfiConverterString.write(value.clashMihomoRules, into: &buf)
-        FfiConverterString.write(value.clashFakeIpFilter, into: &buf)
-        FfiConverterString.write(value.surgeRules, into: &buf)
-        FfiConverterString.write(value.singBoxRules, into: &buf)
-        FfiConverterString.write(value.aiAgentPrompt, into: &buf)
-        FfiConverterString.write(value.aiChatPrompt, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMobileLinkDiagnosis_lift(_ buf: RustBuffer) throws -> MobileLinkDiagnosis {
-    return try FfiConverterTypeMobileLinkDiagnosis.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeMobileLinkDiagnosis_lower(_ value: MobileLinkDiagnosis) -> RustBuffer {
-    return FfiConverterTypeMobileLinkDiagnosis.lower(value)
-}
-
-
-/**
  * 手机本机 `127.0.0.1` 端口可用性检测与智能冲突规避推荐结果。
  */
 public struct MobileLocalPortCheck: Equatable, Hashable {
@@ -5751,87 +5326,6 @@ public func FfiConverterTypeMobileParsedAssistInput_lift(_ buf: RustBuffer) thro
 #endif
 @Sendable public func FfiConverterTypeMobileParsedAssistInput_lower(_ value: MobileParsedAssistInput) -> RustBuffer {
     return FfiConverterTypeMobileParsedAssistInput.lower(value)
-}
-
-
-/**
- * 单端（手机本机或被控电脑）网络与采集环境快照。
- */
-public struct MobilePeerNetEnv: Equatable, Hashable {
-    public var natKind: MobileNatTopologyKind
-    public var natLabelZh: String
-    public var hasGlobalIpv6: Bool
-    public var tunInterface: String?
-    public var proxyDetected: Bool
-    public var hwEncode: Bool
-    public var captureBackend: String
-    public var missingPermissions: [String]
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(natKind: MobileNatTopologyKind, natLabelZh: String, hasGlobalIpv6: Bool, tunInterface: String?, proxyDetected: Bool, hwEncode: Bool, captureBackend: String, missingPermissions: [String]) {
-        self.natKind = natKind
-        self.natLabelZh = natLabelZh
-        self.hasGlobalIpv6 = hasGlobalIpv6
-        self.tunInterface = tunInterface
-        self.proxyDetected = proxyDetected
-        self.hwEncode = hwEncode
-        self.captureBackend = captureBackend
-        self.missingPermissions = missingPermissions
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension MobilePeerNetEnv: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeMobilePeerNetEnv: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobilePeerNetEnv {
-        return
-            try MobilePeerNetEnv(
-                natKind: FfiConverterTypeMobileNatTopologyKind.read(from: &buf), 
-                natLabelZh: FfiConverterString.read(from: &buf), 
-                hasGlobalIpv6: FfiConverterBool.read(from: &buf), 
-                tunInterface: FfiConverterOptionString.read(from: &buf), 
-                proxyDetected: FfiConverterBool.read(from: &buf), 
-                hwEncode: FfiConverterBool.read(from: &buf), 
-                captureBackend: FfiConverterString.read(from: &buf), 
-                missingPermissions: FfiConverterSequenceString.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: MobilePeerNetEnv, into buf: inout [UInt8]) {
-        FfiConverterTypeMobileNatTopologyKind.write(value.natKind, into: &buf)
-        FfiConverterString.write(value.natLabelZh, into: &buf)
-        FfiConverterBool.write(value.hasGlobalIpv6, into: &buf)
-        FfiConverterOptionString.write(value.tunInterface, into: &buf)
-        FfiConverterBool.write(value.proxyDetected, into: &buf)
-        FfiConverterBool.write(value.hwEncode, into: &buf)
-        FfiConverterString.write(value.captureBackend, into: &buf)
-        FfiConverterSequenceString.write(value.missingPermissions, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMobilePeerNetEnv_lift(_ buf: RustBuffer) throws -> MobilePeerNetEnv {
-    return try FfiConverterTypeMobilePeerNetEnv.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeMobilePeerNetEnv_lower(_ value: MobilePeerNetEnv) -> RustBuffer {
-    return FfiConverterTypeMobilePeerNetEnv.lower(value)
 }
 
 
@@ -6098,125 +5592,6 @@ public func FfiConverterTypeMobileRecentPeer_lift(_ buf: RustBuffer) throws -> M
 #endif
 @Sendable public func FfiConverterTypeMobileRecentPeer_lower(_ value: MobileRecentPeer) -> RustBuffer {
     return FfiConverterTypeMobileRecentPeer.lower(value)
-}
-
-
-/**
- * 远端受控电脑可快速启动的已安装桌面应用或自定义启动项（V2 兼容扩展英文名、运行态与可见窗口标题）。
- */
-public struct MobileRemoteAppItem: Equatable, Hashable {
-    /**
-     * 应用展示名称（如 `"微信"` 或 `"Visual Studio Code"`）。
-     */
-    public var name: String
-    /**
-     * 远端可执行文件或应用包绝对路径。
-     */
-    public var executablePath: String
-    /**
-     * 可选分类图标标识（供客户端匹配分类矢量图标）。
-     */
-    public var iconKey: String?
-    /**
-     * 可选启动命令行参数列表。
-     */
-    public var args: [String]
-    /**
-     * 可选英文原名（如 macOS `en.lproj` `"WeChat"`），供中英文联合检索。
-     */
-    public var englishName: String?
-    /**
-     * 当前是否正在远端电脑运行（供 UI 展示「运行中」徽标并置顶）。
-     */
-    public var isRunning: Bool
-    /**
-     * 当前可见顶层窗口标题列表（支持按打开的文档/项目名搜索定位应用）。
-     */
-    public var windowTitles: [String]
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(
-        /**
-         * 应用展示名称（如 `"微信"` 或 `"Visual Studio Code"`）。
-         */name: String, 
-        /**
-         * 远端可执行文件或应用包绝对路径。
-         */executablePath: String, 
-        /**
-         * 可选分类图标标识（供客户端匹配分类矢量图标）。
-         */iconKey: String? = nil, 
-        /**
-         * 可选启动命令行参数列表。
-         */args: [String] = [], 
-        /**
-         * 可选英文原名（如 macOS `en.lproj` `"WeChat"`），供中英文联合检索。
-         */englishName: String? = nil, 
-        /**
-         * 当前是否正在远端电脑运行（供 UI 展示「运行中」徽标并置顶）。
-         */isRunning: Bool = false, 
-        /**
-         * 当前可见顶层窗口标题列表（支持按打开的文档/项目名搜索定位应用）。
-         */windowTitles: [String] = []) {
-        self.name = name
-        self.executablePath = executablePath
-        self.iconKey = iconKey
-        self.args = args
-        self.englishName = englishName
-        self.isRunning = isRunning
-        self.windowTitles = windowTitles
-    }
-
-    
-
-    
-}
-
-#if compiler(>=6)
-extension MobileRemoteAppItem: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeMobileRemoteAppItem: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileRemoteAppItem {
-        return
-            try MobileRemoteAppItem(
-                name: FfiConverterString.read(from: &buf), 
-                executablePath: FfiConverterString.read(from: &buf), 
-                iconKey: FfiConverterOptionString.read(from: &buf), 
-                args: FfiConverterSequenceString.read(from: &buf), 
-                englishName: FfiConverterOptionString.read(from: &buf), 
-                isRunning: FfiConverterBool.read(from: &buf), 
-                windowTitles: FfiConverterSequenceString.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: MobileRemoteAppItem, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.name, into: &buf)
-        FfiConverterString.write(value.executablePath, into: &buf)
-        FfiConverterOptionString.write(value.iconKey, into: &buf)
-        FfiConverterSequenceString.write(value.args, into: &buf)
-        FfiConverterOptionString.write(value.englishName, into: &buf)
-        FfiConverterBool.write(value.isRunning, into: &buf)
-        FfiConverterSequenceString.write(value.windowTitles, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMobileRemoteAppItem_lift(_ buf: RustBuffer) throws -> MobileRemoteAppItem {
-    return try FfiConverterTypeMobileRemoteAppItem.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeMobileRemoteAppItem_lower(_ value: MobileRemoteAppItem) -> RustBuffer {
-    return FfiConverterTypeMobileRemoteAppItem.lower(value)
 }
 
 
@@ -7302,82 +6677,6 @@ public func FfiConverterTypeMobileDeviceStatus_lift(_ buf: RustBuffer) throws ->
 
 
 /**
- * 链路诊断健康等级。
- */
-
-public enum MobileDiagHealthLevel: Equatable, Hashable {
-    
-    case good
-    case warning
-    case critical
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension MobileDiagHealthLevel: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeMobileDiagHealthLevel: FfiConverterRustBuffer {
-    typealias SwiftType = MobileDiagHealthLevel
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileDiagHealthLevel {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .good
-        
-        case 2: return .warning
-        
-        case 3: return .critical
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: MobileDiagHealthLevel, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .good:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .warning:
-            writeInt(&buf, Int32(2))
-        
-        
-        case .critical:
-            writeInt(&buf, Int32(3))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMobileDiagHealthLevel_lift(_ buf: RustBuffer) throws -> MobileDiagHealthLevel {
-    return try FfiConverterTypeMobileDiagHealthLevel.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeMobileDiagHealthLevel_lower(_ value: MobileDiagHealthLevel) -> RustBuffer {
-    return FfiConverterTypeMobileDiagHealthLevel.lower(value)
-}
-
-
-
-/**
  * 设备发现或同步来源分类。
  */
 
@@ -7804,297 +7103,6 @@ public func FfiConverterTypeMobileInteractionMode_lift(_ buf: RustBuffer) throws
 
 
 /**
- * 链路实际传输路径模式。
- */
-
-public enum MobileLinkPathMode: Equatable, Hashable {
-    
-    case lan
-    case directIpv4
-    case directIpv6
-    case relay
-    case unknown
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension MobileLinkPathMode: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeMobileLinkPathMode: FfiConverterRustBuffer {
-    typealias SwiftType = MobileLinkPathMode
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileLinkPathMode {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .lan
-        
-        case 2: return .directIpv4
-        
-        case 3: return .directIpv6
-        
-        case 4: return .relay
-        
-        case 5: return .unknown
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: MobileLinkPathMode, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .lan:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .directIpv4:
-            writeInt(&buf, Int32(2))
-        
-        
-        case .directIpv6:
-            writeInt(&buf, Int32(3))
-        
-        
-        case .relay:
-            writeInt(&buf, Int32(4))
-        
-        
-        case .unknown:
-            writeInt(&buf, Int32(5))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMobileLinkPathMode_lift(_ buf: RustBuffer) throws -> MobileLinkPathMode {
-    return try FfiConverterTypeMobileLinkPathMode.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeMobileLinkPathMode_lower(_ value: MobileLinkPathMode) -> RustBuffer {
-    return FfiConverterTypeMobileLinkPathMode.lower(value)
-}
-
-
-
-/**
- * 时延/抖动/带宽质量评价等级。
- */
-
-public enum MobileLinkQualityVerdict: Equatable, Hashable {
-    
-    case good
-    case severeJitterOrLoss
-    case highLatency
-    case lowBandwidth
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension MobileLinkQualityVerdict: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeMobileLinkQualityVerdict: FfiConverterRustBuffer {
-    typealias SwiftType = MobileLinkQualityVerdict
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileLinkQualityVerdict {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .good
-        
-        case 2: return .severeJitterOrLoss
-        
-        case 3: return .highLatency
-        
-        case 4: return .lowBandwidth
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: MobileLinkQualityVerdict, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .good:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .severeJitterOrLoss:
-            writeInt(&buf, Int32(2))
-        
-        
-        case .highLatency:
-            writeInt(&buf, Int32(3))
-        
-        
-        case .lowBandwidth:
-            writeInt(&buf, Int32(4))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMobileLinkQualityVerdict_lift(_ buf: RustBuffer) throws -> MobileLinkQualityVerdict {
-    return try FfiConverterTypeMobileLinkQualityVerdict.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeMobileLinkQualityVerdict_lower(_ value: MobileLinkQualityVerdict) -> RustBuffer {
-    return FfiConverterTypeMobileLinkQualityVerdict.lower(value)
-}
-
-
-
-/**
- * 8 分支优先级链路归因根因枚举。
- */
-
-public enum MobileLinkRootCause: Equatable, Hashable {
-    
-    case directHealthy
-    case sameLanMissed
-    case localTunHijack
-    case remoteTunHijack
-    case ipv6FirewallBlocked
-    case udpBlocked
-    case bothSymmetricNat
-    case singleSymmetricNat
-    case cgnatWithoutIpv6
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension MobileLinkRootCause: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeMobileLinkRootCause: FfiConverterRustBuffer {
-    typealias SwiftType = MobileLinkRootCause
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileLinkRootCause {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .directHealthy
-        
-        case 2: return .sameLanMissed
-        
-        case 3: return .localTunHijack
-        
-        case 4: return .remoteTunHijack
-        
-        case 5: return .ipv6FirewallBlocked
-        
-        case 6: return .udpBlocked
-        
-        case 7: return .bothSymmetricNat
-        
-        case 8: return .singleSymmetricNat
-        
-        case 9: return .cgnatWithoutIpv6
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: MobileLinkRootCause, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .directHealthy:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .sameLanMissed:
-            writeInt(&buf, Int32(2))
-        
-        
-        case .localTunHijack:
-            writeInt(&buf, Int32(3))
-        
-        
-        case .remoteTunHijack:
-            writeInt(&buf, Int32(4))
-        
-        
-        case .ipv6FirewallBlocked:
-            writeInt(&buf, Int32(5))
-        
-        
-        case .udpBlocked:
-            writeInt(&buf, Int32(6))
-        
-        
-        case .bothSymmetricNat:
-            writeInt(&buf, Int32(7))
-        
-        
-        case .singleSymmetricNat:
-            writeInt(&buf, Int32(8))
-        
-        
-        case .cgnatWithoutIpv6:
-            writeInt(&buf, Int32(9))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMobileLinkRootCause_lift(_ buf: RustBuffer) throws -> MobileLinkRootCause {
-    return try FfiConverterTypeMobileLinkRootCause.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeMobileLinkRootCause_lower(_ value: MobileLinkRootCause) -> RustBuffer {
-    return FfiConverterTypeMobileLinkRootCause.lower(value)
-}
-
-
-
-/**
  * 鼠标按键枚举。
  */
 
@@ -8180,89 +7188,6 @@ public func FfiConverterTypeMobileMouseButton_lift(_ buf: RustBuffer) throws -> 
 #endif
 @Sendable public func FfiConverterTypeMobileMouseButton_lower(_ value: MobileMouseButton) -> RustBuffer {
     return FfiConverterTypeMobileMouseButton.lower(value)
-}
-
-
-
-/**
- * 单端 NAT 拓扑类型。
- */
-
-public enum MobileNatTopologyKind: Equatable, Hashable {
-    
-    case cone
-    case symmetric
-    case udpBlocked
-    case unknown
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension MobileNatTopologyKind: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeMobileNatTopologyKind: FfiConverterRustBuffer {
-    typealias SwiftType = MobileNatTopologyKind
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileNatTopologyKind {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-        
-        case 1: return .cone
-        
-        case 2: return .symmetric
-        
-        case 3: return .udpBlocked
-        
-        case 4: return .unknown
-        
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: MobileNatTopologyKind, into buf: inout [UInt8]) {
-        switch value {
-        
-        
-        case .cone:
-            writeInt(&buf, Int32(1))
-        
-        
-        case .symmetric:
-            writeInt(&buf, Int32(2))
-        
-        
-        case .udpBlocked:
-            writeInt(&buf, Int32(3))
-        
-        
-        case .unknown:
-            writeInt(&buf, Int32(4))
-        
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMobileNatTopologyKind_lift(_ buf: RustBuffer) throws -> MobileNatTopologyKind {
-    return try FfiConverterTypeMobileNatTopologyKind.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-@Sendable public func FfiConverterTypeMobileNatTopologyKind_lower(_ value: MobileNatTopologyKind) -> RustBuffer {
-    return FfiConverterTypeMobileNatTopologyKind.lower(value)
 }
 
 
@@ -9456,31 +8381,6 @@ fileprivate struct FfiConverterSequenceTypeMobileRecentPeer: FfiConverterRustBuf
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterSequenceTypeMobileRemoteAppItem: FfiConverterRustBuffer {
-    typealias SwiftType = [MobileRemoteAppItem]
-
-    public static func write(_ value: [MobileRemoteAppItem], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypeMobileRemoteAppItem.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MobileRemoteAppItem] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [MobileRemoteAppItem]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeMobileRemoteAppItem.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterSequenceTypeMobileTransferItem: FfiConverterRustBuffer {
     typealias SwiftType = [MobileTransferItem]
 
@@ -9587,18 +8487,6 @@ public func lookupHidUsageByName(keyName: String) -> Int32?  {
     )
 })
 }
-/**
- * 按名称、英文原名与窗口标题做大小写不敏感包含匹配过滤远端应用列表，并保持运行中应用稳定置顶。
- */
-public func filterRemoteAppsQuery(apps: [MobileRemoteAppItem], query: String) -> [MobileRemoteAppItem]  {
-    return try!  FfiConverterSequenceTypeMobileRemoteAppItem.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_nndesk_mobile_core_fn_func_filter_remote_apps_query(
-        FfiConverterSequenceTypeMobileRemoteAppItem.lower(apps),
-        FfiConverterString.lower(query),uniffiCallStatus
-    )
-})
-}
 
 private enum InitializationResult {
     case ok
@@ -9624,16 +8512,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nndesk_mobile_core_checksum_func_lookup_hid_usage_by_name() != 40065) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nndesk_mobile_core_checksum_func_filter_remote_apps_query() != 60935) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_account_snapshot() != 41823) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_cache_dir_path() != 44294) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_check_local_tcp_port() != 23168) {
+    if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_check_local_tcp_port() != 3987) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_clear_recent_peers() != 59633) {
@@ -9651,34 +8536,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_delete_device() != 61767) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_diagnose_device_link() != 32604) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_diagnose_local_link() != 16289) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_diagnose_session_link() != 44421) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_disconnect_all_sessions() != 39956) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_export_diagnostic_logs() != 25243) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_launch_remote_app() != 30785) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_list_devices() != 5804) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_list_recent_peers() != 49675) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_list_remote_apps() != 56094) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_list_remote_apps_v2() != 40313) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_load_settings() != 12758) {
@@ -9699,7 +8566,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_open_file_transfer_client() != 43798) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_open_port_forward_client() != 27527) {
+    if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_open_port_forward_client() != 22694) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_parse_assist_input() != 40557) {
@@ -9747,19 +8614,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_detach_video_sink() != 4124) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_diagnose_session_link() != 5691) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_disconnect() != 53144) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_launch_remote_app() != 59771) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_list_remote_apps() != 57316) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_list_remote_apps_v2() != 35860) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_native_handle() != 59505) {
@@ -9888,28 +8743,25 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nndesk_mobile_core_checksum_method_mobilefiletransferclient_retry_transfer() != 55920) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobileportforwardclient_add_tunnel() != 28992) {
+    if (uniffi_nndesk_mobile_core_checksum_method_mobileportforwardclient_add_tunnel() != 53278) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobileportforwardclient_check_local_port() != 25496) {
+    if (uniffi_nndesk_mobile_core_checksum_method_mobileportforwardclient_check_local_port() != 56650) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nndesk_mobile_core_checksum_method_mobileportforwardclient_close_client() != 33063) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobileportforwardclient_list_tunnels() != 18896) {
+    if (uniffi_nndesk_mobile_core_checksum_method_mobileportforwardclient_list_tunnels() != 62745) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nndesk_mobile_core_checksum_method_mobileportforwardclient_remove_tunnel() != 28523) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobileportforwardclient_set_tunnel_enabled() != 58759) {
+    if (uniffi_nndesk_mobile_core_checksum_method_mobileportforwardclient_set_tunnel_enabled() != 19282) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nndesk_mobile_core_checksum_method_mobileportforwardclient_suggest_local_port() != 16890) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobileportforwardlistener_on_tunnels_updated() != 35673) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nndesk_mobile_core_checksum_method_mobilemasterkeyprovider_load_master_key() != 44979) {
@@ -9919,6 +8771,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nndesk_mobile_core_checksum_method_mobilemasterkeyprovider_delete_master_key() != 51757) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nndesk_mobile_core_checksum_method_mobileportforwardlistener_on_tunnels_updated() != 49697) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nndesk_mobile_core_checksum_method_mobilesessionlistener_on_session_snapshot_changed() != 54745) {

@@ -420,3 +420,106 @@ public enum SessionToolDrawer: String, Equatable, Sendable {
     case fileTransfer
     case portForward
 }
+
+/// 远控会话中断/失败卡片的可操作诊断展示模型。
+public struct SessionFailurePresentation: Equatable, Sendable {
+    public let isLockScreenOrAccessDenied: Bool
+    public let symbolName: String
+    public let title: String
+    public let message: String
+    public let detail: String?
+
+    public init(
+        isLockScreenOrAccessDenied: Bool,
+        symbolName: String,
+        title: String,
+        message: String,
+        detail: String?
+    ) {
+        self.isLockScreenOrAccessDenied = isLockScreenOrAccessDenied
+        self.symbolName = symbolName
+        self.title = title
+        self.message = message
+        self.detail = detail
+    }
+
+    public static func from(lastError: String?) -> SessionFailurePresentation {
+        let trimmed = lastError?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let lower = trimmed.lowercased()
+        let isAccessDenied = lower.contains("0x80070005")
+            || lower.contains("e_accessdenied")
+            || lower.contains("dxgi_error_access_denied")
+            || lower.contains("access is denied")
+            || lower.contains("access denied")
+            || lower.contains("secure desktop")
+            || trimmed.contains("锁屏")
+            || trimmed.contains("安全桌面")
+            || trimmed.contains("权限不足")
+            || lower.contains("uac")
+            || lower.contains("uipi")
+
+        if isAccessDenied {
+            return SessionFailurePresentation(
+                isLockScreenOrAccessDenied: true,
+                symbolName: "lock.shield.fill",
+                title: "远端处于锁屏或受保护桌面",
+                message: "被控端当前位于 Windows 锁屏、UAC 提权或安全桌面，普通用户权限无法采集画面。请先解锁远端电脑，或在被控端开启「后台系统服务」后点击重新连接。",
+                detail: trimmed.isEmpty ? nil : trimmed
+            )
+        }
+
+        return SessionFailurePresentation(
+            isLockScreenOrAccessDenied: false,
+            symbolName: "wifi.exclamationmark",
+            title: "远控会话已断开",
+            message: trimmed.isEmpty
+                ? "远端主机未响应或网络不可达，请检查设备在线状态后重试。"
+                : trimmed,
+            detail: nil
+        )
+    }
+}
+
+/// 建立远程桌面会话请求参数。
+public struct SessionConnectRequest: Equatable, Sendable {
+    public var ticketOrEndpoint: String
+    public var deviceId: String?
+    public var deviceName: String
+    public var directAddrs: [String]
+    public var relayUrl: String?
+    public var authKind: ConnectionAuthKind
+    public var credential: String
+    public var initialInteractionMode: SessionInteractionMode
+    public var qualityPreset: StreamQualityPreset
+    public var targetFps: Int32
+    public var audioEnabled: Bool
+    public var maxScreenFps: Int32
+
+    public init(
+        ticketOrEndpoint: String,
+        deviceId: String? = nil,
+        deviceName: String = "远端电脑",
+        directAddrs: [String] = [],
+        relayUrl: String? = nil,
+        authKind: ConnectionAuthKind = .trustedPeer,
+        credential: String = "",
+        initialInteractionMode: SessionInteractionMode = .mousePointer,
+        qualityPreset: StreamQualityPreset = .auto,
+        targetFps: Int32 = 60,
+        audioEnabled: Bool = true,
+        maxScreenFps: Int32 = 120
+    ) {
+        self.ticketOrEndpoint = ticketOrEndpoint
+        self.deviceId = deviceId
+        self.deviceName = deviceName
+        self.directAddrs = directAddrs
+        self.relayUrl = relayUrl
+        self.authKind = authKind
+        self.credential = credential
+        self.initialInteractionMode = initialInteractionMode
+        self.qualityPreset = qualityPreset
+        self.targetFps = targetFps
+        self.audioEnabled = audioEnabled
+        self.maxScreenFps = maxScreenFps
+    }
+}

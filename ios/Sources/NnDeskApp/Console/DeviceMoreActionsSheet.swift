@@ -41,8 +41,6 @@ public struct DeviceMoreActionsSheet: View {
         self.onConfirmShutdown = onConfirmShutdown
     }
 
-
-
     private var canWakeOnLan: Bool {
         device.hasWol || !(device.wolMac?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
     }
@@ -68,7 +66,6 @@ public struct DeviceMoreActionsSheet: View {
                 .accessibilityLabel("关闭面板")
             }
             .padding(.leading, 8)
-
 
             sheetRow(
                 systemImage: "lock",

@@ -92,11 +92,7 @@ final class LiveFullStackE2ETests: XCTestCase {
         let targetHost = try XCTUnwrap(hostDevice, "未同步到同账号受信任的桌面受控端主机")
         XCTAssertTrue(targetHost.sameAccountTrusted)
 
-        // 2. 拉取电脑已装应用列表非空，并免 PIN 建立 `RemoteSessionStore` 远控会话
-        await container.consoleStore.refreshRemoteApps(for: targetHost)
-        let appsState = container.consoleStore.appsState(for: targetHost.deviceId)
-        XCTAssertFalse(appsState.remoteApps.isEmpty, "listRemoteApps 应返回非空桌面应用列表，错误：\(appsState.errorMessage ?? "none")")
-
+        // 2. 免 PIN 建立 `RemoteSessionStore` 远控会话
         await container.startDeviceSession(targetHost)
         XCTAssertTrue(
             container.sessionStore.snapshot.phase.isActiveOrConnecting,

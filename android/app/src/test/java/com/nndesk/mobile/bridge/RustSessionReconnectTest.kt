@@ -7,19 +7,11 @@ import android.view.Surface
 import com.nndesk.mobile.core.MobileAuthKind
 import com.nndesk.mobile.core.MobileConnectRequest
 import com.nndesk.mobile.core.MobileDeviceOs
-import com.nndesk.mobile.core.MobileDiagHealthLevel
 import com.nndesk.mobile.core.MobileHostCapabilities
 import com.nndesk.mobile.core.MobileInteractionMode
-import com.nndesk.mobile.core.MobileLinkDiagnosis
-import com.nndesk.mobile.core.MobileLinkPathMode
-import com.nndesk.mobile.core.MobileLinkQualityVerdict
-import com.nndesk.mobile.core.MobileLinkRootCause
 import com.nndesk.mobile.core.MobileMouseButton
-import com.nndesk.mobile.core.MobileNatTopologyKind
-import com.nndesk.mobile.core.MobilePeerNetEnv
 import com.nndesk.mobile.core.MobilePowerAction
 import com.nndesk.mobile.core.MobileQualityPreset
-import com.nndesk.mobile.core.MobileRemoteAppItem
 import com.nndesk.mobile.core.MobileRemoteSessionInterface
 import com.nndesk.mobile.core.MobileSessionListener
 import com.nndesk.mobile.core.MobileSessionPhase
@@ -132,7 +124,7 @@ class RustSessionReconnectTest {
             assertFalse(adapter.state.value.inputElevationRequired)
             assertFalse(adapter.state.value.inputElevationPending)
 
-            // 6. 先验证旧版主机（supportsMobileViewportFit = false）严格拦截零发包，再升格 v3 主机验证 FIFO 保序与链路诊断
+            // 6. 先验证旧版主机（supportsMobileViewportFit = false）严格拦截零发包，再升格 v3 主机验证 FIFO 保序
             listeners[2].onSessionSnapshotChanged(sampleSnapshot(MobileSessionPhase.STREAMING, supportsWindowFit = false))
             assertFalse(adapter.state.value.capabilities.supportsMobileViewportFit)
             adapter.setMobileWindowFit(true, 412, 915, 275, false)
@@ -147,12 +139,10 @@ class RustSessionReconnectTest {
             val expectedOrder = listOf(1, 1, -1, 0, 1, 0, -1, 0)
             expectedOrder.forEach { adapter.adjustRemoteFontZoom(it) }
             adapter.restoreAllRemoteWindows()
-            adapter.runLinkDiagnosis()
             waitUntil {
                 sessions[2].windowFitCalls.get() == 1 &&
                     sessions[2].fontZoomDeltas == expectedOrder &&
-                    sessions[2].restoreAllCalls.get() == 1 &&
-                    adapter.state.value.linkDiagnosis?.headline == "直连顺畅"
+                    sessions[2].restoreAllCalls.get() == 1
             }
         } finally {
             adapter.disconnect()
@@ -408,7 +398,6 @@ class RustSessionReconnectTest {
         val virtualDisplayCalls = AtomicInteger(0)
         val fontZoomDeltas = CopyOnWriteArrayList<Int>()
         val restoreAllCalls = AtomicInteger(0)
-        val diagnoseCalls = AtomicInteger(0)
         val disconnectReasons = CopyOnWriteArrayList<String>()
         @Volatile var failReconnect = false
         @Volatile var failWindowFit = false
@@ -431,46 +420,6 @@ class RustSessionReconnectTest {
         }
         override suspend fun adjustRemoteFontZoom(delta: Int) { fontZoomDeltas += delta }
         override suspend fun restoreAllRemoteWindows() { restoreAllCalls.incrementAndGet() }
-        override suspend fun listRemoteAppsV2(): List<MobileRemoteAppItem> = emptyList()
-        override suspend fun diagnoseSessionLink(): MobileLinkDiagnosis {
-            diagnoseCalls.incrementAndGet()
-            val env = MobilePeerNetEnv(
-                natKind = MobileNatTopologyKind.CONE,
-                natLabelZh = "锥型 NAT",
-                hasGlobalIpv6 = true,
-                tunInterface = null,
-                proxyDetected = false,
-                hwEncode = true,
-                captureBackend = "dxgi",
-                missingPermissions = emptyList(),
-            )
-            return MobileLinkDiagnosis(
-                cause = MobileLinkRootCause.DIRECT_HEALTHY,
-                level = MobileDiagHealthLevel.GOOD,
-                qualityVerdict = MobileLinkQualityVerdict.GOOD,
-                headline = "直连顺畅",
-                detail = "局域网直连正常",
-                suggestGuides = false,
-                pathMode = MobileLinkPathMode.LAN,
-                remoteAddr = "192.168.1.10:19190",
-                localAddr = "192.168.1.20:54321",
-                rttAvgMs = 6,
-                rttMinMs = 5,
-                rttMaxMs = 9,
-                jitterMs = 1,
-                uplinkMbps = 95f,
-                downlinkMbps = 140f,
-                lossPercent = 0f,
-                localEnv = env,
-                remoteEnv = env,
-                clashMihomoRules = "  - PROCESS-NAME,nndesk-desktop.exe,DIRECT",
-                clashFakeIpFilter = "  - '*.nndesk.local'",
-                surgeRules = "PROCESS-NAME,nndesk-desktop,DIRECT",
-                singBoxRules = "{}",
-                aiAgentPrompt = "agent prompt",
-                aiChatPrompt = "chat prompt",
-            )
-        }
         override fun attachVideoSink(sink: MobileVideoFrameSink) = Unit
         override fun detachSurface() = Unit
         override fun detachVideoSink() = Unit
@@ -478,8 +427,6 @@ class RustSessionReconnectTest {
         override suspend fun createVirtualDisplay(width: Int, height: Int, refreshHz: Int) {
             virtualDisplayCalls.incrementAndGet()
         }
-        override suspend fun launchRemoteApp(app: MobileRemoteAppItem) = Unit
-        override suspend fun listRemoteApps(): List<MobileRemoteAppItem> = emptyList()
         override fun releaseAllModifiers() = Unit
         override suspend fun removeVirtualDisplay(displayId: Int) = Unit
         override suspend fun requestIdr() = Unit

@@ -116,7 +116,8 @@ impl MobileCoreRuntime {
             )?);
             // 同步预热加密 Vault 中上次已验证的账号态与同账号免密白名单（纯本地 I/O），
             // 消除冷启动首屏竞态与启动瞬间弱网/局域网场景下的免密误判。
-            acct.api.set_access_key(Some(extra_prefs.access_key.clone()));
+            acct.api
+                .set_access_key(Some(extra_prefs.access_key.clone()));
             let _ = acct.hydrate_cached_session_from_vault().await;
             Ok::<_, MobileError>((settings, hub, acct))
         })?;
@@ -182,7 +183,10 @@ impl MobileCoreRuntime {
             .unwrap_or_else(|p| p.into_inner())
             .clone();
         let (relay_mode, urls) = match &app.relay_policy {
-            RelayPolicy::Disabled => (MobileRelayMode::CustomServer, extra.custom_relay_urls.clone()),
+            RelayPolicy::Disabled => (
+                MobileRelayMode::CustomServer,
+                extra.custom_relay_urls.clone(),
+            ),
             RelayPolicy::Custom(u) => (MobileRelayMode::CustomServer, u.clone()),
         };
         MobileSettings {

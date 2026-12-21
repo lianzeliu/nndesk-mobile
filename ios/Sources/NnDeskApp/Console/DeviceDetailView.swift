@@ -8,7 +8,6 @@ import SwiftUI
 public struct DeviceDetailView: View {
     @Environment(\.nnDeskColors) private var colors
     @Environment(\.nnDeskMetrics) private var metrics
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     @Bindable private var container: AppContainer
     private let deviceId: String
@@ -71,7 +70,7 @@ public struct DeviceDetailView: View {
         wolPortDraft = "9"
     }
 
-    /// 全部远端操作复用同设备授权，离线仍能管理本地路径。
+    /// 全部远端操作复用同设备授权。
     private func detailContent(for device: DeviceItem) -> some View {
         let canWol = device.hasWol || !(device.wolMac?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
         let activeSessionForThisPeer = container.hasReusableActiveSession(for: device)
@@ -97,76 +96,28 @@ public struct DeviceDetailView: View {
                 )
             }
 
-            GeometryReader { geo in
-                let viewportWidth = Double(geo.size.width)
-                let isRegular = horizontalSizeClass == .regular
-                let gridColumns = NnDeskMetricsTokens.quickLaunchGridColumns(
-                    isRegularHorizontalClass: isRegular,
-                    viewportWidthPt: viewportWidth
-                )
-                let maxContentWidth: CGFloat = gridColumns == 3 ? 780 : CGFloat(metrics.consoleMaxWidth)
-
-                ScrollView {
-                    VStack(spacing: 22) {
-                        DeviceCommandCard(device: device, reachable: reachable, active: activeSessionForThisPeer, sessionPhase: container.sessionStore.snapshot.phase, canWake: canWol, primary: {
-                            if activeSessionForThisPeer { container.returnToActiveSession() }
-                            else if reachable { requestAuthorizedAction(.enterDesktop(viewOnly: false), for: device) }
-                            else if canWol { triggerWakeOnLan(for: device) }
-                        }, secondary: {
-                            if activeSessionForThisPeer { Task { await container.exitActiveSession() } }
-                            else if reachable { requestAuthorizedAction(.enterDesktop(viewOnly: true), for: device) }
-                            else { prepareWolSheet(for: device) }
-                        })
-                        DeviceToolCards(online: reachable,
-                            files: { requestAuthorizedAction(.openTool(.fileTransfer), for: device) },
-                            ports: { requestAuthorizedAction(.openTool(.portForward), for: device) },
-                            power: { showMoreSheet = true }
-                        )
-
-                        QuickLaunchGridSection(
-                            device: device, reachable: reachable,
-                            appsState: consoleStore.appsState(for: device.deviceId),
-                            columns: gridColumns,
-                            autoRefreshOnAppear: consoleStore.deviceAuthorization.credential(for: device, activeSession: activeSessionForThisPeer && container.sessionStore.activeSessionHandle != nil) != nil,
-                            onRefreshApps: {
-                                guard reachable else {
-                                    container.showToast("「\(device.name)」当前离线，上线后即可同步应用列表", style: .warning)
-                                    return
-                                }
-                                requestAuthorizedAction(
-                                    .refreshApps,
-                                    for: device
-                                )
-                            },
-                            onLaunchApp: { app in
-                                guard reachable else {
-                                    container.showToast("「\(device.name)」当前离线，无法启动「\(app.name)」", style: .warning)
-                                    return
-                                }
-                                requestAuthorizedAction(
-                                    .launchApp(app),
-                                    for: device
-                                )
-                            },
-                            onAddCustomApp: { customApp in
-                                consoleStore.addCustomQuickApp(deviceId: device.deviceId, app: customApp)
-                                container.showToast("已添加常用应用「\(customApp.name)」", style: .success)
-                            },
-                            onRemoveCustomApp: { customApp in
-                                consoleStore.removeCustomQuickApp(
-                                    deviceId: device.deviceId,
-                                    executablePath: customApp.executablePath
-                                )
-                                container.showToast("已移除自定义应用「\(customApp.name)」", style: .info)
-                            }
-                        )
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 10)
-                    .padding(.bottom, 28)
-                    .frame(maxWidth: maxContentWidth)
-                    .frame(maxWidth: .infinity)
+            ScrollView {
+                VStack(spacing: 22) {
+                    DeviceCommandCard(device: device, reachable: reachable, active: activeSessionForThisPeer, sessionPhase: container.sessionStore.snapshot.phase, canWake: canWol, primary: {
+                        if activeSessionForThisPeer { container.returnToActiveSession() }
+                        else if reachable { requestAuthorizedAction(.enterDesktop(viewOnly: false), for: device) }
+                        else if canWol { triggerWakeOnLan(for: device) }
+                    }, secondary: {
+                        if activeSessionForThisPeer { Task { await container.exitActiveSession() } }
+                        else if reachable { requestAuthorizedAction(.enterDesktop(viewOnly: true), for: device) }
+                        else { prepareWolSheet(for: device) }
+                    })
+                    DeviceToolCards(online: reachable,
+                        files: { requestAuthorizedAction(.openTool(.fileTransfer), for: device) },
+                        ports: { requestAuthorizedAction(.openTool(.portForward), for: device) },
+                        power: { showMoreSheet = true }
+                    )
                 }
+                .padding(.horizontal, 16)
+                .padding(.top, 10)
+                .padding(.bottom, 28)
+                .frame(maxWidth: CGFloat(metrics.consoleMaxWidth))
+                .frame(maxWidth: .infinity)
             }
         }
         .background(colors.surfaceSubtle.ignoresSafeArea())
@@ -332,11 +283,9 @@ public struct DeviceDetailView: View {
                 Button {
                     Task {
                         await consoleStore.refreshDevices()
-                        guard let target = currentDevice, DeviceCredentialKey(target) == DeviceCredentialKey(device) else { return }
-                        requestAuthorizedAction(.refreshApps, for: target)
                     }
                 } label: {
-                    Label("刷新状态与应用", systemImage: "arrow.clockwise")
+                    Label("刷新状态", systemImage: "arrow.clockwise")
                 }
 
                 Button {
@@ -359,7 +308,6 @@ public struct DeviceDetailView: View {
                 } label: {
                     Label("配置 WoL 物理地址", systemImage: "antenna.radiowaves.left.and.right")
                 }
-
 
                 Divider()
 
@@ -456,16 +404,10 @@ public struct DeviceDetailView: View {
             switch action {
             case .enterDesktop(let viewOnly):
                 await container.startDeviceSession(device, viewOnly: viewOnly, credential: credential)
-            case .launchApp(let app):
-                await container.launchQuickAppAndEnterSession(app, on: device, credential: credential)
             case .openTool(let kind):
                 await container.openStandaloneTool(kind, for: device, credential: credential)
             case .powerAction(let powerKind):
                 _ = await container.sendDevicePowerAction(device: device, action: powerKind, credential: credential)
-            case .refreshApps:
-                let active = container.hasReusableActiveSession(for: device)
-                let handle = active ? container.sessionStore.activeSessionHandle : nil
-                await consoleStore.refreshRemoteApps(for: device, credential: credential, activeSessionHandle: handle, activeSessionForThisPeer: active)
             }
         }
     }

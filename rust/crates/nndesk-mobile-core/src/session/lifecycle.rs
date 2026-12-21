@@ -25,18 +25,13 @@ pub use super::reconnect::{SERVICE_TAKEOVER_PENDING_TTL, is_service_takeover_dea
 use crate::{
     error::MobileError,
     media::SessionMediaEngine,
-    runtime::control_rpc::{
-        launch_remote_app_over_transport, query_remote_apps_over_transport,
-        query_remote_apps_v2_over_transport,
-    },
     session::{
         MobileRemoteSession, adaptive::AdaptiveDisplayState, viewport_fit::MobileWindowFitState,
     },
     types::{
         MobileCursorSnapshot, MobileDeviceOs, MobileDisplayItem, MobileHostCapabilities,
-        MobileInteractionMode, MobileQualityPreset, MobileRemoteAppItem, MobileSessionPhase,
-        MobileSessionSnapshot, MobileTelemetry, MobileTransportPath, format_codec_label,
-        is_full_control,
+        MobileInteractionMode, MobileQualityPreset, MobileSessionPhase, MobileSessionSnapshot,
+        MobileTelemetry, MobileTransportPath, format_codec_label, is_full_control,
     },
 };
 
@@ -347,41 +342,6 @@ impl MobileRemoteSession {
             .active_transport()
             .ok_or_else(|| MobileError::network("会话传输连接尚未就绪或已断开"))?;
         Ok(transport.send_control(&msg).await?)
-    }
-
-    /// 在活跃远控会话上枚举远端电脑已安装桌面应用。
-    pub(crate) async fn list_remote_apps_inner(
-        &self,
-    ) -> Result<Vec<MobileRemoteAppItem>, MobileError> {
-        let transport = self
-            .orchestrator
-            .active_transport()
-            .ok_or_else(|| MobileError::network("会话传输连接尚未就绪或已断开"))?;
-        query_remote_apps_over_transport(transport.as_ref(), &self.rpc_hub).await
-    }
-
-    /// 在活跃远控会话上枚举增强应用目录 V2（对旧版被控端自动平滑降级 V1）。
-    pub(crate) async fn list_remote_apps_v2_inner(
-        &self,
-    ) -> Result<Vec<MobileRemoteAppItem>, MobileError> {
-        let transport = self
-            .orchestrator
-            .active_transport()
-            .ok_or_else(|| MobileError::network("会话传输连接尚未就绪或已断开"))?;
-        query_remote_apps_v2_over_transport(transport.as_ref(), &self.rpc_hub).await
-    }
-
-    /// 在活跃远控会话上一键拉起远端电脑指定桌面应用（要求拥有完整控制权限且非观看模式）。
-    pub(crate) async fn launch_remote_app_inner(
-        &self,
-        app: MobileRemoteAppItem,
-    ) -> Result<(), MobileError> {
-        self.ensure_remote_mutation_permitted("启动远端电脑应用")?;
-        let transport = self
-            .orchestrator
-            .active_transport()
-            .ok_or_else(|| MobileError::network("会话传输连接尚未就绪或已断开"))?;
-        launch_remote_app_over_transport(transport.as_ref(), &self.rpc_hub, app).await
     }
 
     /// 返回当前会话三平面数据泵绑定的取消令牌克隆（供生命周期诊断与外置回归测试观测，不导出至 UniFFI）。

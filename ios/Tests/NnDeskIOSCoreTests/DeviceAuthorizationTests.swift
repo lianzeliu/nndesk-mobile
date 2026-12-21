@@ -4,19 +4,11 @@ import NnDeskMobileCore
 @testable import NnDeskIOSCore
 
 final class DeviceAuthorizationTests: XCTestCase {
-    /// 发现心跳过期时，当前设备的会话仍允许远端目录与工具使用同一可达门禁。
-    @MainActor
-    func testActiveSessionOverridesOfflineDiscovery() async {
+    /// 发现心跳过期时，当前设备的会话仍允许远端工具使用同一可达门禁。
+    func testActiveSessionOverridesOfflineDiscovery() {
         let peer = device("desk", "abc")
         XCTAssertFalse(peer.reachable(activeSession: false))
         XCTAssertTrue(peer.reachable(activeSession: true))
-        let backend = MockMobileBackend(devices: [peer])
-        backend.mockRemoteApps = [RemoteAppItem(name: "Editor", executablePath: "editor")]
-        let store = ConsoleStore(backend: backend)
-        await store.refreshRemoteApps(for: peer)
-        XCTAssertFalse(store.appsState(for: peer.deviceId).hasLoadedOnce)
-        await store.refreshRemoteApps(for: peer, activeSessionHandle: 1)
-        XCTAssertEqual(store.appsState(for: peer.deviceId).remoteApps.map(\.name), ["Editor"])
     }
 
     /// 延迟失败和网络错误保留新密码，明确拒绝后下次请求回到输入框。
@@ -33,7 +25,6 @@ final class DeviceAuthorizationTests: XCTestCase {
         XCTAssertNil(cache.credential(for: peer, activeSession: false))
         XCTAssertEqual(cache.credential(for: other, activeSession: false), "new")
         XCTAssertTrue(DeviceAuthorization.isAuthenticationFailure(MobileError.AuthFailed(reason: "denied")))
-        XCTAssertFalse(DeviceAppsState(errorMessage: "验证码已过期").needsAutomaticRefresh(reconnected: false))
     }
 
     /// 别名、替换端点及另一设备不应继承凭据，同一端点的大小写差异除外。
@@ -59,30 +50,14 @@ final class DeviceAuthorizationTests: XCTestCase {
         XCTAssertEqual(cache.credential(for: peer, activeSession: false), "")
     }
 
-    /// 失败等待手动操作，重连在旧请求结束后允许刷新一次。
-    func testCatalogRefreshAfterReconnectOrFailure() {
-        XCTAssertTrue(DeviceAppsState().needsAutomaticRefresh(reconnected: false))
-        XCTAssertFalse(DeviceAppsState(loading: true).needsAutomaticRefresh(reconnected: true))
-        let failed = DeviceAppsState(errorMessage: "offline")
-        XCTAssertFalse(failed.needsAutomaticRefresh(reconnected: false))
-        XCTAssertTrue(failed.needsAutomaticRefresh(reconnected: true))
-        XCTAssertFalse(DeviceAppsState(hasLoadedOnce: true).needsAutomaticRefresh(reconnected: false))
-    }
-
-    /// 替换端点时释放旧请求和身份，保留用户管理的本地路径。
+    /// 替换端点时释放旧身份凭据。
     @MainActor
-    func testReplacingEndpointClearsRemoteCatalogAndPendingLoad() {
+    func testReplacingEndpointClearsCredential() {
         let store = ConsoleStore(backend: nil)
         let previous = device("desk", "abc")
-        let custom = RemoteAppItem(name: "custom", executablePath: "custom", isCustom: true)
         store.devices = [previous]
         store.deviceAuthorization.remember("old", for: previous)
-        store.deviceAppsMap[previous.deviceId] = DeviceAppsState(loading: true, remoteApps: [custom], customApps: [custom])
         store.devices = [device("desk", "def")]
-        let next = store.appsState(for: "desk")
-        XCTAssertFalse(next.loading)
-        XCTAssertTrue(next.remoteApps.isEmpty)
-        XCTAssertEqual(next.customApps, [custom])
         XCTAssertNil(store.deviceAuthorization.credential(for: previous, activeSession: false))
     }
 

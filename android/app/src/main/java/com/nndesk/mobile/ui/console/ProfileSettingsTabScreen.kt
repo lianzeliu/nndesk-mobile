@@ -40,12 +40,11 @@ import com.nndesk.mobile.bridge.shortenEndpointId
 import com.nndesk.mobile.theme.NnDeskTheme
 import com.nndesk.mobile.theme.NnDeskThemeMode
 import com.nndesk.mobile.ui.components.ConfirmActionDialog
-import com.nndesk.mobile.ui.components.LinkDiagnosisCard
 import com.nndesk.mobile.ui.components.OutlineActionButton
 import com.nndesk.mobile.ui.components.PrimaryActionButton
 
 /**
- * Tab 3「我的」与设置页：自建 `nndesk-server` 账号同步/吊销退出、远控操控默认偏好与网络诊断。
+ * Tab 3「我的」与设置页：自建 `nndesk-server` 账号同步/吊销退出与远控操控默认偏好。
  */
 @Composable
 fun ProfileSettingsTabScreen(
@@ -189,7 +188,6 @@ fun ProfileSettingsTabScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-
                 if (!account.errorMessage.isNullOrBlank()) {
                     Text(
                         text = account.errorMessage.orEmpty(),
@@ -323,7 +321,7 @@ fun ProfileSettingsTabScreen(
             )
         }
 
-        // 3. 网络、安全与诊断分组
+        // 3. 网络与安全分组
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -334,7 +332,7 @@ fun ProfileSettingsTabScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "网络与诊断",
+                text = "网络与安全",
                 style = NnDeskTheme.typography.heading,
                 color = colors.foreground,
             )
@@ -399,17 +397,6 @@ fun ProfileSettingsTabScreen(
                     color = colors.accent,
                 )
             }
-
-            HorizontalDivider(thickness = 1.dp, color = colors.border)
-
-            LinkDiagnosisCard(
-                diagnosis = state.localLinkDiagnosis,
-                loading = state.localLinkDiagnosing,
-                title = "本机网络环境体检",
-                onRunDiagnosis = bridge::runLocalLinkDiagnosis,
-                onCopyProxyRules = { label, text -> bridge.copyTextToClipboard(label, text) },
-                onCopyAiPrompt = { label, text -> bridge.copyTextToClipboard(label, text) },
-            )
 
             OutlineActionButton(
                 text = "导出并分享诊断日志",

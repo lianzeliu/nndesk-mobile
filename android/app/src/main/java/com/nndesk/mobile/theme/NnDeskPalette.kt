@@ -6,7 +6,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import com.nndesk.mobile.bridge.RemoteAppCategoryUi
 
 /**
  * 外观主题三态偏好，与桌面端 `ThemePreference` 保持 1:1 语义一致。
@@ -68,15 +67,6 @@ data class NnDeskColorScheme(
     val osMacos: Color,
     val osLinux: Color,
     val osOffline: Color,
-    val appTileBrowser: Color,
-    val appTileConsole: Color,
-    val appTileCode: Color,
-    val appTileGame: Color,
-    val appTileExplorer: Color,
-    val appTileOffice: Color,
-    val appTileMedia: Color,
-    val appTileChat: Color,
-    val appTileSystem: Color,
 ) {
     /** 主色按钮按压态别名，对齐 `design-mobile.md` §2.2。 */
     val accentPressed: Color
@@ -92,22 +82,6 @@ data class NnDeskColorScheme(
             hover to subtle
         }
 
-    /**
-     * 按远端应用分类返回「快速启动」圆角图标底色与前景矢量色，零业务侧色值字面量。
-     */
-    fun remoteAppIconColors(category: RemoteAppCategoryUi): Pair<Color, Color> =
-        when (category) {
-            RemoteAppCategoryUi.BROWSER -> appTileBrowser to primaryForeground
-            RemoteAppCategoryUi.TERMINAL -> appTileConsole to hudAccent
-            RemoteAppCategoryUi.CODE_IDE -> appTileCode to primaryForeground
-            RemoteAppCategoryUi.GAME -> appTileGame to primaryForeground
-            RemoteAppCategoryUi.FILE_EXPLORER -> appTileExplorer to primaryForeground
-            RemoteAppCategoryUi.OFFICE_DOC -> appTileOffice to primaryForeground
-            RemoteAppCategoryUi.MEDIA_CREATIVE -> appTileMedia to primaryForeground
-            RemoteAppCategoryUi.CHAT_SOCIAL -> appTileChat to primaryForeground
-            RemoteAppCategoryUi.SYSTEM_TOOL -> appTileSystem to primaryForeground
-            RemoteAppCategoryUi.GENERIC_APP -> accent to primaryForeground
-        }
 }
 
 /**
@@ -169,15 +143,6 @@ object NnDeskPalette {
             osMacos = Color(0xFF27272A),
             osLinux = Color(0xFFEA580C),
             osOffline = Color(0xFF9CA3AF),
-            appTileBrowser = Color(0xFF0284C7),
-            appTileConsole = Color(0xFF1E293B),
-            appTileCode = Color(0xFF4F46E5),
-            appTileGame = Color(0xFFE11D48),
-            appTileExplorer = Color(0xFFD97706),
-            appTileOffice = Color(0xFF2563EB),
-            appTileMedia = Color(0xFF7C3AED),
-            appTileChat = Color(0xFF059669),
-            appTileSystem = Color(0xFF0D9488),
         )
     }
 
@@ -236,15 +201,6 @@ object NnDeskPalette {
             osMacos = Color(0xFF3F3F46),
             osLinux = Color(0xFFEA580C),
             osOffline = Color(0xFF6B7280),
-            appTileBrowser = Color(0xFF0369A1),
-            appTileConsole = Color(0xFF0F172A),
-            appTileCode = Color(0xFF4338CA),
-            appTileGame = Color(0xFFBE123C),
-            appTileExplorer = Color(0xFFB45309),
-            appTileOffice = Color(0xFF1D4ED8),
-            appTileMedia = Color(0xFF6D28D9),
-            appTileChat = Color(0xFF047857),
-            appTileSystem = Color(0xFF0F766E),
         )
     }
 

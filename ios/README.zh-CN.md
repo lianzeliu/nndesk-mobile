@@ -17,7 +17,7 @@ ios/
 ├── Resources/
 │   ├── Info.plist                      # iOS/iPadOS 四向旋转、局域网与麦克风按需权限配置
 │   ├── NnDeskApp.entitlements          # 纯净空字典（100% 兼容免费 Apple ID 个人签名，零受限私有项）
-│   └── AppIcon.png                     # 1024×1024 无透明通道 RGB 2B 陶瓷白·苹果蓝高清应用图标
+│   └── AppIcon.png                     # 1024×1024 无透明通道 RGB 桌面版 NN 圆角图标（奶油底·蓝青渐变，系统裁圆角）
 ├── scripts/
 │   ├── verify_wsl_swift.sh             # 阶段一：WSL2 编译 Linux Rust 静态库并运行 Swift 6 全栈测试
 │   ├── build_xcframework_macos.sh      # 阶段二：macOS 编译真机+模拟器双切片打包 NnDeskMobileCoreFFI.xcframework

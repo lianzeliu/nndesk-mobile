@@ -6,31 +6,6 @@ import NnDeskMobileCore
 // MARK: - 工具层 DTO 转换补充
 
 extension LiveRustTypeMappers {
-    static func toRemoteAppItem(_ item: MobileRemoteAppItem) -> RemoteAppItem {
-        RemoteAppItem(
-            name: item.name,
-            executablePath: item.executablePath,
-            iconKey: item.iconKey,
-            args: item.args,
-            isCustom: false,
-            englishName: item.englishName,
-            isRunning: item.isRunning,
-            windowTitles: item.windowTitles
-        )
-    }
-
-    static func fromRemoteAppItem(_ item: RemoteAppItem) -> MobileRemoteAppItem {
-        MobileRemoteAppItem(
-            name: item.name,
-            executablePath: item.executablePath,
-            iconKey: item.iconKey,
-            args: item.args,
-            englishName: item.englishName,
-            isRunning: item.isRunning,
-            windowTitles: item.windowTitles
-        )
-    }
-
     static func toLocalPortCheck(_ check: MobileLocalPortCheck) -> LocalPortCheckResult {
         LocalPortCheckResult(
             requestedPort: Int(check.requestedPort),
@@ -330,14 +305,6 @@ final class LiveRustRemoteSessionAdapter: RemoteSessionClientProtocol {
 
     func restoreAllRemoteWindows() async throws {
         try await inner.restoreAllRemoteWindows()
-    }
-
-    func diagnoseSessionLink() async throws -> LinkDiagnosisSnapshot {
-        LiveRustTypeMappers.toLinkDiagnosis(try await inner.diagnoseSessionLink())
-    }
-
-    func listRemoteAppsV2() async throws -> [RemoteAppItem] {
-        try await inner.listRemoteAppsV2().map(LiveRustTypeMappers.toRemoteAppItem)
     }
 
     func sendClipboardText(_ text: String) async throws {

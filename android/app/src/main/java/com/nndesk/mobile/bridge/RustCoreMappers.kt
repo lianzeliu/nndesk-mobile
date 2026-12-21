@@ -22,7 +22,6 @@ import com.nndesk.mobile.core.MobilePowerAction
 import com.nndesk.mobile.core.MobileQualityPreset
 import com.nndesk.mobile.core.MobileRecentPeer
 import com.nndesk.mobile.core.MobileRelayMode
-import com.nndesk.mobile.core.MobileRemoteAppItem
 import com.nndesk.mobile.core.MobileSessionPhase
 import com.nndesk.mobile.core.MobileSessionSnapshot
 import com.nndesk.mobile.core.MobileSettings
@@ -361,29 +360,6 @@ internal object RustCoreMappers {
             blake3Hex = blake3Hex,
             blake3Verified = blake3Verified,
             errorMessage = errorMessage,
-        )
-
-    fun MobileRemoteAppItem.toUiApp(): RemoteAppItemUi =
-        RemoteAppItemUi(
-            name = name,
-            executablePath = executablePath,
-            iconKey = iconKey,
-            args = args,
-            isCustom = false,
-            englishName = englishName,
-            isRunning = isRunning,
-            windowTitles = windowTitles,
-        )
-
-    fun RemoteAppItemUi.toCoreApp(): MobileRemoteAppItem =
-        MobileRemoteAppItem(
-            name = name,
-            executablePath = executablePath,
-            iconKey = iconKey,
-            args = args,
-            englishName = englishName,
-            isRunning = isRunning,
-            windowTitles = windowTitles,
         )
 
     fun MobileLocalPortCheck.toUiCheck(): LocalPortCheckUi =

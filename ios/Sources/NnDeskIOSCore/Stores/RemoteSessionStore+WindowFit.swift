@@ -2,7 +2,7 @@
 
 import Foundation
 
-// MARK: - 原物理屏免驱动「单窗就地自适应」、转屏 120ms 防抖重同步、远端字号缩放与会话白话链路诊断扩展
+// MARK: - 原物理屏免驱动「单窗就地自适应」、转屏 120ms 防抖重同步与远端字号缩放扩展
 
 extension RemoteSessionStore {
     /// 将有序窗口控制指令串入单通道 FIFO 异步链执行，根除连续快速点击 `A+` -> `100%` 或「单窗自适应」->「还原」在跨 FFI 挂起时发生乱序。
@@ -162,28 +162,4 @@ extension RemoteSessionStore {
         }
     }
 
-    /// 针对当前活跃远控会话执行无感白话链路诊断（独立并发通道，不阻塞键鼠或窗口缩放指令）。
-    public func runSessionLinkDiagnosis() async {
-        guard !isDiagnosingLink, let client else { return }
-        let expectedGeneration = connectGeneration
-        isDiagnosingLink = true
-        linkDiagnosisError = nil
-        do {
-            let report = try await client.diagnoseSessionLink()
-            guard connectGeneration == expectedGeneration else { return }
-            linkDiagnosis = report
-            isDiagnosingLink = false
-        } catch {
-            guard connectGeneration == expectedGeneration else { return }
-            isDiagnosingLink = false
-            let msg = LiveRustTypeMappers.describeError(error)
-            linkDiagnosisError = msg
-            onToast?("链路诊断失败：\(msg)", .warning)
-        }
-    }
-
-    /// 供会话内抽屉（如复制代理规则或 AI 排障提示词后）触发顶部成功轻提示。
-    public func notifyCopiedFeedback(_ message: String) {
-        onToast?(message, .success)
-    }
 }

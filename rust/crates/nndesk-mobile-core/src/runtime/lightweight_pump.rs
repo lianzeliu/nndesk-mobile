@@ -13,7 +13,7 @@ use std::{
 
 use nndesk_application::{AppError, ports::transport::PeerTransport};
 use nndesk_domain::EndpointIdentity;
-use nndesk_protocol::{ControlMessage, PeerCapabilitiesExtInfo, ProtocolError, SystemControlKind};
+use nndesk_protocol::{ControlMessage, PeerCapabilitiesExtInfo, ProtocolError};
 use tokio_util::sync::CancellationToken;
 use tracing::warn;
 
@@ -123,32 +123,6 @@ pub(crate) fn spawn_lightweight_control_pump(
                                 .insert(endpoint_id.clone(), PeerProtocolTier::ConfirmedV3(ext.clone()));
                             rpc_hub.on_peer_capabilities_ext(ext);
                         }
-                        Ok(Some(ControlMessage::InstalledAppsList { apps })) => {
-                            rpc_hub.on_installed_apps(apps);
-                        }
-                        Ok(Some(ControlMessage::AppsCatalogV2 { apps })) => {
-                            rpc_hub.on_apps_catalog_v2(apps);
-                        }
-                        Ok(Some(ControlMessage::DiagProbeResponse {
-                            probe_id,
-                            client_send_us,
-                            host_env,
-                            downlink_payload,
-                        })) => {
-                            rpc_hub.on_diag_probe_response(
-                                probe_id,
-                                client_send_us,
-                                host_env,
-                                downlink_payload.len(),
-                            );
-                        }
-                        Ok(Some(ControlMessage::SystemControlAck {
-                            action: SystemControlKind::LaunchApp,
-                            accepted,
-                            detail,
-                        })) => {
-                            rpc_hub.on_launch_app_ack(accepted, detail);
-                        }
                         Ok(Some(ControlMessage::Ping { seq, client_ts_us })) => {
                             let _ = transport
                                 .send_control(&ControlMessage::Pong {
@@ -172,7 +146,7 @@ pub(crate) fn spawn_lightweight_control_pump(
                 }
             }
         }
-        // 共享同一个根 `cancel`：一旦远端关闭连接，立即终止独立 Ping 协程、唤醒挂起探针并按代次移除僵尸缓存
+        // 共享同一个根 `cancel`：一旦远端关闭连接，立即终止独立 Ping 协程、唤醒挂起等待并按代次移除僵尸缓存
         cancel.cancel();
         rpc_hub.fail_all("远端轻量控制连接已断开");
         let mut guard = entries.lock().unwrap_or_else(|p| p.into_inner());

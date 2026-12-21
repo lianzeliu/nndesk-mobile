@@ -26,12 +26,6 @@ final class TokensAndModelsTests: XCTestCase {
         XCTAssertEqual(offlinePill.background, dark.hover)
         XCTAssertEqual(offlinePill.foreground, dark.subtle)
 
-        // 10 种快速启动应用分类全部映射到有效非透明颜色
-        for category in RemoteAppCategory.allCases {
-            let pair = light.remoteAppIconColors(category: category)
-            XCTAssertEqual(pair.background.a, 255)
-            XCTAssertEqual(pair.foreground.a, 255)
-        }
     }
 
     /// 验证中继策略仅剩自建服务器，且旧存档的已下线策略值解码回退为自建服务器。
@@ -49,7 +43,7 @@ final class TokensAndModelsTests: XCTestCase {
         XCTAssertEqual(roundTrip, .customServer)
     }
 
-    /// 验证度量令牌、140ms 减动效门禁以及 iPhone / iPad 自适应动作栏与快速启动列数规则。
+    /// 验证度量令牌与 140ms 减动效门禁。
     func testMetricsTokensAndAdaptiveBreakpoints() {
         let metrics = NnDeskMetricsTokens()
         XCTAssertEqual(metrics.minTouchTarget, 48.0)
@@ -57,41 +51,13 @@ final class TokensAndModelsTests: XCTestCase {
         XCTAssertEqual(metrics.transitionSeconds(systemReduceMotion: true, appReduceMotion: false), 0.0)
         XCTAssertEqual(metrics.transitionSeconds(systemReduceMotion: false, appReduceMotion: true), 0.0)
 
-        // iPhone 竖屏紧凑宽度：两列应用
-        XCTAssertEqual(NnDeskMetricsTokens.quickLaunchGridColumns(isRegularHorizontalClass: false, viewportWidthPt: 393), 2)
-
-        // iPad Regular 或横屏 >= 560pt：三列应用
-        XCTAssertEqual(NnDeskMetricsTokens.quickLaunchGridColumns(isRegularHorizontalClass: true, viewportWidthPt: 820), 3)
     }
 
-    /// 验证远端应用智能分类与自定义启动项置前去重。
-    func testRemoteAppClassificationAndDeduplication() {
-        XCTAssertEqual(RemoteAppItem.classify(iconKey: nil, name: "Microsoft Edge", executablePath: "msedge.exe"), .browser)
-        XCTAssertEqual(RemoteAppItem.classify(iconKey: nil, name: "PowerShell 7", executablePath: "C:\\pwsh.exe"), .shell)
-        XCTAssertEqual(RemoteAppItem.classify(iconKey: nil, name: "Cursor", executablePath: "/Applications/Cursor.app"), .codeIde)
-        XCTAssertEqual(RemoteAppItem.classify(iconKey: nil, name: "Steam", executablePath: "steam.exe"), .game)
-        XCTAssertEqual(RemoteAppItem.classify(iconKey: nil, name: "Character Map", executablePath: "charmap.exe"), .systemTool)
-
-        let state = DeviceAppsState(
-            remoteApps: [
-                RemoteAppItem(name: "VS Code", executablePath: "C:\\Code.exe"),
-                RemoteAppItem(name: "Notepad", executablePath: "C:\\notepad.exe"),
-            ],
-            customApps: [
-                RemoteAppItem(name: "My Code", executablePath: "c:\\code.exe  ", isCustom: true),
-            ]
-        )
-        XCTAssertEqual(state.mergedApps.count, 2)
-        XCTAssertEqual(state.mergedApps.first?.name, "My Code")
-        XCTAssertTrue(state.mergedApps.first?.isCustom == true)
-    }
-
-    /// 验证免驱动「单窗就地自适应」、`A- / 100% / A+` 远端字号缩放、一键还原以及会话/本机白话链路诊断规则与 AI 提示词提取闭环。
+    /// 验证免驱动「单窗就地自适应」、`A- / 100% / A+` 远端字号缩放与一键还原闭环。
     @MainActor
-    func testWindowFitFontZoomAndLinkDiagnosisStoreClosedLoop() async throws {
+    func testWindowFitAndFontZoomStoreClosedLoop() async throws {
         let backend = MockMobileBackend()
         let sessionStore = RemoteSessionStore(backend: backend)
-        let consoleStore = ConsoleStore(backend: backend)
 
         let connected = await sessionStore.connect(SessionConnectRequest(ticketOrEndpoint: "ep-fit-test"))
         XCTAssertTrue(connected)
@@ -123,69 +89,6 @@ final class TokensAndModelsTests: XCTestCase {
         XCTAssertEqual(client.restoreAllWindowsCallCount, 1)
         XCTAssertFalse(sessionStore.snapshot.mobileWindowFitEnabled)
 
-        // 会话链路白话诊断 + 本机免凭据体检
-        await sessionStore.runSessionLinkDiagnosis()
-        let sessDiag = try XCTUnwrap(sessionStore.linkDiagnosis)
-        XCTAssertEqual(sessDiag.level, .good)
-        XCTAssertFalse(sessDiag.proxyRulesText(for: .clashMihomo).isEmpty)
-        XCTAssertFalse(sessDiag.proxyRulesText(for: .surge).isEmpty)
-        XCTAssertFalse(sessDiag.proxyRulesText(for: .singBox).isEmpty)
-        XCTAssertFalse(sessDiag.aiPromptText(for: .agent).isEmpty)
-        XCTAssertFalse(sessDiag.aiPromptText(for: .chat).isEmpty)
-
-        await consoleStore.runLocalLinkDiagnosis()
-        let localDiag = try XCTUnwrap(consoleStore.localLinkDiagnosis)
-        XCTAssertEqual(localDiag.cause, .localTunHijack)
-        XCTAssertTrue(localDiag.suggestGuides)
-    }
-
-    /// 验证应用目录 V2 运行中置顶与跨 FFI 纯 Rust 拼音全拼/首字母/多音字/窗口标题联合检索。
-    @MainActor
-    func testAppsCatalogV2RunningPinnedAndRustPinyinFilter() async throws {
-        let dev = DeviceItem(
-            deviceId: "dev-apps",
-            name: "Studio-PC",
-            endpointId: "ep-apps",
-            shortEndpointId: "ep-app",
-            status: .online,
-            sameAccountTrusted: true
-        )
-        let backend = MockMobileBackend(devices: [dev])
-        backend.mockRemoteApps = [
-            RemoteAppItem(name: "记事本", executablePath: "C:/Windows/notepad.exe", isRunning: false),
-            RemoteAppItem(
-                name: "微信",
-                executablePath: "C:/Program Files/Tencent/WeChat/WeChat.exe",
-                englishName: "WeChat",
-                isRunning: true,
-                windowTitles: ["研发周会群 - 微信"]
-            ),
-            RemoteAppItem(name: "网易云音乐", executablePath: "C:/CloudMusic/cloudmusic.exe", isRunning: false),
-        ]
-        let consoleStore = ConsoleStore(backend: backend)
-        consoleStore.addCustomQuickApp(
-            deviceId: dev.deviceId,
-            app: RemoteAppItem(name: "自定义构建脚本", executablePath: "C:/Tools/build.bat", isCustom: true)
-        )
-        await consoleStore.refreshRemoteApps(for: dev)
-
-        // 运行中的「微信」必须置顶于所有未运行项（含未运行自定义项）之前
-        let allMerged = consoleStore.filteredApps(for: dev.deviceId, query: "")
-        XCTAssertEqual(allMerged.count, 4)
-        XCTAssertEqual(allMerged.first?.name, "微信")
-        XCTAssertEqual(allMerged.first?.isRunning, true)
-
-        // 首字母 `wx` 与全拼 `weixin` 均命中「微信」
-        XCTAssertEqual(consoleStore.filteredApps(for: dev.deviceId, query: "wx").map(\.name), ["微信"])
-        XCTAssertEqual(consoleStore.filteredApps(for: dev.deviceId, query: "weixin").map(\.name), ["微信"])
-        // 首字母 `wyy` 命中「网易云音乐」
-        XCTAssertEqual(consoleStore.filteredApps(for: dev.deviceId, query: "wyy").map(\.name), ["网易云音乐"])
-        // 窗口标题子串命中正在运行的「微信」
-        XCTAssertEqual(consoleStore.filteredApps(for: dev.deviceId, query: "研发周会").map(\.name), ["微信"])
-        // 自定义项经 Rust 过滤后依然保留 `isCustom == true`
-        let customHits = consoleStore.filteredApps(for: dev.deviceId, query: "zdy")
-        XCTAssertEqual(customHits.first?.name, "自定义构建脚本")
-        XCTAssertEqual(customHits.first?.isCustom, true)
     }
 
     func testAccountSnapshotDeduplicatesSyncSummaryAndDetectsLegacyServerMode() {

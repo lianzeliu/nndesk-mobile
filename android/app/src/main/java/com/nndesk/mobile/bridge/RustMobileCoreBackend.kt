@@ -8,7 +8,6 @@ import com.nndesk.mobile.bridge.RustCoreMappers.readableError
 import com.nndesk.mobile.bridge.RustCoreMappers.toCoreOs
 import com.nndesk.mobile.bridge.RustCoreMappers.toCoreSettings
 import com.nndesk.mobile.bridge.RustCoreMappers.toUiAccount
-import com.nndesk.mobile.bridge.RustCoreMappers.toUiApp
 import com.nndesk.mobile.bridge.RustCoreMappers.toUiCard
 import com.nndesk.mobile.bridge.RustCoreMappers.toUiParsed
 import com.nndesk.mobile.bridge.RustCoreMappers.toUiRecent
@@ -268,7 +267,6 @@ class RustMobileCoreBackend(
             existing.state.value.endpointId.equals(params.targetTicketOrEndpoint, ignoreCase = true)
         ) {
             params.initialMode?.let { existing.setInteractionMode(it) }
-            params.initialLaunchApp?.let { existing.launchRemoteApp(it) }
             return existing
         }
         existing?.disconnect()
@@ -293,7 +291,6 @@ class RustMobileCoreBackend(
             initialDisplayName = peerLabel,
             initialDeviceId = req.deviceId,
             defaultLandscape = preferences.defaultLandscape,
-            initialLaunchApp = params.initialLaunchApp,
             clipboardBridge = clipboardBridge,
             onForegroundStateChanged = onSessionActiveChanged,
             onConnectionFailure = { deviceCredentials.rejected(savedCard?.deviceId, savedCard?.endpointId.orEmpty(), params.pinOrPassword, it) },
@@ -348,34 +345,6 @@ class RustMobileCoreBackend(
             onConnectionFailure = { deviceCredentials.rejected(deviceId, endpointOrTicket, pinOrPassword, it) },
             clipboardBridge = clipboardBridge,
         )
-
-    /** 与工具共用可达门禁，失败只撤销此次提交的凭据。 */
-    override fun refreshRemoteApps(device: DeviceCardUi, pinOrPassword: String) = refreshDeviceCatalog(
-        scope, _state, device,
-        fetch = {
-            val target = createMobileToolTarget(device.endpointId, pinOrPassword, activeSession, knownDevices(), device.deviceId)
-            runtime.listRemoteAppsV2(target).map { it.toUiApp() }
-        },
-        onFailure = { deviceCredentials.rejected(device.deviceId, device.endpointId, pinOrPassword, it) },
-    )
-
-    override fun runLocalLinkDiagnosis() {
-        if (_state.value.localLinkDiagnosing) return
-        _state.update { it.copy(localLinkDiagnosing = true) }
-        scope.launch {
-            val liveHandle = activeSession?.takeIf { it.state.value.phase == SessionLifecyclePhase.STREAMING }
-                ?.activeNativeHandleOrNull()?.takeIf { it != 0L }
-            runCatching {
-                val raw = liveHandle?.let { runCatching { runtime.diagnoseSessionLink(it) }.getOrNull() }
-                    ?: runtime.diagnoseLocalLink()
-                raw.toUiDiagnosis()
-            }.onSuccess { diag ->
-                _state.update { it.copy(localLinkDiagnosis = diag, localLinkDiagnosing = false) }
-            }.onFailure { err ->
-                _state.update { it.copy(localLinkDiagnosing = false, bannerMessage = "网络体检失败：${readableError(err)}", bannerIsError = true) }
-            }
-        }
-    }
 
     override fun disconnectAllSessions(reason: String) {
         activeSession?.disconnect()

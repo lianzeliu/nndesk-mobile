@@ -1,9 +1,9 @@
 //! 免视频流 Plane 0+3 轻量连接池（`LightweightTransportPool`）：
-//! - 为设备详情页并发拉取应用列表、打开远程终端、文件传输与端口映射提供按 `endpoint_id` 异步单飞合并建链，
+//! - 为设备详情页打开远程终端、文件传输与端口映射提供按 `endpoint_id` 异步单飞合并建链，
 //!   根治同一目标并发拨号互相 `close("replaced")` 轰断在途流的竞态；
 //! - 维护按 `endpoint_id` 的协议扩展能力层级记忆（`Unknown | ConfirmedV3 | ConfirmedLegacyV1`）：
-//!   常规 Plane 3 工具流保持 100% 纯 v1 握手；调用 V2 应用目录或轻量链路诊断时按需单飞探测一次 `PeerCapabilitiesExt`，
-//!   遇新版 v3 主机（`video_free` 按需回包）立即解锁 V2/探针，遇 `<= v0.1.10` 旧主机断连立即记忆 `ConfirmedLegacyV1`、
+//!   常规 Plane 3 工具流保持 100% 纯 v1 握手；需要确认对端扩展能力时按需单飞探测一次 `PeerCapabilitiesExt`，
+//!   遇新版 v3 主机（`video_free` 按需回包）立即记忆其能力，遇 `<= v0.1.10` 旧主机断连立即记忆 `ConfirmedLegacyV1`、
 //!   自动重连纯 v1 并平滑降级，后续零额外重连。
 //!
 //! @author kongweiguang
@@ -44,7 +44,7 @@ pub(crate) struct CachedLightweightConn {
     pub(crate) cancel: CancellationToken,
 }
 
-/// 免视频流 Plane 0+3 轻量连接池（供首页直开终端、文件传输、端口映射与快速启动共享复用）。
+/// 免视频流 Plane 0+3 轻量连接池（供首页直开终端、文件传输与端口映射共享复用）。
 #[derive(Default)]
 pub struct LightweightTransportPool {
     entries: Arc<Mutex<HashMap<EndpointIdentity, CachedLightweightConn>>>,
@@ -101,7 +101,7 @@ impl LightweightTransportPool {
         Ok(transport)
     }
 
-    /// 获取或建立免视频轻量连接，并同时返回其绑定的 `ControlRpcHub`（纯 v1 安全握手，供终端/文件/V1 应用使用）。
+    /// 获取或建立免视频轻量连接，并同时返回其绑定的 `ControlRpcHub`（纯 v1 安全握手，供终端/文件等工具使用）。
     pub async fn get_or_connect_with_rpc(
         &self,
         hub: &Arc<MobileTransportHub>,
@@ -194,7 +194,7 @@ impl LightweightTransportPool {
                 }
 
                 let probe_msg =
-                    crate::runtime::diagnostics::mobile_viewer_capabilities_ext().to_message();
+                    crate::runtime::control_rpc::mobile_viewer_capabilities_ext().to_message();
                 let send_ok = cur_tr.send_control(&probe_msg).await.is_ok();
                 if send_ok
                     && let Some(ext) = cur_hub
@@ -223,7 +223,7 @@ impl LightweightTransportPool {
                         )
                         .await;
                 }
-                // 连接仍然存活但对端忽略了 PeerCapabilitiesExt：不重连，直接按无扩展能力返回走 V1
+                // 连接仍然存活但对端忽略了 PeerCapabilitiesExt：不重连，直接按无扩展能力返回
                 return Ok((cur_tr, cur_hub));
             }
             Ok((cur_tr, cur_hub))
@@ -371,7 +371,7 @@ impl LightweightTransportPool {
             rpc_hub.on_peer_capabilities_ext(ext);
             let _ = transport
                 .send_control(
-                    &crate::runtime::diagnostics::mobile_viewer_capabilities_ext().to_message(),
+                    &crate::runtime::control_rpc::mobile_viewer_capabilities_ext().to_message(),
                 )
                 .await;
         } else if let PeerProtocolTier::ConfirmedV3(cached_ext) =
@@ -381,7 +381,7 @@ impl LightweightTransportPool {
             rpc_hub.on_peer_capabilities_ext(cached_ext);
             let _ = transport
                 .send_control(
-                    &crate::runtime::diagnostics::mobile_viewer_capabilities_ext().to_message(),
+                    &crate::runtime::control_rpc::mobile_viewer_capabilities_ext().to_message(),
                 )
                 .await;
         }

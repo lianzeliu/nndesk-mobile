@@ -37,9 +37,8 @@ use crate::{
     media::SessionMediaEngine,
     runtime::{MobileCoreRuntime, control_rpc::ControlRpcHub},
     types::{
-        MobileInteractionMode, MobileLinkDiagnosis, MobileMouseButton, MobilePowerAction,
-        MobileQualityPreset, MobileRemoteAppItem, MobileSessionListener, MobileSessionSnapshot,
-        MobileVideoFrameSink,
+        MobileInteractionMode, MobileMouseButton, MobilePowerAction, MobileQualityPreset,
+        MobileSessionListener, MobileSessionSnapshot, MobileVideoFrameSink,
     },
 };
 
@@ -423,36 +422,6 @@ impl MobileRemoteSession {
             .await
     }
 
-    /// 在活跃远控会话内枚举远端电脑已安装应用列表。
-    pub async fn list_remote_apps(
-        self: Arc<Self>,
-    ) -> Result<Vec<MobileRemoteAppItem>, MobileError> {
-        let s = Arc::clone(&self);
-        self.runtime
-            .spawn_on_tokio(async move { s.list_remote_apps_inner().await })
-            .await
-    }
-
-    /// 在活跃远控会话内枚举增强应用目录（V2：含英文名、运行态与窗口标题，旧版被控端平滑降级 V1）。
-    pub async fn list_remote_apps_v2(
-        self: Arc<Self>,
-    ) -> Result<Vec<MobileRemoteAppItem>, MobileError> {
-        let s = Arc::clone(&self);
-        self.runtime
-            .spawn_on_tokio(async move { s.list_remote_apps_v2_inner().await })
-            .await
-    }
-
-    /// 在活跃远控会话上执行 1.5s 无感白话链路诊断，输出 8 分支归因、直连规则与双角色 AI 排障提示词。
-    pub async fn diagnose_session_link(
-        self: Arc<Self>,
-    ) -> Result<MobileLinkDiagnosis, MobileError> {
-        let s = Arc::clone(&self);
-        self.runtime
-            .spawn_on_tokio(async move { s.diagnose_session_link_inner().await })
-            .await
-    }
-
     /// 开关或更新原物理屏免驱动「单窗就地自适应」（在 macOS 与未装虚拟屏驱动的 Windows 主机上均 100% 可用）。
     pub async fn set_mobile_window_fit(
         self: Arc<Self>,
@@ -490,17 +459,6 @@ impl MobileRemoteSession {
         let s = Arc::clone(&self);
         self.runtime
             .spawn_on_tokio(async move { s.restore_all_remote_windows_inner().await })
-            .await
-    }
-
-    /// 在活跃远控会话内一键拉起远端电脑指定应用。
-    pub async fn launch_remote_app(
-        self: Arc<Self>,
-        app: MobileRemoteAppItem,
-    ) -> Result<(), MobileError> {
-        let s = Arc::clone(&self);
-        self.runtime
-            .spawn_on_tokio(async move { s.launch_remote_app_inner(app).await })
             .await
     }
 

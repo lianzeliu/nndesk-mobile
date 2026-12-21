@@ -9,8 +9,6 @@ public struct NnDeskMetricsTokens: Equatable, Sendable {
     public static let uiTransitionDurationMs: Int = 140
     /// 悬浮球闲置降透贴边等待毫秒数（3000ms）。
     public static let controlBallIdleDelayMs: Int = 3_000
-    /// iPad / 横屏宽视口在设备详情页从两列应用切换至三列应用的阈值宽度（`560pt`）。
-    public static let wideAppGridBreakpointPt: Double = 560.0
 
     // MARK: - 圆角令牌（同心圆角原则）
     public let radiusSm: Double = 6.0
@@ -66,13 +64,5 @@ public struct NnDeskMetricsTokens: Equatable, Sendable {
             return 0.0
         }
         return Double(Self.uiTransitionDurationMs) / 1000.0
-    }
-
-    /// 窄屏保留两列水平卡，宽屏增加一列以约束阅读跨度。
-    public static func quickLaunchGridColumns(
-        isRegularHorizontalClass: Bool,
-        viewportWidthPt: Double
-    ) -> Int {
-        (isRegularHorizontalClass || viewportWidthPt >= wideAppGridBreakpointPt) ? 3 : 2
     }
 }

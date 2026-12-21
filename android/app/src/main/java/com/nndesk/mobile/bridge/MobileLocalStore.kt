@@ -4,15 +4,12 @@ package com.nndesk.mobile.bridge
 import android.content.Context
 import androidx.core.content.edit
 import com.nndesk.mobile.theme.NnDeskThemeMode
-import org.json.JSONArray
-import org.json.JSONObject
 
 /**
  * 移动端偏好设置本地零延迟原子持久化存储。
  *
  * 设计原因：在 `Application.onCreate` 首帧渲染前同步恢复用户选择的浅/深主题与操控偏好，
- * 彻底杜绝冷启动先闪白屏再切深色，并与 Rust `TomlSettingsStore` 双向同步中继配置；
- * 同时持久化每台受控电脑的用户自定义「快速启动」程序列表。
+ * 彻底杜绝冷启动先闪白屏再切深色，并与 Rust `TomlSettingsStore` 双向同步中继配置。
  */
 class MobileLocalStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE)
@@ -71,87 +68,6 @@ class MobileLocalStore(context: Context) {
         return stored
     }
 
-    /**
-     * 读取本地持久化的全部设备自定义快速启动应用映射（`endpointId.lowercase() -> List<RemoteAppItemUi>`）。
-     */
-    fun loadAllCustomApps(): Map<String, List<RemoteAppItemUi>> {
-        val raw = prefs.getString(KEY_CUSTOM_APPS_JSON, null) ?: return emptyMap()
-        return runCatching {
-            val root = JSONObject(raw)
-            val result = linkedMapOf<String, List<RemoteAppItemUi>>()
-            val keys = root.keys()
-            while (keys.hasNext()) {
-                val ep = keys.next()
-                val arr = root.optJSONArray(ep) ?: continue
-                val items = buildList {
-                    for (i in 0 until arr.length()) {
-                        val obj = arr.optJSONObject(i) ?: continue
-                        val name = obj.optString("name").trim()
-                        val path = obj.optString("path").trim()
-                        if (name.isEmpty() || path.isEmpty()) continue
-                        val argsArr = obj.optJSONArray("args")
-                        val args = buildList {
-                            if (argsArr != null) {
-                                for (j in 0 until argsArr.length()) {
-                                    val arg = argsArr.optString(j).trim()
-                                    if (arg.isNotEmpty()) add(arg)
-                                }
-                            }
-                        }
-                        add(
-                            RemoteAppItemUi(
-                                name = name,
-                                executablePath = path,
-                                iconKey = obj.optString("iconKey").trim().ifEmpty { null },
-                                args = args,
-                                isCustom = true,
-                            ),
-                        )
-                    }
-                }
-                if (items.isNotEmpty()) {
-                    result[ep.lowercase()] = items
-                }
-            }
-            result
-        }.getOrDefault(emptyMap())
-    }
-
-    /**
-     * 原子覆盖保存某台设备名下的自定义快速启动列表。
-     */
-    fun saveCustomAppsForEndpoint(endpointId: String, apps: List<RemoteAppItemUi>): Map<String, List<RemoteAppItemUi>> {
-        val normalizedKey = endpointId.trim().lowercase()
-        if (normalizedKey.isEmpty()) return loadAllCustomApps()
-        val updated = LinkedHashMap(loadAllCustomApps())
-        if (apps.isEmpty()) {
-            updated.remove(normalizedKey)
-        } else {
-            updated[normalizedKey] = apps.map { it.copy(isCustom = true) }
-        }
-        val root = JSONObject()
-        for ((ep, list) in updated) {
-            val arr = JSONArray()
-            for (item in list) {
-                val obj = JSONObject()
-                    .put("name", item.name)
-                    .put("path", item.executablePath)
-                if (!item.iconKey.isNullOrBlank()) obj.put("iconKey", item.iconKey)
-                if (item.args.isNotEmpty()) {
-                    val argsArr = JSONArray()
-                    item.args.forEach(argsArr::put)
-                    obj.put("args", argsArr)
-                }
-                arr.put(obj)
-            }
-            root.put(ep, arr)
-        }
-        prefs.edit {
-            putString(KEY_CUSTOM_APPS_JSON, root.toString())
-        }
-        return updated
-    }
-
     companion object {
         private const val PREFS_FILE = "nndesk_mobile_preferences"
         private const val KEY_REVISION = "revision"
@@ -165,6 +81,5 @@ class MobileLocalStore(context: Context) {
         private const val KEY_CUSTOM_RELAY_URL = "custom_relay_url"
         private const val KEY_SERVER_URL = "server_url"
         private const val KEY_ACCESS_KEY = "access_key"
-        private const val KEY_CUSTOM_APPS_JSON = "custom_remote_apps_v1"
     }
 }

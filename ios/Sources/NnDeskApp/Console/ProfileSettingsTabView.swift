@@ -47,7 +47,7 @@ public struct ProfileSettingsTabView: View {
             VStack(spacing: 14) {
                 accountSyncCard
                 interactionPreferencesCard
-                ProfileDiagnosticsSectionView(
+                ProfileNetworkSectionView(
                     container: container,
                     accessKeyDraft: $accessKeyDraft,
                     onCommitAccessKey: { showFeedback in
@@ -217,7 +217,6 @@ public struct ProfileSettingsTabView: View {
                 .frame(minHeight: 48)
                 .background(fieldShape.fill(colors.surfaceSubtle))
                 .overlay(fieldShape.strokeBorder(colors.borderStrong, lineWidth: 1))
-
 
                 if let err = store.accountError, !err.isEmpty {
                     Text(err)

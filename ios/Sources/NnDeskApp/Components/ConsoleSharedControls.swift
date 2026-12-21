@@ -190,7 +190,6 @@ public struct OutlineActionButton: View {
     }
 }
 
-
 /// 自适应流式多行胶囊布局（iOS 16+ `Layout` 协议实现，供「最近连接」胶囊自动折行）。
 public struct FlowWrapLayout: Layout {
     public var horizontalSpacing: CGFloat

@@ -4,7 +4,7 @@
 
 use nndesk_domain::{CursorCaptureMode, CursorMode, CursorPresentation, SessionGeneration};
 use nndesk_mobile_core::{
-    runtime::diagnostics::mobile_viewer_capabilities_ext, session::pumps::MobileCursorPumpState,
+    runtime::control_rpc::mobile_viewer_capabilities_ext, session::pumps::MobileCursorPumpState,
 };
 use nndesk_protocol::{
     CursorBitmap, CursorPresentationUpdate, CursorShapeUpdate, CursorStateUpdate,

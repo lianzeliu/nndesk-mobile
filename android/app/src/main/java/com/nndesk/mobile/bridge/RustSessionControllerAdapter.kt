@@ -5,7 +5,6 @@ import android.view.Surface
 import com.nndesk.mobile.bridge.RustCoreMappers.mergeIntoCursor
 import com.nndesk.mobile.bridge.RustCoreMappers.mergeIntoUiState
 import com.nndesk.mobile.bridge.RustCoreMappers.readableError
-import com.nndesk.mobile.bridge.RustCoreMappers.toCoreApp
 import com.nndesk.mobile.bridge.RustCoreMappers.toCoreButton
 import com.nndesk.mobile.bridge.RustCoreMappers.toCoreMode
 import com.nndesk.mobile.bridge.RustCoreMappers.toCorePower
@@ -22,7 +21,6 @@ import com.nndesk.mobile.service.SessionAudioPump
 import com.nndesk.mobile.service.SessionCloseFlush
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
-import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -54,7 +52,6 @@ internal class RustSessionControllerAdapter(
     initialDisplayName: String,
     initialDeviceId: String?,
     defaultLandscape: Boolean,
-    initialLaunchApp: RemoteAppItemUi? = null,
     private val clipboardBridge: ClipboardBridge?,
     private val onForegroundStateChanged: (active: Boolean, peerName: String?, micActive: Boolean) -> Unit,
     private val onConnectionFailure: (Throwable) -> Unit = {},
@@ -74,7 +71,7 @@ internal class RustSessionControllerAdapter(
 ) : RemoteSessionController {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    // 独立单通道 FIFO 队列：严格按用户操作顺序串行送达控制指令，避免并发乱序且不阻塞建连与诊断
+    // 独立单通道 FIFO 队列：严格按用户操作顺序串行送达控制指令，避免并发乱序且不阻塞建连
     private val controlQueue = Channel<Pair<Long, suspend (MobileRemoteSessionInterface) -> Unit>>(Channel.UNLIMITED)
     private val surfaceSlot = SessionSurfaceSlot(
         attachVideoSurfaceFn,
@@ -83,7 +80,6 @@ internal class RustSessionControllerAdapter(
         commitSurfacePresentationFn,
     )
     private val closed = AtomicBoolean(false)
-    private val pendingInitialLaunchApp = AtomicReference(initialLaunchApp)
     private val connectGeneration = AtomicLong(0L)
 
     @Volatile
@@ -132,16 +128,6 @@ internal class RustSessionControllerAdapter(
     /** 返回当前活跃 Rust 会话底层整数句柄（供会话内打开文件传输直接零握手复用连接）。 */
     fun activeNativeHandleOrNull(): Long? = rustSession?.nativeHandle()
 
-    /** 在当前已连接远控会话内直接拉起指定远端桌面应用。 */
-    fun launchRemoteApp(app: RemoteAppItemUi) {
-        val current = rustSession
-        if (current != null) {
-            scope.launch { launchAppOn(current, app, "正在远端启动「${app.name}」") }
-        } else {
-            pendingInitialLaunchApp.set(app)
-        }
-    }
-
     /**
      * 换代并以给定参数全新建连。
      *
@@ -176,7 +162,6 @@ internal class RustSessionControllerAdapter(
                 }
                 if (surfaceSlot.bindPendingIfPresent(session.nativeHandle())) requestIdr()
                 syncAudioAndForegroundService(session.nativeHandle())
-                pendingInitialLaunchApp.getAndSet(null)?.let { launchAppOn(session, it, "已为您拉起「${it.name}」") }
                 startElapsedTimer()
             }.onFailure { err ->
                 if (!closed.get() && gen == connectGeneration.get()) {
@@ -188,12 +173,6 @@ internal class RustSessionControllerAdapter(
                 }
             }
         }
-    }
-
-    private suspend fun launchAppOn(session: MobileRemoteSessionInterface, app: RemoteAppItemUi, okBanner: String) {
-        runCatching { session.launchRemoteApp(app.toCoreApp()) }
-            .onSuccess { _state.update { it.copy(bannerMessage = okBanner) } }
-            .onFailure { err -> _state.update { it.copy(bannerMessage = "启动应用失败：${readableError(err)}") } }
     }
 
     private fun detachCurrentSession(): MobileRemoteSessionInterface? = surfaceSlot.takeSession()
@@ -371,24 +350,6 @@ internal class RustSessionControllerAdapter(
             it.restoreAllRemoteWindows()
             _state.update { cur -> cur.copy(bannerMessage = "已请求还原被控端全部窗口几何与字号") }
         }
-    }
-
-    override fun runLinkDiagnosis() {
-        val session = rustSession ?: return
-        if (_state.value.linkDiagnosing) return
-        val gen = connectGeneration.get()
-        _state.update { it.copy(linkDiagnosing = true) }
-        scope.launch {
-            runCatching { session.diagnoseSessionLink().toUiDiagnosis() }
-                .onSuccess { d -> if (gen == connectGeneration.get()) _state.update { it.copy(linkDiagnosis = d, linkDiagnosing = false) } }
-                .onFailure { e -> if (gen == connectGeneration.get()) _state.update { it.copy(linkDiagnosing = false, bannerMessage = "链路诊断失败：${readableError(e)}") } }
-        }
-    }
-
-    override fun copyTextToClipboard(label: String, text: String) {
-        if (text.isBlank()) return
-        clipboardBridge?.writeLocalText(label, text)
-        _state.update { it.copy(bannerMessage = "已复制$label") }
     }
 
     override fun dismissBanner() {

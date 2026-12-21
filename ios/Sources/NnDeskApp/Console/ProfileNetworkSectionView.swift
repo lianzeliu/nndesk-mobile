@@ -18,12 +18,11 @@ struct LazyDiagnosticLogPayload: Transferable {
     }
 }
 
-/// Tab 3「我的」页第 3 分组「网络、链路白话诊断与日志导出」卡片：
+/// Tab 3「我的」页第 3 分组「网络与日志」卡片：
 /// - 自建服务器访问密钥保存；
-/// - 白话链路智能诊断卡片（活跃远控会话存在时执行端到端诊断，否则免凭据执行本机 NAT/IPv6/TUN 体检）+ **`[复制代理规则]`** / **`[复制 AI 排障提示词]`**；
 /// - 本机主控节点标识一键复制与 `ShareLink` 惰性脱敏诊断日志导出。
 @MainActor
-struct ProfileDiagnosticsSectionView: View {
+struct ProfileNetworkSectionView: View {
     @Environment(\.nnDeskColors) private var colors
 
     @Bindable var container: AppContainer
@@ -34,24 +33,6 @@ struct ProfileDiagnosticsSectionView: View {
         container.consoleStore
     }
 
-    private var activeDiagnosis: LinkDiagnosisSnapshot? {
-        if container.hasActiveSession, let sessionDiag = container.sessionStore.linkDiagnosis {
-            return sessionDiag
-        }
-        return store.localLinkDiagnosis
-    }
-
-    private var isDiagnosing: Bool {
-        container.sessionStore.isDiagnosingLink || store.isDiagnosingLocalLink
-    }
-
-    private var activeDiagnosisError: String? {
-        if container.hasActiveSession, let err = container.sessionStore.linkDiagnosisError {
-            return err
-        }
-        return store.localLinkDiagnosisError
-    }
-
     var body: some View {
         let cardShape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         let fieldShape = RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -59,7 +40,7 @@ struct ProfileDiagnosticsSectionView: View {
         let endpointReady = !currentStore.localEndpointId.isEmpty
 
         return VStack(alignment: .leading, spacing: 12) {
-            Text("网络与诊断")
+            Text("网络与日志")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(colors.foreground)
 
@@ -91,26 +72,6 @@ struct ProfileDiagnosticsSectionView: View {
                 }
                 .buttonStyle(.plain)
             }
-
-            LinkDiagnosisCardView(
-                title: container.hasActiveSession ? "会话链路诊断" : "本机网络体检",
-                diagnosis: activeDiagnosis,
-                isDiagnosing: isDiagnosing,
-                errorMessage: activeDiagnosisError,
-                compactInDrawer: false,
-                onRunDiagnosis: {
-                    Task {
-                        if container.hasActiveSession {
-                            await container.sessionStore.runSessionLinkDiagnosis()
-                        } else {
-                            await store.runLocalLinkDiagnosis()
-                        }
-                    }
-                },
-                onCopiedFeedback: { msg in
-                    container.showToast(msg, style: .success)
-                }
-            )
 
             Rectangle()
                 .fill(colors.border)

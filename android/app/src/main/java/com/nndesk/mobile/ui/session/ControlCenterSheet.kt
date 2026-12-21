@@ -2,12 +2,9 @@
 package com.nndesk.mobile.ui.session
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -37,11 +34,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,7 +47,6 @@ import com.nndesk.mobile.bridge.RemoteSessionController
 import com.nndesk.mobile.bridge.RemoteSessionUiState
 import com.nndesk.mobile.bridge.SessionInteractionMode
 import com.nndesk.mobile.theme.NnDeskTheme
-import com.nndesk.mobile.ui.components.LinkDiagnosisCard
 import kotlin.math.roundToInt
 
 /**
@@ -96,7 +88,6 @@ fun ControlCenterSheet(
     val isLandscape = containerWidthPx >= containerHeightPx
     val maxSheetHeightDp = with(density) { (containerHeightPx * 0.84f).coerceAtLeast(240f).toDp() }
     val cutout = WindowInsets.displayCutout.asPaddingValues()
-    var diagExpanded by rememberSaveable { mutableStateOf(false) }
 
     Box(modifier = modifier.fillMaxSize()) {
         AnimatedVisibility(
@@ -166,14 +157,6 @@ fun ControlCenterSheet(
                 ) {
                     ControlCenterHeader(
                         uiState = uiState,
-                        diagExpanded = diagExpanded,
-                        onToggleDiag = {
-                            val next = !diagExpanded
-                            diagExpanded = next
-                            if (next && uiState.linkDiagnosis == null && !uiState.linkDiagnosing) {
-                                controller.runLinkDiagnosis()
-                            }
-                        },
                         onMinimize = onMinimize?.let { minimize -> { onDismiss(); minimize() } },
                         onExitSession = onExitSession,
                     )
@@ -191,20 +174,6 @@ fun ControlCenterSheet(
                         .padding(start = metrics.lg, end = metrics.lg, top = metrics.md, bottom = metrics.xxl),
                     verticalArrangement = Arrangement.spacedBy(metrics.md),
                 ) {
-                    AnimatedVisibility(
-                        visible = diagExpanded,
-                        enter = expandVertically(tween(transitionMs, easing = FastOutSlowInEasing)) + fadeIn(tween(transitionMs)),
-                        exit = shrinkVertically(tween(transitionMs, easing = FastOutSlowInEasing)) + fadeOut(tween(transitionMs)),
-                    ) {
-                        LinkDiagnosisCard(
-                            diagnosis = uiState.linkDiagnosis,
-                            loading = uiState.linkDiagnosing,
-                            title = "会话链路诊断",
-                            onRunDiagnosis = controller::runLinkDiagnosis,
-                            onCopyProxyRules = controller::copyTextToClipboard,
-                            onCopyAiPrompt = controller::copyTextToClipboard,
-                        )
-                    }
                     ControlModeSegmentedSelector(
                         currentMode = uiState.interactionMode,
                         grantedFullControl = uiState.grantedFullControl,
@@ -269,8 +238,6 @@ fun ControlCenterSheet(
 @Composable
 private fun ControlCenterHeader(
     uiState: RemoteSessionUiState,
-    diagExpanded: Boolean,
-    onToggleDiag: () -> Unit,
     onMinimize: (() -> Unit)?,
     onExitSession: () -> Unit,
 ) {
@@ -289,17 +256,15 @@ private fun ControlCenterHeader(
         Column(
             modifier = Modifier
                 .weight(1f)
-                .defaultMinSize(minHeight = metrics.minTouchTarget)
-                .clip(shapes.sm)
-                .clickable(role = Role.Button, onClick = onToggleDiag),
+                .defaultMinSize(minHeight = metrics.minTouchTarget),
             verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
         ) {
             Text(uiState.peerName, style = typography.heading, color = colors.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("${tel.pathBadgeText()} · ${tel.rttMs}ms · ${fps}fps", style = typography.monoXs, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                text = "${uiState.videoWidth}×${uiState.videoHeight} · ${tel.codecLabel} · ${if (diagExpanded) "收起诊断 ▴" else "链路诊断 ▾"}",
+                text = "${uiState.videoWidth}×${uiState.videoHeight} · ${tel.codecLabel}",
                 style = typography.monoXs,
-                color = colors.accent,
+                color = colors.muted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

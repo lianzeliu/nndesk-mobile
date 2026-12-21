@@ -144,8 +144,6 @@ public protocol RemoteSessionClientProtocol: Sendable {
     func setMobileWindowFit(enabled: Bool, canvasWidthPt: Int32, canvasHeightPt: Int32, devicePixelRatioX100: Int32, isTablet: Bool) async throws
     func adjustRemoteFontZoom(delta: Int32) async throws
     func restoreAllRemoteWindows() async throws
-    func diagnoseSessionLink() async throws -> LinkDiagnosisSnapshot
-    func listRemoteAppsV2() async throws -> [RemoteAppItem]
     func sendClipboardText(_ text: String) async throws
     func reconnect() async throws -> SessionSnapshot
     func disconnect(reason: String) async throws
@@ -157,8 +155,6 @@ public extension RemoteSessionClientProtocol {
     func setMobileWindowFit(enabled: Bool, canvasWidthPt: Int32, canvasHeightPt: Int32, devicePixelRatioX100: Int32, isTablet: Bool) async throws {}
     func adjustRemoteFontZoom(delta: Int32) async throws {}
     func restoreAllRemoteWindows() async throws {}
-    func diagnoseSessionLink() async throws -> LinkDiagnosisSnapshot { LinkDiagnosisSnapshot() }
-    func listRemoteAppsV2() async throws -> [RemoteAppItem] { [] }
 }
 
 public protocol FileTransferClientProtocol: Sendable {
@@ -211,36 +207,7 @@ public protocol MobileBackendProtocol: Sendable {
     func exportDiagnosticLogs() -> String
     func connectSession(request: SessionConnectRequest, callbacks: RemoteSessionCallbacks) async throws -> any RemoteSessionClientProtocol
     func disconnectAllSessions(reason: String) async
-    func listRemoteApps(target: ToolLaunchTarget) async throws -> [RemoteAppItem]
-    func listRemoteAppsV2(target: ToolLaunchTarget) async throws -> [RemoteAppItem]
-    func filterRemoteApps(_ apps: [RemoteAppItem], query: String) -> [RemoteAppItem]
-    func launchRemoteApp(target: ToolLaunchTarget, app: RemoteAppItem) async throws
-    func diagnoseSessionLink(sessionHandle: Int64) async throws -> LinkDiagnosisSnapshot
-    func diagnoseDeviceLink(target: ToolLaunchTarget) async throws -> LinkDiagnosisSnapshot
-    func diagnoseLocalLink() async throws -> LinkDiagnosisSnapshot
     func checkLocalTcpPort(_ preferredPort: Int) -> LocalPortCheckResult
     func openFileTransferClient(target: ToolLaunchTarget, onUpdated: @escaping @Sendable ([FileTransferTaskItem]) -> Void) async throws -> any FileTransferClientProtocol
     func openPortForwardClient(target: ToolLaunchTarget, onUpdated: @escaping @Sendable ([PortForwardTunnelItem]) -> Void) async throws -> any PortForwardClientProtocol
-}
-
-public extension MobileBackendProtocol {
-    func listRemoteAppsV2(target: ToolLaunchTarget) async throws -> [RemoteAppItem] {
-        try await listRemoteApps(target: target)
-    }
-
-    func filterRemoteApps(_ apps: [RemoteAppItem], query: String) -> [RemoteAppItem] {
-        RemoteAppSearchFilter.filter(apps, query: query)
-    }
-
-    func diagnoseSessionLink(sessionHandle: Int64) async throws -> LinkDiagnosisSnapshot {
-        LinkDiagnosisSnapshot()
-    }
-
-    func diagnoseDeviceLink(target: ToolLaunchTarget) async throws -> LinkDiagnosisSnapshot {
-        LinkDiagnosisSnapshot()
-    }
-
-    func diagnoseLocalLink() async throws -> LinkDiagnosisSnapshot {
-        LinkDiagnosisSnapshot()
-    }
 }

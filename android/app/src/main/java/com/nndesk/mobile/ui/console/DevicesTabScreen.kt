@@ -83,7 +83,7 @@ fun DevicesTabScreen(
 }
 
 /**
- * 单台受控电脑列表卡片：点击整卡进入独立设备详情视图（指挥卡 + 快捷工具 + 常用应用网格）。
+ * 单台受控电脑列表卡片：点击整卡进入独立设备详情视图（指挥卡 + 快捷工具）。
  */
 @Composable
 private fun DeviceSummaryCard(
@@ -230,7 +230,7 @@ private fun EmptyDevicesBalancedView(
                             color = colors.foreground,
                         )
                         Text(
-                            text = "同账号免密直连 · 常用应用 · 文件互传",
+                            text = "同账号免密直连 · 文件互传 · 端口映射",
                             style = NnDeskTheme.typography.xs,
                             color = colors.muted,
                             modifier = Modifier.padding(top = 2.dp),

@@ -173,9 +173,6 @@ data class ConsoleUiState(
     val refreshingDevices: Boolean = false,
     val account: AccountStateUi = AccountStateUi(),
     val preferences: MobilePreferencesUi = MobilePreferencesUi(),
-    val deviceApps: Map<String, DeviceAppsSectionUi> = emptyMap(),
-    val localLinkDiagnosis: LinkDiagnosisUi? = null,
-    val localLinkDiagnosing: Boolean = false,
     val bannerMessage: String? = null,
     val bannerIsError: Boolean = false,
     internal val bannerFromInitialization: Boolean = false,
@@ -272,17 +269,17 @@ fun formatDeviceAddressLabel(rawAddress: String): String {
 }
 
 /**
- * 判断对目标设备执行「快速启动」应用前是否必须弹出密码/验证码底部抽屉。
+ * 判断对目标设备执行远端操作（进入桌面/文件/端口/电源）前是否必须弹出密码/验证码底部抽屉。
  *
  * 设计原因：非同账号且无缓存凭据、无活跃可复用会话的设备，严禁盲发空密码走 `TRUSTED_PEER` 免密握手导致必败；
  * 集中为纯函数后，设备详情 UI 与 JVM 单测共用同一判定口径。
  * 约束：
- * - 同账号受信任设备（`sameAccountTrusted == true` 或 `discoverySource == ACCOUNT_SYNC`）保持直启；
- * - 已有指向该设备的活跃会话（`hasActiveSession == true`）保持直启；
- * - 已有非空白缓存凭据（`!cachedCredential.isNullOrBlank()`）保持直启；
+ * - 同账号受信任设备（`sameAccountTrusted == true` 或 `discoverySource == ACCOUNT_SYNC`）保持直达；
+ * - 已有指向该设备的活跃会话（`hasActiveSession == true`）保持直达；
+ * - 已有非空白缓存凭据（`!cachedCredential.isNullOrBlank()`）保持直达；
  * - 其余情况返回 `true`，弹出凭据输入抽屉。
  */
-fun requiresCredentialForQuickLaunch(
+fun requiresCredentialForDeviceAction(
     device: DeviceCardUi,
     cachedCredential: String? = null,
     hasActiveSession: Boolean = device.activeSessionOpen,

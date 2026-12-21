@@ -54,8 +54,6 @@ interface MobileRuntimeBackend {
     fun activeSessionController(): RemoteSessionController?
     fun openFileTransfer(endpointOrTicket: String, peerName: String, pinOrPassword: String, deviceId: String?): FileTransferController
     fun openPortForward(endpointOrTicket: String, peerName: String, pinOrPassword: String, deviceId: String?): PortForwardController
-    fun refreshRemoteApps(device: DeviceCardUi, pinOrPassword: String = "")
-    fun runLocalLinkDiagnosis()
     fun disconnectAllSessions(reason: String)
 }
 
@@ -77,7 +75,6 @@ class AndroidConsoleBridge(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val localStore = MobileLocalStore(appContext)
-    private val customAppsCache = MutableStateFlow(localStore.loadAllCustomApps())
     private val initializingBackend = AtomicBoolean(false)
 
     @Volatile
@@ -92,7 +89,6 @@ class AndroidConsoleBridge(
         ConsoleUiState(
             preferences = localStore.loadPreferences(),
             refreshingDevices = backendOverride == null,
-            deviceApps = mergeCustomAndBackendApps(emptyMap(), customAppsCache.value),
         ),
     )
     override val state: StateFlow<ConsoleUiState> = _state.asStateFlow()
@@ -182,11 +178,9 @@ class AndroidConsoleBridge(
                     deviceCredentials.retain(emptyList())
                 } else deviceCredentials.retain(backendSnapshot.devices)
                 _state.update { cur ->
-                    val mergedApps = mergeCustomAndBackendApps(backendSnapshot.deviceApps, customAppsCache.value)
                     val nextBanner = backendSnapshot.bannerMessage ?: cur.bannerMessage.takeUnless { cur.bannerFromInitialization }
                     backendSnapshot.copy(
                         preferences = cur.preferences,
-                        deviceApps = mergedApps,
                         bannerMessage = nextBanner,
                         bannerIsError = when {
                             backendSnapshot.bannerMessage != null -> backendSnapshot.bannerIsError
@@ -348,47 +342,6 @@ class AndroidConsoleBridge(
             UnreadyPortForwardController(endpointOrTicket, peerName, msg)
         }
 
-    override fun refreshRemoteApps(device: DeviceCardUi, pinOrPassword: String) =
-        withBackendOrRetry { it.refreshRemoteApps(device, pinOrPassword) }
-
-    override fun addCustomRemoteApp(endpointId: String, name: String, executablePath: String, args: List<String>) {
-        val cleanName = name.trim()
-        val cleanPath = executablePath.trim()
-        if (cleanName.isEmpty() || cleanPath.isEmpty()) {
-            postBanner("请填写完整的应用名称与可执行文件路径", isError = true)
-            return
-        }
-        val epKey = endpointId.trim().lowercase()
-        val newItem = RemoteAppItemUi(
-            name = cleanName,
-            executablePath = cleanPath,
-            args = args.map(String::trim).filter(String::isNotEmpty),
-            isCustom = true,
-        )
-        val deduped = listOf(newItem) + customAppsCache.value[epKey].orEmpty().filterNot { it.stableKey == newItem.stableKey }
-        val updatedMap = localStore.saveCustomAppsForEndpoint(epKey, deduped)
-        customAppsCache.value = updatedMap
-        _state.update { cur ->
-            cur.copy(
-                deviceApps = mergeCustomAndBackendApps(cur.deviceApps, updatedMap),
-                bannerMessage = "已添加快速启动应用「$cleanName」",
-                bannerFromInitialization = false,
-                bannerIsError = false,
-            )
-        }
-    }
-
-    override fun removeCustomRemoteApp(endpointId: String, executablePath: String) {
-        val epKey = endpointId.trim().lowercase()
-        val targetKey = executablePath.trim().lowercase()
-        val nextList = customAppsCache.value[epKey].orEmpty().filterNot { it.stableKey == targetKey }
-        val updatedMap = localStore.saveCustomAppsForEndpoint(epKey, nextList)
-        customAppsCache.value = updatedMap
-        _state.update { cur -> cur.copy(deviceApps = mergeCustomAndBackendApps(cur.deviceApps, updatedMap)) }
-    }
-
-    override fun runLocalLinkDiagnosis() = withBackendOrRetry { it.runLocalLinkDiagnosis() }
-
     override fun disconnectAllSessions(reason: String) {
         backendRef?.disconnectAllSessions(reason)
         RemoteSessionForegroundService.stop(appContext)
@@ -411,21 +364,6 @@ class AndroidConsoleBridge(
         appendLine("=== nnDesk Mobile Diagnostics (Core Unready) ===")
         appendLine("model=${Build.MANUFACTURER} ${Build.MODEL}, sdk=${Build.VERSION.SDK_INT}")
         lastInitFailure?.let { appendLine("initError=${it.stackTraceToString()}") }
-    }
-
-    private fun mergeCustomAndBackendApps(
-        backendApps: Map<String, DeviceAppsSectionUi>,
-        customAppsByEp: Map<String, List<RemoteAppItemUi>>,
-    ): Map<String, DeviceAppsSectionUi> {
-        val allKeys = (backendApps.keys.map(String::lowercase) + customAppsByEp.keys.map(String::lowercase)).toSet()
-        if (allKeys.isEmpty()) return emptyMap()
-        val out = LinkedHashMap<String, DeviceAppsSectionUi>(allKeys.size)
-        for (epKey in allKeys) {
-            val base = backendApps.entries.firstOrNull { it.key.equals(epKey, ignoreCase = true) }?.value
-                ?: DeviceAppsSectionUi()
-            out[epKey] = base.copy(customApps = customAppsByEp[epKey].orEmpty())
-        }
-        return out
     }
 
     companion object {

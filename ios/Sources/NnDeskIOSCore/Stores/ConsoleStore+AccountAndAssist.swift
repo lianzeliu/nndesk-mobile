@@ -195,30 +195,6 @@ extension ConsoleStore {
         backend?.exportDiagnosticLogs() ?? "nnDesk iOS Runtime Not Initialized"
     }
 
-    /// 按搜索词（支持中文全拼如 `weixin`、首字母如 `wx`、英文原名与打开的窗口标题）过滤指定设备的快速启动列表，保持运行中应用置顶。
-    public func filteredApps(for deviceId: String, query: String) -> [RemoteAppItem] {
-        let merged = appsState(for: deviceId).mergedApps
-        if let backend {
-            return backend.filterRemoteApps(merged, query: query)
-        }
-        return RemoteAppSearchFilter.filter(merged, query: query)
-    }
-
-    /// 在「我的」页执行无目标本机网络环境体检（无需远端凭据即可检测 NAT/IPv6/TUN 并输出代理规则与 AI 排障提示词）。
-    public func runLocalLinkDiagnosis() async {
-        guard let backend, !isDiagnosingLocalLink else { return }
-        isDiagnosingLocalLink = true
-        localLinkDiagnosisError = nil
-        defer { isDiagnosingLocalLink = false }
-        do {
-            localLinkDiagnosis = try await backend.diagnoseLocalLink()
-        } catch {
-            let reason = LiveRustTypeMappers.describeError(error)
-            localLinkDiagnosisError = reason
-            onToast?("网络体检失败：\(reason)", .warning)
-        }
-    }
-
     private func performAccountAuth(isRegister: Bool) async -> Bool {
         guard let backend else { return false }
         let url = serverUrlDraft.trimmingCharacters(in: .whitespacesAndNewlines)

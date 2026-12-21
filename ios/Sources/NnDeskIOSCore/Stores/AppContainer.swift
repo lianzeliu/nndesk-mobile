@@ -231,7 +231,7 @@ public final class AppContainer {
 
     public func navigateBackToConsole() { activeRoute = .console }
 
-    /// 路由只选择设备，目录的授权、重连与首次加载由详情页统一驱动。
+    /// 路由只选择设备，授权与首次加载由详情页统一驱动。
     public func openDeviceDetail(deviceId: String) {
         activeRoute = .deviceDetail(deviceId: deviceId)
     }
@@ -261,45 +261,6 @@ public final class AppContainer {
         let ok = await sessionStore.connect(req, onConnectionFailure: credentialFailure(for: device, submitted: credential))
         if !ok {
             showToast(sessionStore.snapshot.lastError ?? "建立远程连接失败", style: .error)
-        }
-    }
-
-    /// 统一快速启动闭环：先确保建立或复用同一设备的远控会话（拿到 `activeSessionHandle`），再单连接启动远端应用并弹成功提示。
-    public func launchQuickAppAndEnterSession(
-        _ app: RemoteAppItem,
-        on device: DeviceItem,
-        credential: String = ""
-    ) async {
-        if hasReusableActiveSession(for: device) {
-            if sessionStore.snapshot.interactionMode == .viewOnly && sessionStore.snapshot.grantedFullControl {
-                sessionStore.setInteractionMode(consoleStore.settings.defaultInteractionMode)
-            }
-            activeRoute = .remoteSession
-            sessionStore.resumeVideoAfterMinimize()
-        } else {
-            if hasActiveSession {
-                await closeAllToolStores()
-            }
-            consoleStore.setQuickAppLaunching(deviceId: device.deviceId, appKey: app.stableKey)
-            let req = makeDeviceConnectRequest(for: device, viewOnly: false, credential: credential)
-            let ok = await sessionStore.connect(req, onConnectionFailure: credentialFailure(for: device, submitted: credential))
-            if !ok {
-                consoleStore.setQuickAppLaunching(deviceId: device.deviceId, appKey: nil)
-                showToast(sessionStore.snapshot.lastError ?? "建立远程连接失败", style: .error)
-                return
-            }
-            activeRoute = .remoteSession
-        }
-
-        let handle = sessionStore.activeSessionHandle
-        let launched = await consoleStore.launchQuickApp(
-            app,
-            on: device,
-            credential: credential,
-            activeSessionHandle: handle
-        )
-        if launched {
-            showToast("已为您在远端启动「\(app.name)」", style: .success)
         }
     }
 

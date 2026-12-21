@@ -45,12 +45,6 @@ public final class RemoteSessionStore {
     public internal(set) var serviceTakeoverReconnecting: Bool = false
     /// 最近一次从远端电脑同步到达的剪贴板文本。
     public internal(set) var lastRemoteClipboardText: String?
-    /// 最近一次针对当前远控会话执行的 1.5s 无感白话链路诊断报告。
-    public internal(set) var linkDiagnosis: LinkDiagnosisSnapshot?
-    /// 会话链路诊断是否正在执行中（防止重复并发探测）。
-    public internal(set) var isDiagnosingLink: Bool = false
-    /// 会话链路诊断最近一次失败说明。
-    public internal(set) var linkDiagnosisError: String?
     /// 串行化单窗自适应、远端字号缩放与窗口还原指令的 FIFO 尾链任务（防止连续快点 `A+` / `100%` 在异步 FFI 挂起期间乱序到达）。
     @ObservationIgnored var lastWindowFitControlTask: Task<Void, Never>?
     /// 手机旋转或分屏容器净尺寸变化触发单窗自适应重同步的 `120ms` 防抖任务。
@@ -147,9 +141,6 @@ public final class RemoteSessionStore {
         inputElevationRequired = false
         inputElevationInFlight = false
         serviceTakeoverReconnecting = false
-        linkDiagnosis = nil
-        isDiagnosingLink = false
-        linkDiagnosisError = nil
         lastWindowFitControlTask?.cancel()
         lastWindowFitControlTask = nil
         windowFitResizeDebounceTask?.cancel()
@@ -335,9 +326,6 @@ public final class RemoteSessionStore {
         inputElevationRequired = false
         inputElevationInFlight = false
         serviceTakeoverReconnecting = false
-        linkDiagnosis = nil
-        isDiagnosingLink = false
-        linkDiagnosisError = nil
         lastWindowFitControlTask?.cancel()
         lastWindowFitControlTask = nil
         windowFitResizeDebounceTask?.cancel()

@@ -23,16 +23,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.nndesk.mobile.bridge.ConsoleBridge
-import com.nndesk.mobile.bridge.DeviceAppsSectionUi
 import com.nndesk.mobile.bridge.DeviceCardUi
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.nndesk.mobile.bridge.SessionLifecyclePhase
-import com.nndesk.mobile.bridge.RemoteAppItemUi
 import com.nndesk.mobile.bridge.RemotePowerCommand
 import com.nndesk.mobile.bridge.SessionInteractionMode
-import com.nndesk.mobile.bridge.requiresCredentialForQuickLaunch
+import com.nndesk.mobile.bridge.requiresCredentialForDeviceAction
 import com.nndesk.mobile.theme.NnDeskTheme
 import com.nndesk.mobile.ui.components.ConfirmActionDialog
 import com.nndesk.mobile.ui.components.SingleInputDialog
@@ -43,11 +41,10 @@ import com.nndesk.mobile.ui.components.SingleInputDialog
 @Composable
 internal fun DeviceDetailScreen(
     device: DeviceCardUi,
-    appsSection: DeviceAppsSectionUi,
     activeSessionPeerName: String?,
     bridge: ConsoleBridge,
     onBack: () -> Unit,
-    onEnterDesktop: (mode: SessionInteractionMode?, launchApp: RemoteAppItemUi?, pinOrPassword: String) -> Unit,
+    onEnterDesktop: (mode: SessionInteractionMode?, pinOrPassword: String) -> Unit,
     onReturnActiveSession: () -> Unit,
     onOpenFileTransfer: (pinOrPassword: String) -> Unit,
     onOpenPortForward: (pinOrPassword: String) -> Unit,
@@ -66,7 +63,7 @@ internal fun DeviceDetailScreen(
             .collectAsStateWithLifecycle(initialValue = live.state.value.phase).value
     }
     val reusableSession = phase == SessionLifecyclePhase.STREAMING || phase == SessionLifecyclePhase.RECONNECTING
-    val needsQuickLaunchCredential = requiresCredentialForQuickLaunch(
+    val needsCredential = requiresCredentialForDeviceAction(
         device = device,
         cachedCredential = cachedCredential,
         hasActiveSession = reusableSession,
@@ -87,7 +84,7 @@ internal fun DeviceDetailScreen(
     }
     var offlineHint by remember(device.deviceId, reachable) { mutableStateOf<String?>(null) }
 
-    /** 离线点击仍解释恢复条件，自定义路径管理不经过远端门禁。 */
+    /** 离线点击仍解释恢复条件，避免无反馈的死按钮。 */
     fun requireOnlineOrHint(featureName: String, action: () -> Unit) {
         if (reachable) {
             offlineHint = null
@@ -99,7 +96,7 @@ internal fun DeviceDetailScreen(
 
     /** 统一凭据闭环：同账号信任/活跃会话/已缓存凭据直接执行，否则弹出凭据抽屉验证后再执行。 */
     fun runWithCredential(action: PendingDeviceCredentialAction) {
-        if (needsQuickLaunchCredential) {
+        if (needsCredential) {
             pendingCredentialAction = action
         } else {
             dispatchCredentialAction(
@@ -124,12 +121,7 @@ internal fun DeviceDetailScreen(
             activeSession = activeSessionForThisPeer,
             onForgetCredential = if (!cachedCredential.isNullOrBlank()) ({ onCacheCredential("") }) else null,
             onBack = onBack,
-            onRefreshAll = {
-                bridge.refreshDevices()
-                if (reachable) {
-                    runWithCredential(PendingDeviceCredentialAction.RefreshApps)
-                }
-            },
+            onRefreshAll = { bridge.refreshDevices() },
             onRename = { showRenameDialog = true },
             onToggleFavorite = { bridge.setDeviceFavorite(device.deviceId, !device.favorite) },
             onConfigureWol = { showWolDialog = true },
@@ -153,7 +145,6 @@ internal fun DeviceDetailScreen(
         ) {
             val isWideTablet = maxWidth >= 560.dp
             val contentMaxWidth = if (isWideTablet) 760.dp else NnDeskTheme.spacing.consoleMaxWidth
-            val appGridCols = if (isWideTablet) 3 else 2
 
             Column(
                 modifier = Modifier
@@ -161,8 +152,8 @@ internal fun DeviceDetailScreen(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 if (offlineHint != null) {
                     OfflineActionHintRow(
@@ -176,14 +167,14 @@ internal fun DeviceDetailScreen(
                     onPrimary = {
                         when {
                             activeSessionForThisPeer -> onReturnActiveSession()
-                            reachable -> runWithCredential(PendingDeviceCredentialAction.EnterDesktop(null, null))
+                            reachable -> runWithCredential(PendingDeviceCredentialAction.EnterDesktop(null))
                             device.canWakeOnLan -> bridge.wakeDevice(device.deviceId)
                         }
                     },
                     onSecondary = {
                         when {
                             activeSessionForThisPeer -> bridge.disconnectAllSessions("detail_disconnect")
-                            reachable -> runWithCredential(PendingDeviceCredentialAction.EnterDesktop(SessionInteractionMode.VIEW_ONLY, null))
+                            reachable -> runWithCredential(PendingDeviceCredentialAction.EnterDesktop(SessionInteractionMode.VIEW_ONLY))
                             else -> showWolDialog = true
                         }
                     },
@@ -192,31 +183,6 @@ internal fun DeviceDetailScreen(
                     onFiles = { requireOnlineOrHint("文件传输") { runWithCredential(PendingDeviceCredentialAction.OpenFileTransfer) } },
                     onPorts = { requireOnlineOrHint("端口映射") { runWithCredential(PendingDeviceCredentialAction.OpenPortForward) } },
                     onPower = { showMoreDrawer = true },
-                )
-                QuickLaunchAppsSection(
-                    endpointId = device.endpointId,
-                    reachable = reachable,
-                    columns = appGridCols,
-                    section = appsSection,
-                    autoRefreshOnAppear = !needsQuickLaunchCredential,
-                    onRefreshApps = {
-                        if (reachable) {
-                            runWithCredential(PendingDeviceCredentialAction.RefreshApps)
-                        } else {
-                            offlineHint = "「${device.name}」当前离线，待电脑上线后即可刷新加载应用"
-                        }
-                    },
-                    onLaunchApp = { app ->
-                        requireOnlineOrHint("应用「${app.name}」") {
-                            runWithCredential(PendingDeviceCredentialAction.EnterDesktop(mode = null, app = app))
-                        }
-                    },
-                    onAddCustomApp = { name, path, args ->
-                        bridge.addCustomRemoteApp(device.endpointId, name, path, args)
-                    },
-                    onRemoveCustomApp = { app ->
-                        bridge.removeCustomRemoteApp(device.endpointId, app.executablePath)
-                    },
                 )
             }
         }
@@ -295,9 +261,8 @@ internal fun DeviceDetailScreen(
     }
 
     pendingCredentialAction?.takeIf { reachable }?.let { action ->
-        QuickLaunchCredentialSheet(
+        DeviceCredentialSheet(
             deviceName = device.name,
-            appName = (action as? PendingDeviceCredentialAction.EnterDesktop)?.app?.name.orEmpty(),
             initialCredential = cachedCredential.orEmpty(),
             actionTitle = action.confirmLabel(),
             legacyServerMode = legacyServerMode,
@@ -333,23 +298,18 @@ internal fun DeviceDetailScreen(
     }
 }
 
-/** 设备详情页所有需要凭据鉴权的远端操作联合模型（桌面/应用/独立工具/刷新应用/远程电源）。 */
+/** 设备详情页所有需要凭据鉴权的远端操作联合模型（桌面/独立工具/远程电源）。 */
 private sealed interface PendingDeviceCredentialAction {
-    data class EnterDesktop(val mode: SessionInteractionMode?, val app: RemoteAppItemUi?) : PendingDeviceCredentialAction
+    data class EnterDesktop(val mode: SessionInteractionMode?) : PendingDeviceCredentialAction
     data object OpenFileTransfer : PendingDeviceCredentialAction
     data object OpenPortForward : PendingDeviceCredentialAction
-    data object RefreshApps : PendingDeviceCredentialAction
     data class PowerAction(val command: RemotePowerCommand) : PendingDeviceCredentialAction
 
     fun confirmLabel(): String = when (this) {
-        is EnterDesktop -> when {
-            app != null -> "连接并启动"
-            mode == SessionInteractionMode.VIEW_ONLY -> "进入观看模式"
-            else -> "连接远程桌面"
-        }
+        is EnterDesktop ->
+            if (mode == SessionInteractionMode.VIEW_ONLY) "进入观看模式" else "连接远程桌面"
         OpenFileTransfer -> "连接并打开文件"
         OpenPortForward -> "连接并端口映射"
-        RefreshApps -> "验证并刷新应用"
         is PowerAction -> "验证并执行指令"
     }
 }
@@ -359,13 +319,12 @@ private fun dispatchCredentialAction(
     credential: String,
     device: DeviceCardUi,
     bridge: ConsoleBridge,
-    onEnterDesktop: (SessionInteractionMode?, RemoteAppItemUi?, String) -> Unit,
+    onEnterDesktop: (SessionInteractionMode?, String) -> Unit,
     onOpenFileTransfer: (String) -> Unit,
     onOpenPortForward: (String) -> Unit,
 ) = when (action) {
-    is PendingDeviceCredentialAction.EnterDesktop -> onEnterDesktop(action.mode, action.app, credential)
+    is PendingDeviceCredentialAction.EnterDesktop -> onEnterDesktop(action.mode, credential)
     PendingDeviceCredentialAction.OpenFileTransfer -> onOpenFileTransfer(credential)
     PendingDeviceCredentialAction.OpenPortForward -> onOpenPortForward(credential)
-    PendingDeviceCredentialAction.RefreshApps -> bridge.refreshRemoteApps(device, credential)
     is PendingDeviceCredentialAction.PowerAction -> bridge.triggerRemotePower(device, action.command, credential)
 }

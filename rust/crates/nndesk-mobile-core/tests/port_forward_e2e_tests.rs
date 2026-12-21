@@ -1,4 +1,3 @@
-//! 远端已安装应用「快速启动」（`list_remote_apps` / `launch_remote_app`）与
 //! 本地 TCP「端口映射」（`MobilePortForwardClient` 冲突探测、特权端口推荐、Plane 3 全双工转发与零残留重绑）端到端测试。
 //!
 //! @author kongweiguang
@@ -17,12 +16,12 @@ use nndesk_domain::{
 };
 use nndesk_mobile_core::{
     MobileAuthKind, MobileCoreRuntime, MobileError, MobileMasterKeyProvider,
-    MobilePortForwardListener, MobilePortForwardTunnel, MobilePortTunnelState, MobileRemoteAppItem,
-    MobileRuntimeConfig, MobileToolTarget,
+    MobilePortForwardListener, MobilePortForwardTunnel, MobilePortTunnelState, MobileRuntimeConfig,
+    MobileToolTarget,
 };
 use nndesk_protocol::{
     AuthMethod, BulkFrame, ControlMessage, DisplayDescriptor, HostPlatformCapabilities,
-    InstalledAppDescriptor, PortForwardFrame, StreamNegotiation, SystemControlKind,
+    PortForwardFrame, StreamNegotiation,
 };
 use nndesk_transport::{EndpointConfig, IrohTransportEndpoint, build_share_ticket};
 use tempfile::tempdir;
@@ -91,7 +90,7 @@ fn local_port_check_rejects_privileged_and_occupied_ports_with_valid_suggestions
 }
 
 #[test]
-fn quick_launch_apps_and_port_forward_tunnel_work_end_to_end_over_quic() {
+fn port_forward_tunnel_works_end_to_end_over_quic() {
     let dir = tempdir().expect("tempdir");
     let rt = MobileCoreRuntime::create(
         MobileRuntimeConfig {
@@ -103,10 +102,6 @@ fn quick_launch_apps_and_port_forward_tunnel_work_end_to_end_over_quic() {
         Arc::new(DummyKeyProvider::default()),
     )
     .expect("create runtime");
-
-    type LaunchedAppEntry = (String, String, Vec<String>);
-    let launched_records: Arc<Mutex<Vec<LaunchedAppEntry>>> = Arc::new(Mutex::new(Vec::new()));
-    let launched_ref = Arc::clone(&launched_records);
 
     let (ready_tx, ready_rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -164,54 +159,6 @@ fn quick_launch_apps_and_port_forward_tunnel_work_end_to_end_over_quic() {
 
                 while let Ok(Some(msg)) = peer.recv_control().await {
                     match msg {
-                        ControlMessage::ListInstalledApps => {
-                            let apps = vec![
-                                InstalledAppDescriptor {
-                                    name: "Visual Studio Code".to_owned(),
-                                    executable_path: "C:\\Program Files\\Microsoft VS Code\\Code.exe"
-                                        .to_owned(),
-                                    icon_key: Some("code".to_owned()),
-                                },
-                                InstalledAppDescriptor {
-                                    name: "Google Chrome".to_owned(),
-                                    executable_path:
-                                        "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
-                                            .to_owned(),
-                                    icon_key: Some("browser".to_owned()),
-                                },
-                            ];
-                            let _ = peer
-                                .send_control(&ControlMessage::InstalledAppsList { apps })
-                                .await;
-                        }
-                        ControlMessage::LaunchRemoteApp {
-                            name,
-                            executable_path,
-                            args,
-                        } => {
-                            if executable_path.contains("forbidden") {
-                                let _ = peer
-                                    .send_control(&ControlMessage::SystemControlAck {
-                                        action: SystemControlKind::LaunchApp,
-                                        accepted: false,
-                                        detail: Some("目标可执行文件路径不存在".to_owned()),
-                                    })
-                                    .await;
-                            } else {
-                                launched_ref.lock().unwrap().push((
-                                    name,
-                                    executable_path,
-                                    args,
-                                ));
-                                let _ = peer
-                                    .send_control(&ControlMessage::SystemControlAck {
-                                        action: SystemControlKind::LaunchApp,
-                                        accepted: true,
-                                        detail: None,
-                                    })
-                                    .await;
-                            }
-                        }
                         ControlMessage::Ping { seq, client_ts_us } => {
                             let _ = peer
                                 .send_control(&ControlMessage::Pong {
@@ -245,45 +192,7 @@ fn quick_launch_apps_and_port_forward_tunnel_work_end_to_end_over_quic() {
         .unwrap();
 
     test_rt.block_on(async {
-        // 1. 验证远端已安装应用枚举
-        let apps = Arc::clone(&rt)
-            .list_remote_apps(target.clone())
-            .await
-            .expect("list remote apps");
-        assert_eq!(apps.len(), 2);
-        assert_eq!(apps[0].name, "Visual Studio Code");
-        assert_eq!(apps[0].icon_key.as_deref(), Some("code"));
-
-        // 2. 验证一键启动远端应用及错误回执透传
-        let mut launch_item = apps[0].clone();
-        launch_item.args = vec!["--reuse-window".to_owned()];
-        Arc::clone(&rt)
-            .launch_remote_app(target.clone(), launch_item)
-            .await
-            .expect("launch remote app");
-        let recorded = launched_records.lock().unwrap().clone();
-        assert_eq!(recorded.len(), 1);
-        assert_eq!(recorded[0].0, "Visual Studio Code");
-        assert_eq!(recorded[0].2, vec!["--reuse-window".to_owned()]);
-
-        let bad_launch = Arc::clone(&rt)
-            .launch_remote_app(
-                target.clone(),
-                MobileRemoteAppItem {
-                    name: "Bad".to_owned(),
-                    executable_path: "C:\\forbidden\\missing.exe".to_owned(),
-                    icon_key: None,
-                    args: Vec::new(),
-                    ..Default::default()
-                },
-            )
-            .await;
-        assert!(matches!(
-            bad_launch,
-            Err(MobileError::PermissionDenied { .. })
-        ));
-
-        // 3. 验证本地 TCP 端口映射全双工 HTTP 连通、冲突拦截与移除后同端口零残留重绑
+        // 验证本地 TCP 端口映射全双工 HTTP 连通、冲突拦截与移除后同端口零残留重绑
         let listener = Arc::new(RecordingPortListener::default());
         let pf_client = Arc::clone(&rt)
             .open_port_forward_client(target, listener.clone())
@@ -403,10 +312,7 @@ async fn complete_minimal_host_handshake(peer: &dyn PeerTransport) {
     peer.send_control(&ControlMessage::HostInfo {
         host_os: DeviceOs::Windows,
         host_name: "Win11-Dev".to_owned(),
-        capabilities: HostPlatformCapabilities {
-            supports_quick_launch: true,
-            ..HostPlatformCapabilities::default()
-        },
+        capabilities: HostPlatformCapabilities::default(),
     })
     .await
     .unwrap();

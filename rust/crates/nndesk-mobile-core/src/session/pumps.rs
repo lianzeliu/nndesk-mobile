@@ -495,12 +495,6 @@ async fn handle_inbound_control(
         ControlMessage::ClipboardUpdate(ClipboardPayload::Text(text)) => {
             session.listener.on_remote_clipboard_text(text);
         }
-        ControlMessage::InstalledAppsList { apps } => {
-            session.rpc_hub.on_installed_apps(apps);
-        }
-        ControlMessage::AppsCatalogV2 { apps } => {
-            session.rpc_hub.on_apps_catalog_v2(apps);
-        }
         ControlMessage::PeerCapabilitiesExt {
             feature_bits,
             hw_encode,
@@ -529,25 +523,12 @@ async fn handle_inbound_control(
                 let _ = session
                     .orchestrator
                     .send_peer_capabilities_ext(
-                        crate::runtime::diagnostics::mobile_viewer_capabilities_ext(),
+                        crate::runtime::control_rpc::mobile_viewer_capabilities_ext(),
                     )
                     .await;
             }
             refresh_session_telemetry(session, transport, generation);
             session.emit_snapshot_changed();
-        }
-        ControlMessage::DiagProbeResponse {
-            probe_id,
-            client_send_us,
-            host_env,
-            downlink_payload,
-        } => {
-            session.rpc_hub.on_diag_probe_response(
-                probe_id,
-                client_send_us,
-                host_env,
-                downlink_payload.len(),
-            );
         }
         ControlMessage::MobileViewportFitAck {
             active,
@@ -576,9 +557,6 @@ async fn handle_inbound_control(
             accepted,
             detail,
         } => {
-            if action == SystemControlKind::LaunchApp {
-                session.rpc_hub.on_launch_app_ack(accepted, detail.clone());
-            }
             if !accepted
                 && matches!(
                     action,

@@ -18,20 +18,6 @@ public enum NnDeskThemeMode: String, CaseIterable, Codable, Sendable {
     }
 }
 
-/// 远端桌面应用分类枚举，驱动设备详情页「快速启动」网格的 10 种主题化色彩与矢量图标。
-public enum RemoteAppCategory: String, CaseIterable, Codable, Sendable {
-    case browser
-    case shell
-    case codeIde
-    case game
-    case fileExplorer
-    case officeDoc
-    case mediaCreative
-    case chatSocial
-    case systemTool
-    case genericApp
-}
-
 /// 零 UIKit / SwiftUI 依赖的纯数据 RGBA8888 颜色值对象。
 /// 全 iOS 仓仅允许 `Theme/NnDeskPalette.swift` 将 `NnDeskRgba` 桥接为 `SwiftUI.Color` / `UIColor`。
 public struct NnDeskRgba: Equatable, Hashable, Sendable {
@@ -141,22 +127,6 @@ public struct NnDeskColorTokens: Equatable, Sendable {
     /// 按设备在线状态返回状态胶囊背景色与前景色对，避免业务视图散落分支。
     public func statusPillColors(online: Bool) -> (background: NnDeskRgba, foreground: NnDeskRgba) {
         online ? (successPillBg, success) : (hover, subtle)
-    }
-
-    /// 按远端应用分类返回「快速启动」圆角磁贴底色与前景图标色。
-    public func remoteAppIconColors(category: RemoteAppCategory) -> (background: NnDeskRgba, foreground: NnDeskRgba) {
-        switch category {
-        case .browser: (appTileBrowser, primaryForeground)
-        case .shell: (appTileShell, hudAccent)
-        case .codeIde: (appTileCode, primaryForeground)
-        case .game: (appTileGame, primaryForeground)
-        case .fileExplorer: (appTileExplorer, primaryForeground)
-        case .officeDoc: (appTileOffice, primaryForeground)
-        case .mediaCreative: (appTileMedia, primaryForeground)
-        case .chatSocial: (appTileChat, primaryForeground)
-        case .systemTool: (appTileSystem, primaryForeground)
-        case .genericApp: (accent, primaryForeground)
-        }
     }
 
     /// 根据最终深浅布尔标志解析完整语义色板。

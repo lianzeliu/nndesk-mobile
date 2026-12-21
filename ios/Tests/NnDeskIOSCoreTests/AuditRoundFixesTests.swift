@@ -5,35 +5,16 @@ import XCTest
 @testable import NnDeskIOSCore
 
 /// 二次深度审计（#85）根因修复回归单测套件：
-/// 覆盖双指滚轮落点锚定与惯性滑行、全生命周期惯性刹停、单窗自适应转屏 `120ms` 防抖重同步与重接管、旧版主机特性位门禁以及 Clash `fake-ip-filter` 拼接。
+/// 覆盖双指滚轮落点锚定与惯性滑行、全生命周期惯性刹停、单窗自适应转屏 `120ms` 防抖重同步与重接管、旧版主机特性位门禁。
 final class AuditRoundFixesTests: XCTestCase {
-    // MARK: - 1. 二字精炼操控模式文案与 Clash fake-ip-filter 幂等拼接
+    // MARK: - 1. 二字精炼操控模式文案
 
-    func testInteractionModeCompactTitlesAndClashFakeIpFilterMerge() {
+    func testInteractionModeCompactTitles() {
         XCTAssertEqual(SessionInteractionMode.mousePointer.compactTitle, "指针")
         XCTAssertEqual(SessionInteractionMode.directTouch.compactTitle, "触屏")
         XCTAssertEqual(SessionInteractionMode.touchScroll.compactTitle, "滚屏")
         XCTAssertEqual(SessionInteractionMode.viewOnly.compactTitle, "观看")
 
-        // 1) 当 clashMihomoRules 仅含 rules 段时，自动拼入 dns.fake-ip-filter 段
-        let separateDiag = MockMobileBackend.defaultMockDiagnosis(isLocalOnly: true)
-        let mergedYaml = separateDiag.proxyRulesText(for: .clashMihomo)
-        XCTAssertTrue(mergedYaml.contains("rules:"))
-        XCTAssertTrue(mergedYaml.contains("dns:\n  fake-ip-filter:"))
-        XCTAssertTrue(mergedYaml.contains("'+.nndesk.local'"))
-
-        // 2) 当 Rust 已预嵌 fake-ip-filter 时，幂等返回绝不重复拼接两份 dns 段
-        var preMergedDiag = separateDiag
-        preMergedDiag.clashMihomoRules = """
-        rules:
-          - DOMAIN,stun.qq.com,DIRECT
-        dns:
-          fake-ip-filter:
-            - 'stun.qq.com'
-        """
-        preMergedDiag.clashFakeIpFilter = "    - 'stun.qq.com'"
-        let idempotentYaml = preMergedDiag.proxyRulesText(for: .clashMihomo)
-        XCTAssertEqual(idempotentYaml.components(separatedBy: "fake-ip-filter:").count - 1, 1)
     }
 
     // MARK: - 2. 双指滚轮落点同步（直点/滚屏锚定中心，指针不瞬移）与松手 Snug 惯性滑行

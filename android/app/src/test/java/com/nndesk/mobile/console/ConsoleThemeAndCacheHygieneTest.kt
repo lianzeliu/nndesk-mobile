@@ -1,7 +1,6 @@
 // @author kongweiguang
 package com.nndesk.mobile.console
 
-import com.nndesk.mobile.bridge.RemoteAppCategoryUi
 import com.nndesk.mobile.service.SafUriFileBridge
 import com.nndesk.mobile.theme.NnDeskPalette
 import com.nndesk.mobile.theme.NnDeskThemeMode
@@ -37,15 +36,10 @@ class ConsoleThemeAndCacheHygieneTest {
     }
 
     @Test
-    fun `palette provides semantic online status and app category tokens in both themes`() {
+    fun `palette provides semantic online status tokens in both themes`() {
         for (scheme in listOf(NnDeskPalette.light(), NnDeskPalette.dark())) {
             assertTrue(scheme.statusPillColors(true).second == scheme.success)
             assertTrue(scheme.successPillBg.alpha in 0.11f..0.17f)
-            for (category in RemoteAppCategoryUi.entries) {
-                val (bg, fg) = scheme.remoteAppIconColors(category)
-                assertEquals(1f, bg.alpha, 0.001f)
-                assertEquals(1f, fg.alpha, 0.001f)
-            }
         }
     }
 

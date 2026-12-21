@@ -305,41 +305,6 @@ public final class LiveRustMobileBackend: MobileBackendProtocol, @unchecked Send
         await runtime.disconnectAllSessions(reason: reason)
     }
 
-    public func listRemoteApps(target: ToolLaunchTarget) async throws -> [RemoteAppItem] {
-        try await runtime.listRemoteApps(target: LiveRustTypeMappers.fromToolTarget(target))
-            .map(LiveRustTypeMappers.toRemoteAppItem)
-    }
-
-    public func listRemoteAppsV2(target: ToolLaunchTarget) async throws -> [RemoteAppItem] {
-        try await runtime.listRemoteAppsV2(target: LiveRustTypeMappers.fromToolTarget(target))
-            .map(LiveRustTypeMappers.toRemoteAppItem)
-    }
-
-    public func filterRemoteApps(_ apps: [RemoteAppItem], query: String) -> [RemoteAppItem] {
-        RemoteAppSearchFilter.filter(apps, query: query)
-    }
-
-    public func launchRemoteApp(target: ToolLaunchTarget, app: RemoteAppItem) async throws {
-        try await runtime.launchRemoteApp(
-            target: LiveRustTypeMappers.fromToolTarget(target),
-            app: LiveRustTypeMappers.fromRemoteAppItem(app)
-        )
-    }
-
-    public func diagnoseSessionLink(sessionHandle: Int64) async throws -> LinkDiagnosisSnapshot {
-        LiveRustTypeMappers.toLinkDiagnosis(try await runtime.diagnoseSessionLink(sessionHandle: sessionHandle))
-    }
-
-    public func diagnoseDeviceLink(target: ToolLaunchTarget) async throws -> LinkDiagnosisSnapshot {
-        LiveRustTypeMappers.toLinkDiagnosis(
-            try await runtime.diagnoseDeviceLink(target: LiveRustTypeMappers.fromToolTarget(target))
-        )
-    }
-
-    public func diagnoseLocalLink() async throws -> LinkDiagnosisSnapshot {
-        LiveRustTypeMappers.toLinkDiagnosis(try await runtime.diagnoseLocalLink())
-    }
-
     public func checkLocalTcpPort(_ preferredPort: Int) -> LocalPortCheckResult {
         LiveRustTypeMappers.toLocalPortCheck(runtime.checkLocalTcpPort(preferredPort: Int32(preferredPort)))
     }

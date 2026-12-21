@@ -247,7 +247,9 @@ impl MobileCoreRuntime {
         next_extra.auto_read_clipboard_assist = settings.auto_read_clipboard_assist;
         next_extra.custom_relay_urls = settings.custom_relay_urls.clone();
         next_extra.access_key = settings.access_key.trim().to_owned();
-        self.account.api.set_access_key(Some(next_extra.access_key.clone()));
+        self.account
+            .api
+            .set_access_key(Some(next_extra.access_key.clone()));
         next_extra.save(self.layout.root())?;
         *self.extra_prefs.lock().unwrap_or_else(|p| p.into_inner()) = next_extra;
 

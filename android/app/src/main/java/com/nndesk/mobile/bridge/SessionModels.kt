@@ -258,10 +258,6 @@ data class RemoteSessionUiState(
     val mobileWindowFitDetail: String? = null,
     /** 累计注入的远端字号缩放步数（`0` 表示 `100%`）。 */
     val remoteFontZoomSteps: Int = 0,
-    /** 会话实时白话链路诊断结果。 */
-    val linkDiagnosis: LinkDiagnosisUi? = null,
-    /** 是否正在执行会话链路诊断。 */
-    val linkDiagnosing: Boolean = false,
 ) {
     /**
      * 当前会话是否允许向远端发起操控或变更。
