@@ -3,6 +3,7 @@ package com.nndesk.mobile.bridge
 
 import android.net.Uri
 import com.nndesk.mobile.bridge.RustCoreMappers.readableError
+import com.nndesk.mobile.bridge.RustCoreMappers.resolveAuthKind
 import com.nndesk.mobile.bridge.RustCoreMappers.toUiEntry
 import com.nndesk.mobile.bridge.RustCoreMappers.toUiTransfer
 import com.nndesk.mobile.core.MobileCoreRuntime
@@ -377,4 +378,37 @@ internal class RustFileTransferControllerAdapter(
                 }
         }
     }
+}
+
+/**
+ * 构造供文件传输使用的 [MobileToolTarget]，优先复用已建立的远控会话连接，
+ * 并完整透传已匹配设备的全部直连地址与单设备 `relayUrl`。
+ */
+internal fun createMobileToolTarget(
+    endpointOrTicket: String,
+    pinOrPassword: String,
+    activeSession: RustSessionControllerAdapter?,
+    devices: List<DeviceCardUi>,
+    deviceId: String? = null,
+): MobileToolTarget {
+    val reuseHandle = if (
+        activeSession != null && activeSession.state.value.hasLiveOwnership &&
+        activeSession.state.value.endpointId.equals(endpointOrTicket, ignoreCase = true)
+    ) {
+        activeSession.activeNativeHandleOrNull()
+    } else {
+        null
+    }
+    val savedCard = devices.find {
+        (deviceId == null || it.deviceId == deviceId) && it.endpointId.equals(endpointOrTicket, ignoreCase = true)
+    }
+    return MobileToolTarget(
+        activeSessionHandle = reuseHandle,
+        ticketOrEndpoint = endpointOrTicket.trim(),
+        deviceId = savedCard?.deviceId,
+        directAddrs = savedCard?.lanAddresses.orEmpty(),
+        relayUrl = savedCard?.relayUrl?.trim()?.ifEmpty { null },
+        authKind = resolveAuthKind(pinOrPassword),
+        credential = pinOrPassword.trim(),
+    )
 }

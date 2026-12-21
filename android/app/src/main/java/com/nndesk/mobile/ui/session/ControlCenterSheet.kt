@@ -75,7 +75,6 @@ fun ControlCenterSheet(
     onOpenFileTransfer: () -> Unit,
     onExitSession: () -> Unit,
     modifier: Modifier = Modifier,
-    onOpenPortForward: (() -> Unit)? = null,
     onMinimize: (() -> Unit)? = null,
     longPressDragEnabled: Boolean = false,
     onToggleLongPressDrag: (Boolean) -> Unit = {},
@@ -199,7 +198,6 @@ fun ControlCenterSheet(
                         onToggleOrientation = { controller.setLandscapeLocked(!uiState.landscapeLocked) },
                         onRefreshIdr = { controller.requestIdr(); onDismiss() },
                         onResetZoom = { onResetCanvasZoom(); onDismiss() },
-                        onOpenPortForward = onOpenPortForward?.let { openPf -> { onDismiss(); openPf() } },
                     )
 
                     HorizontalDivider(color = colors.border)

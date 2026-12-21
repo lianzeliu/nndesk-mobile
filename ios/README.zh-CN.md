@@ -34,7 +34,7 @@ ios/
 │       ├── Components/                 # 1:1 矢量 NnDesk2BLogoCanvas、DeviceOsBadge、实心 StableToastBanner
 │       ├── Console/                    # 三栏主控台（设备 / 远程协助 / 我的）与 iPhone(4格/4列)/iPad(5格/6列) 自适应设备详情页
 │       ├── Session/                    # 沉浸式远控视窗、0ms 本地光标、推屏避让、贴边悬浮球、虚拟鼠标胶囊、PC 全键盘与 UITextInput 桥
-│       └── Tools/                      # .nndpart 真断点续传文件管理、127.0.0.1 端口映射
+│       └── Tools/                      # .nndpart 真断点续传文件管理
 └── Tests/
     └── NnDeskIOSCoreTests/             # 纯逻辑单测 + 真连 nndesk-server & nndesk-desktop 跨进程全栈 E2E 测试
 ```

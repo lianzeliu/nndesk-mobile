@@ -4,7 +4,7 @@ import NnDeskIOSCore
 import SwiftUI
 
 /// 应用全局路由与会话浮层宿主：
-/// - 承载三栏主控台、独立设备详情页、全屏沉浸远控会话（及会话内右侧 `380pt` 文件/端口映射抽屉）与独立全屏工具页；
+/// - 承载三栏主控台、独立设备详情页、全屏沉浸远控会话（及会话内右侧 `380pt` 文件抽屉）与独立全屏工具页；
 /// - 联动 `OrientationManager` 在进出远控会话时自动按偏好旋转屏幕并控制屏幕常亮；
 /// - 监听 `scenePhase` 驱动前后台硬解暂停/恢复与修饰键安全释放；
 /// - 展示共享内核初始化失败诊断横幅与底部实心 `StableToastBanner`。
@@ -64,6 +64,9 @@ public struct RootNavigationHost: View {
             }
             syncOrientationForRoute(newRoute)
         }
+        .onChange(of: container.sessionLandscapeOverride) { _, _ in
+            syncOrientationForRoute(container.activeRoute)
+        }
         .onChange(of: scenePhase) { _, nextPhase in
             let mapped: AppScenePhase = switch nextPhase {
             case .active: .active
@@ -102,8 +105,7 @@ public struct RootNavigationHost: View {
 
     private var remoteSessionWithDrawers: some View {
         let activeDrawer = container.sessionStore.activeDrawer
-        let hasToolOverlay = activeDrawer == .fileTransfer ||
-            activeDrawer == .portForward
+        let hasToolOverlay = activeDrawer == .fileTransfer
 
         return GeometryReader { proxy in
             let safeDrawerWidth = min(CGFloat(metrics.toolDrawerWidth), max(proxy.size.width, 1))
@@ -123,11 +125,6 @@ public struct RootNavigationHost: View {
                             await container.openSessionDrawerTool(.fileTransfer)
                         }
                     },
-                    onOpenPortForward: {
-                        Task {
-                            await container.openSessionDrawerTool(.portForward)
-                        }
-                    },
                     onExitSession: {
                         Task {
                             await container.exitActiveSession()
@@ -135,7 +132,7 @@ public struct RootNavigationHost: View {
                     }
                 )
 
-                if activeDrawer == .fileTransfer || activeDrawer == .portForward {
+                if activeDrawer == .fileTransfer {
                     colors.scrim
                         .ignoresSafeArea()
                         .contentShape(Rectangle())
@@ -144,25 +141,13 @@ public struct RootNavigationHost: View {
                         }
                         .transition(.opacity)
 
-                    Group {
-                        if activeDrawer == .fileTransfer {
-                            FileTransferView(
-                                store: container.fileTransferStore,
-                                inSessionDrawer: true,
-                                onBack: {
-                                    container.closeSessionDrawer()
-                                }
-                            )
-                        } else {
-                            PortForwardView(
-                                store: container.portForwardStore,
-                                inSessionDrawer: true,
-                                onBack: {
-                                    container.closeSessionDrawer()
-                                }
-                            )
+                    FileTransferView(
+                        store: container.fileTransferStore,
+                        inSessionDrawer: true,
+                        onBack: {
+                            container.closeSessionDrawer()
                         }
-                    }
+                    )
                     .frame(width: safeDrawerWidth)
                     .frame(maxHeight: .infinity)
                     .background(colors.popupSurface.ignoresSafeArea())
@@ -192,18 +177,6 @@ public struct RootNavigationHost: View {
                 onBack: {
                     Task {
                         await container.fileTransferStore.close()
-                        popFromStandaloneTool()
-                    }
-                }
-            )
-
-        case .portForward:
-            PortForwardView(
-                store: container.portForwardStore,
-                inSessionDrawer: false,
-                onBack: {
-                    Task {
-                        await container.portForwardStore.close()
                         popFromStandaloneTool()
                     }
                 }
@@ -278,7 +251,7 @@ public struct RootNavigationHost: View {
     private func syncOrientationForRoute(_ route: NnDeskAppRoute) {
         if case .remoteSession = route {
             orientationManager.enterRemoteSession(
-                preferLandscape: container.consoleStore.settings.defaultLandscape
+                preferLandscape: container.sessionLandscapeOverride ?? container.consoleStore.settings.defaultLandscape
             )
         } else if orientationManager.isInRemoteSession {
             orientationManager.exitRemoteSession()

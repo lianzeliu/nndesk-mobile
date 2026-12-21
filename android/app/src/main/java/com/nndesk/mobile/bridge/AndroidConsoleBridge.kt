@@ -53,7 +53,6 @@ interface MobileRuntimeBackend {
     ): RemoteSessionController
     fun activeSessionController(): RemoteSessionController?
     fun openFileTransfer(endpointOrTicket: String, peerName: String, pinOrPassword: String, deviceId: String?): FileTransferController
-    fun openPortForward(endpointOrTicket: String, peerName: String, pinOrPassword: String, deviceId: String?): PortForwardController
     fun disconnectAllSessions(reason: String)
 }
 
@@ -348,14 +347,6 @@ class AndroidConsoleBridge(
             UnreadyFileTransferController(
                 FileTransferUiState(peerName = peerName, endpointId = endpointOrTicket, directoryError = msg),
             )
-        }
-
-    /** 初始化期间只提供端口建议，实际监听必须等待后端就绪。 */
-    override fun openPortForward(endpointOrTicket: String, peerName: String, pinOrPassword: String, deviceId: String?): PortForwardController =
-        backendRef?.openPortForward(endpointOrTicket, peerName, pinOrPassword, deviceId) ?: run {
-            ensureBackendInitializedAsync()
-            val msg = unavailableBackendMessage()
-            UnreadyPortForwardController(endpointOrTicket, peerName, msg)
         }
 
     override fun disconnectAllSessions(reason: String) {

@@ -12,7 +12,7 @@ pub mod tool_dispatch;
 pub mod transport_hub;
 
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeMap,
     path::PathBuf,
     sync::{Arc, Mutex, Weak},
 };
@@ -27,14 +27,10 @@ use crate::{
     runtime::lightweight_pool::{LightweightTransportPool, MobileTransportHub},
     security_adapter::{DiagnosticLogBuffer, MobileExtraPrefs},
     session::MobileRemoteSession,
-    tools::{
-        MobileFileTransferClient, MobilePortForwardClient,
-        port_forward_client::check_local_tcp_port_standalone,
-    },
+    tools::MobileFileTransferClient,
     types::{
         MobileAccountSnapshot, MobileConnectRequest, MobileDeviceItem, MobileDeviceOs,
-        MobileLocalPortCheck, MobileMasterKeyProvider, MobileParsedAssistInput,
-        MobilePortForwardListener, MobileRecentPeer, MobileRuntimeConfig, MobileServerProbe,
+        MobileMasterKeyProvider, MobileParsedAssistInput, MobileRecentPeer, MobileRuntimeConfig, MobileServerProbe,
         MobileSessionListener, MobileSettings, MobileToolTarget, MobileTransferListener,
     },
 };
@@ -300,10 +296,6 @@ impl MobileCoreRuntime {
             .await;
     }
 
-    /// 检测手机本地 `127.0.0.1:<preferred_port>` 是否可绑定监听，并自动推荐可用空闲端口。
-    pub fn check_local_tcp_port(&self, preferred_port: i32) -> MobileLocalPortCheck {
-        check_local_tcp_port_standalone(preferred_port, &BTreeSet::new())
-    }
 
     /// 打开流式双向文件浏览与传输客户端。
     pub async fn open_file_transfer_client(
@@ -318,16 +310,4 @@ impl MobileCoreRuntime {
         .await
     }
 
-    /// 打开移动端本地 TCP 端口映射客户端（Plane 3 `PortForward`）。
-    pub async fn open_port_forward_client(
-        self: Arc<Self>,
-        target: MobileToolTarget,
-        listener: Arc<dyn MobilePortForwardListener>,
-    ) -> Result<Arc<MobilePortForwardClient>, MobileError> {
-        let rt = Arc::clone(&self);
-        self.spawn_on_tokio(
-            async move { MobilePortForwardClient::open(rt, target, listener).await },
-        )
-        .await
-    }
 }

@@ -104,12 +104,12 @@ public struct DeviceDetailView: View {
                         else if canWol { triggerWakeOnLan(for: device) }
                     }, secondary: {
                         if activeSessionForThisPeer { Task { await container.exitActiveSession() } }
-                        else if reachable { requestAuthorizedAction(.enterDesktop(viewOnly: true), for: device) }
+                        else if reachable { requestAuthorizedAction(.enterDesktop(viewOnly: false, landscape: true), for: device) }
                         else { prepareWolSheet(for: device) }
                     })
                     DeviceToolCards(online: reachable,
+                        watch: { requestAuthorizedAction(.enterDesktop(viewOnly: true), for: device) },
                         files: { requestAuthorizedAction(.openTool(.fileTransfer), for: device) },
-                        ports: { requestAuthorizedAction(.openTool(.portForward), for: device) },
                         power: { showMoreSheet = true }
                     )
                 }
@@ -402,8 +402,8 @@ public struct DeviceDetailView: View {
     ) {
         Task {
             switch action {
-            case .enterDesktop(let viewOnly):
-                await container.startDeviceSession(device, viewOnly: viewOnly, credential: credential)
+            case .enterDesktop(let viewOnly, let landscape):
+                await container.startDeviceSession(device, viewOnly: viewOnly, credential: credential, forceLandscape: landscape)
             case .openTool(let kind):
                 await container.openStandaloneTool(kind, for: device, credential: credential)
             case .powerAction(let powerKind):

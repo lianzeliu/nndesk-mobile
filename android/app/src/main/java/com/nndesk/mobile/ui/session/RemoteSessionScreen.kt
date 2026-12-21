@@ -59,7 +59,6 @@ fun RemoteSessionScreen(
     onExitSession: () -> Unit,
     modifier: Modifier = Modifier,
     externalOverlayOpen: Boolean = false,
-    onOpenPortForward: (() -> Unit)? = null,
     onMinimizeSession: (() -> Unit)? = null,
 ) {
     val uiState by controller.state.collectAsStateWithLifecycle()
@@ -453,13 +452,6 @@ fun RemoteSessionScreen(
                 resetAndReleaseModifiers()
                 keyboardMode = SessionKeyboardMode.HIDDEN
                 onOpenFileTransfer()
-            },
-            onOpenPortForward = onOpenPortForward?.let { openPf ->
-                {
-                    resetAndReleaseModifiers()
-                    keyboardMode = SessionKeyboardMode.HIDDEN
-                    openPf()
-                }
             },
             onExitSession = ::gracefulExitSession,
             // 最小化：先释放粘滞键并收起键盘/抽屉，再交由导航回主控台；绝不调用 disconnect，会话保持在线。

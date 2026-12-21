@@ -21,7 +21,7 @@
 
 **nnDesk Mobile** 是开源远程桌面软件 [**nnDesk**](https://github.com/kongweiguang/nndesk) 的官方移动端客户端，面向 Android（Jetpack Compose）与 iOS / iPadOS（Swift 6 + SwiftUI）构建，底层共享同一套 Rust 内核（`nndesk-mobile-core`）。
 
-客户端定位于**纯主控端**，专注用手机和平板远程操控电脑、传输文件、操作远程终端以及配置 TCP 端口映射。无需注册账号即可通过局域网 mDNS 或协助口令直连桌面端，也可以接入自建服务端 [**nnDesk Server**](https://github.com/kongweiguang/nndesk-server)，同步同账号电脑列表并发起免密信任连接。
+客户端定位于**纯主控端**，专注用手机和平板远程操控电脑、传输文件。无需注册账号即可通过局域网 mDNS 或协助口令直连桌面端，也可以接入自建服务端 [**nnDesk Server**](https://github.com/kongweiguang/nndesk-server)，同步同账号电脑列表并发起免密信任连接。
 
 <sub>Android（Pixel 8 / API 35）实机界面实拍，通过 Iroh 1.5 P2P 直连 nnDesk 桌面端。</sub>
 
@@ -64,7 +64,7 @@
 - **共享 Rust + Iroh 1.5 内核**：直接复用 `nnDesk` 的线缆协议（v3）、四平面 QUIC 复用与 TLS 1.3 端到端加密通道，通过 UniFFI 控制面与零拷贝 C / JNI 媒体桥接入 Android 和 iOS。
 - **原生硬件解码与低延迟音频**：Android 端使用 NDK `AMediaCodec` 直绘 `SurfaceView`，iOS 端使用 `AVSampleBufferDisplayLayer.sampleBufferRenderer` 零拷贝渲染；双端内置纯 Rust Opus 无锁音频拉取与麦克风语音对讲，切网时自动单飞重连，退后台后停止请求无效关键帧并在返回前台时秒速恢复画面。
 - **移动端触控、Snug 惯性手势与键鼠输入**：进入远控自动切换横屏沉浸视窗，支持四态持久化操控模式（指针 / 触屏直点 / 单指滚屏 / 只读观看）、Snug 双指惯性滚屏、0ms 本地光标即时叠加、可吸附悬浮球控制中心、单窗自适应视口、8 分支白话链路诊断与内置紧凑 PC 虚拟全键盘，同时支持外接物理键盘（iOS 零双发 `UITextInput` 与应用光标键），失焦或切后台自动释放全部修饰键。
-- **内置远控工具箱与统一工作台**：采用与桌面端 / Web 端同源的 Apple HIG 设备指挥卡与 2×2 快捷工具布局，集成原生多标签远程终端（配 6×10 极客全键盘、Emoji 与应用光标支持）、`64 KiB` 流式文件传输（`.nndpart` 断点续传与 `BLAKE3` 校验）、本地 `127.0.0.1` TCP 端口映射、电源与运维以及支持拼音搜索的常用应用微卡片，支持 `ViewOnly` 只读观看模式。
+- **内置远控工具箱与统一工作台**：采用与桌面端 / Web 端同源的 Apple HIG 设备指挥卡与 2×2 快捷工具布局，集成原生多标签远程终端（配 6×10 极客全键盘、Emoji 与应用光标支持）、`64 KiB` 流式文件传输（`.nndpart` 断点续传与 `BLAKE3` 校验）、电源与运维以及支持拼音搜索的常用应用微卡片，支持 `ViewOnly` 只读观看模式。
 - **免登录直连与同账号免密**：支持局域网 mDNS 发现和 `3+3` 协助口令直连，亦支持登录自建 `nnDesk Server` 以 `controller` 角色注册持久节点身份，冷启动 Vault 即时预热并兼容旧版服务端，退出登录时先吊销免密白名单再注销会话令牌。
 
 ## 项目结构

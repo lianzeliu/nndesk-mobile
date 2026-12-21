@@ -6,14 +6,14 @@ import SwiftUI
 
 /// 非同账号且尚无活跃会话时，详情页挂起等待用户输入验证码/密码后再执行的受保护动作。
 public enum PendingAuthenticatedDeviceAction: Identifiable, Equatable, Sendable {
-    case enterDesktop(viewOnly: Bool)
+    case enterDesktop(viewOnly: Bool, landscape: Bool = false)
     case openTool(StandaloneToolKind)
     case powerAction(RemotePowerActionKind)
 
     public var id: String {
         switch self {
-        case .enterDesktop(let viewOnly):
-            "desktop:\(viewOnly)"
+        case .enterDesktop(let viewOnly, let landscape):
+            "desktop:\(viewOnly):\(landscape)"
         case .openTool(let kind):
             "tool:\(kind.rawValue)"
         case .powerAction(let kind):
@@ -24,12 +24,11 @@ public enum PendingAuthenticatedDeviceAction: Identifiable, Equatable, Sendable 
     /// 面向凭据弹窗标题与确认按钮的动作文案。
     public var actionTitle: String {
         switch self {
-        case .enterDesktop(let viewOnly):
-            viewOnly ? "进入观看模式" : "连接远程桌面"
+        case .enterDesktop(let viewOnly, let landscape):
+            viewOnly ? "进入观看模式" : landscape ? "横屏连接" : "连接远程桌面"
         case .openTool(let kind):
             switch kind {
             case .fileTransfer: "打开文件传输"
-            case .portForward: "打开端口映射"
             }
         case .powerAction(let kind):
             switch kind {

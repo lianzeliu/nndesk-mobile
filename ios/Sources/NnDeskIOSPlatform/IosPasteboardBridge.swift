@@ -25,7 +25,7 @@ public enum IosPasteboardBridge {
         #endif
     }
 
-    /// 将纯文本写入系统粘贴板（供点击复制本机 `EndpointId`或复制端口映射地址使用）。
+    /// 将纯文本写入系统粘贴板（供点击复制本机 `EndpointId` 使用）。
     @MainActor
     public static func writePlainText(_ text: String) {
         guard !text.isEmpty else { return }

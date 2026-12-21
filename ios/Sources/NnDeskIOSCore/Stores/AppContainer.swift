@@ -78,12 +78,13 @@ public struct DefaultLocalFileStreamBridge: FileImportExportBridgeProtocol {
 public final class AppContainer {
     public private(set) var bootstrapState: RuntimeBootstrapState
     public var activeRoute: NnDeskAppRoute = .console
+    /// 本次会话强制横屏（详情页「横屏连接」），nil 时跟随设置偏好。
+    public var sessionLandscapeOverride: Bool?
     public private(set) var toast: ToastBannerMessage?
 
     public let consoleStore: ConsoleStore
     public let sessionStore: RemoteSessionStore
     public let fileTransferStore: FileTransferStore
-    public let portForwardStore: PortForwardStore
 
     @ObservationIgnored private var backend: (any MobileBackendProtocol)?
     @ObservationIgnored private let backendFactory: (@Sendable () throws -> any MobileBackendProtocol)?
@@ -111,7 +112,6 @@ public final class AppContainer {
         self.consoleStore = ConsoleStore(backend: backend)
         self.sessionStore = RemoteSessionStore(backend: backend, videoRenderer: videoRenderer, audioEngine: audioEngine)
         self.fileTransferStore = FileTransferStore(backend: backend, fileStreamBridge: fileStreamBridge)
-        self.portForwardStore = PortForwardStore(backend: backend)
 
         wireStoreNotifications()
         startNetworkObservation(with: backend)
@@ -132,7 +132,6 @@ public final class AppContainer {
         self.consoleStore = ConsoleStore(backend: nil)
         self.sessionStore = RemoteSessionStore(backend: nil, videoRenderer: videoRenderer, audioEngine: audioEngine)
         self.fileTransferStore = FileTransferStore(backend: nil, fileStreamBridge: fileStreamBridge)
-        self.portForwardStore = PortForwardStore(backend: nil)
 
         wireStoreNotifications()
     }
@@ -179,7 +178,6 @@ public final class AppContainer {
             consoleStore.bindBackend(initializedBackend)
             sessionStore.bindBackend(initializedBackend)
             fileTransferStore.bindBackend(initializedBackend)
-            portForwardStore.bindBackend(initializedBackend)
 
             startNetworkObservation(with: initializedBackend)
             await consoleStore.refreshDevices()
@@ -242,7 +240,8 @@ public final class AppContainer {
     }
 
     /// 从设备列表或详情页发起远程桌面会话（大小写无关复用活跃会话，并在以操控模式重进时恢复默认操控模式）。
-    public func startDeviceSession(_ device: DeviceItem, viewOnly: Bool = false, credential: String = "") async {
+    public func startDeviceSession(_ device: DeviceItem, viewOnly: Bool = false, credential: String = "", forceLandscape: Bool = false) async {
+        sessionLandscapeOverride = forceLandscape ? true : nil
         if hasReusableActiveSession(for: device) {
             if viewOnly {
                 sessionStore.setInteractionMode(.viewOnly)
@@ -332,12 +331,10 @@ public final class AppContainer {
         switch kind {
         case .fileTransfer:
             await fileTransferStore.open(target: target, onConnectionFailure: failed)
-        case .portForward:
-            await portForwardStore.open(target: target, onConnectionFailure: failed)
         }
     }
 
-    /// 在活跃远控会话内滑出右侧 `380pt` 文件/端口映射抽屉（目标会话未变且已连接时直接复用，绝不杀断在途传输或隧道）。
+    /// 在活跃远控会话内滑出右侧 `380pt` 文件抽屉（目标会话未变且已连接时直接复用，绝不杀断在途传输）。
     public func openSessionDrawerTool(_ drawer: SessionToolDrawer) async {
         sessionStore.releaseAllModifiersAndLocks()
         sessionStore.activeDrawer = drawer
@@ -348,9 +345,6 @@ public final class AppContainer {
         case .fileTransfer:
             guard !fileTransferStore.canReuseConnection(for: target) else { return }
             await fileTransferStore.open(target: target)
-        case .portForward:
-            guard !portForwardStore.canReuseConnection(for: target) else { return }
-            await portForwardStore.open(target: target)
         }
     }
 
@@ -424,6 +418,5 @@ public final class AppContainer {
 
     private func closeAllToolStores() async {
         await fileTransferStore.close()
-        await portForwardStore.close()
     }
 }

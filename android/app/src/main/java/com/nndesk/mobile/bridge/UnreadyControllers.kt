@@ -107,30 +107,3 @@ internal class UnreadyFileTransferController(initial: FileTransferUiState) : Fil
     /** 未持有传输句柄，允许重复退出。 */
     override fun close() = Unit
 }
-
-internal class UnreadyPortForwardController(endpointId: String, peerName: String, private val message: String) : PortForwardController {
-    override val state = MutableStateFlow(PortForwardUiState(peerName = peerName, endpointId = endpointId, errorMessage = message)).asStateFlow()
-
-    /** 无法探测时保守返回不可用，同时保留用户输入与建议。 */
-    override fun checkLocalPort(preferredPort: Int) = LocalPortCheckUi(preferredPort, false, suggestLocalPort(preferredPort), message)
-    /** 建议值只依赖预设，无需访问后端。 */
-    override fun suggestLocalPort(remotePort: Int) = PortForwardPresetUi.defaultSuggestedLocalPort(remotePort)
-    /** 未连接时不打开监听端口。 */
-    override fun addTunnel(name: String, localPort: Int, remoteHost: String, remotePort: Int) = Unit
-    /** 不缓存会改变监听状态的请求。 */
-    override fun setTunnelEnabled(ruleId: String, enabled: Boolean) = Unit
-    /** 当前控制器没有可删除的规则。 */
-    override fun removeTunnel(ruleId: String) = Unit
-    /** 刷新不能把初始化错误显示为空列表。 */
-    override fun refreshTunnels() = Unit
-    /** 未监听的地址不可分享。 */
-    override fun copyLocalAddress(tunnel: PortForwardTunnelUi) = Unit
-    /** 失败页不修改系统剪贴板。 */
-    override fun copyText(label: String, text: String) = Unit
-    /** 没有可访问的隧道地址。 */
-    override fun openInBrowser(tunnel: PortForwardTunnelUi) = Unit
-    /** 保留初始化失败原因。 */
-    override fun dismissMessage() = Unit
-    /** 未建立隧道，无需释放监听资源。 */
-    override fun close() = Unit
-}

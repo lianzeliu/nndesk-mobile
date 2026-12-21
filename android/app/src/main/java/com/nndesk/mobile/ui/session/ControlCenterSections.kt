@@ -28,7 +28,6 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.ScreenRotation
-import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.ZoomOutMap
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -279,7 +278,7 @@ internal fun ControlCenterQualityAndSecuritySections(
 }
 
 /**
- * 控制中心高频快捷工具矩阵（虚拟键盘 / 剪贴板 / 文件传输 / 端口映射 / 视图方向 / 画面刷新）。
+ * 控制中心高频快捷工具矩阵（虚拟键盘 / 剪贴板 / 文件传输 / 视图方向 / 画面刷新）。
  */
 @Composable
 internal fun QuickActionMatrixSection(
@@ -293,7 +292,6 @@ internal fun QuickActionMatrixSection(
     onToggleOrientation: () -> Unit,
     onRefreshIdr: () -> Unit,
     onResetZoom: () -> Unit,
-    onOpenPortForward: (() -> Unit)? = null,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -302,9 +300,6 @@ internal fun QuickActionMatrixSection(
             QuickToolTile(Icons.Outlined.FolderOpen, "文件传输", Modifier.weight(1f), onClick = onOpenFileTransfer)
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (onOpenPortForward != null) {
-                QuickToolTile(Icons.Outlined.SwapHoriz, "端口映射", Modifier.weight(1f), onClick = onOpenPortForward)
-            }
             QuickToolTile(
                 icon = Icons.Outlined.ScreenRotation,
                 label = if (landscapeLocked) "切为竖屏" else "切为横屏",

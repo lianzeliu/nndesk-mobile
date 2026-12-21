@@ -44,10 +44,9 @@ internal fun DeviceDetailScreen(
     activeSessionPeerName: String?,
     bridge: ConsoleBridge,
     onBack: () -> Unit,
-    onEnterDesktop: (mode: SessionInteractionMode?, pinOrPassword: String) -> Unit,
+    onEnterDesktop: (mode: SessionInteractionMode?, pinOrPassword: String, forceLandscape: Boolean) -> Unit,
     onReturnActiveSession: () -> Unit,
     onOpenFileTransfer: (pinOrPassword: String) -> Unit,
-    onOpenPortForward: (pinOrPassword: String) -> Unit,
     modifier: Modifier = Modifier,
     activeSessionEndpointId: String? = null,
     cachedCredential: String? = null,
@@ -106,7 +105,6 @@ internal fun DeviceDetailScreen(
                 bridge = bridge,
                 onEnterDesktop = onEnterDesktop,
                 onOpenFileTransfer = onOpenFileTransfer,
-                onOpenPortForward = onOpenPortForward,
             )
         }
     }
@@ -174,14 +172,14 @@ internal fun DeviceDetailScreen(
                     onSecondary = {
                         when {
                             activeSessionForThisPeer -> bridge.disconnectAllSessions("detail_disconnect")
-                            reachable -> runWithCredential(PendingDeviceCredentialAction.EnterDesktop(SessionInteractionMode.VIEW_ONLY))
+                            reachable -> runWithCredential(PendingDeviceCredentialAction.EnterDesktop(null, forceLandscape = true))
                             else -> showWolDialog = true
                         }
                     },
                 )
                 DeviceToolCards(reachable,
+                    onWatch = { requireOnlineOrHint("观看模式") { runWithCredential(PendingDeviceCredentialAction.EnterDesktop(SessionInteractionMode.VIEW_ONLY)) } },
                     onFiles = { requireOnlineOrHint("文件传输") { runWithCredential(PendingDeviceCredentialAction.OpenFileTransfer) } },
-                    onPorts = { requireOnlineOrHint("端口映射") { runWithCredential(PendingDeviceCredentialAction.OpenPortForward) } },
                     onPower = { showMoreDrawer = true },
                 )
             }
@@ -277,7 +275,6 @@ internal fun DeviceDetailScreen(
                     bridge = bridge,
                     onEnterDesktop = onEnterDesktop,
                     onOpenFileTransfer = onOpenFileTransfer,
-                    onOpenPortForward = onOpenPortForward,
                 )
             },
         )
@@ -300,16 +297,17 @@ internal fun DeviceDetailScreen(
 
 /** 设备详情页所有需要凭据鉴权的远端操作联合模型（桌面/独立工具/远程电源）。 */
 private sealed interface PendingDeviceCredentialAction {
-    data class EnterDesktop(val mode: SessionInteractionMode?) : PendingDeviceCredentialAction
+    data class EnterDesktop(val mode: SessionInteractionMode?, val forceLandscape: Boolean = false) : PendingDeviceCredentialAction
     data object OpenFileTransfer : PendingDeviceCredentialAction
-    data object OpenPortForward : PendingDeviceCredentialAction
     data class PowerAction(val command: RemotePowerCommand) : PendingDeviceCredentialAction
 
     fun confirmLabel(): String = when (this) {
-        is EnterDesktop ->
-            if (mode == SessionInteractionMode.VIEW_ONLY) "进入观看模式" else "连接远程桌面"
+        is EnterDesktop -> when {
+            mode == SessionInteractionMode.VIEW_ONLY -> "进入观看模式"
+            forceLandscape -> "横屏连接"
+            else -> "连接远程桌面"
+        }
         OpenFileTransfer -> "连接并打开文件"
-        OpenPortForward -> "连接并端口映射"
         is PowerAction -> "验证并执行指令"
     }
 }
@@ -319,12 +317,10 @@ private fun dispatchCredentialAction(
     credential: String,
     device: DeviceCardUi,
     bridge: ConsoleBridge,
-    onEnterDesktop: (SessionInteractionMode?, String) -> Unit,
+    onEnterDesktop: (SessionInteractionMode?, String, Boolean) -> Unit,
     onOpenFileTransfer: (String) -> Unit,
-    onOpenPortForward: (String) -> Unit,
 ) = when (action) {
-    is PendingDeviceCredentialAction.EnterDesktop -> onEnterDesktop(action.mode, credential)
+    is PendingDeviceCredentialAction.EnterDesktop -> onEnterDesktop(action.mode, credential, action.forceLandscape)
     PendingDeviceCredentialAction.OpenFileTransfer -> onOpenFileTransfer(credential)
-    PendingDeviceCredentialAction.OpenPortForward -> onOpenPortForward(credential)
     is PendingDeviceCredentialAction.PowerAction -> bridge.triggerRemotePower(device, action.command, credential)
 }

@@ -6,15 +6,6 @@ import NnDeskMobileCore
 // MARK: - 工具层 DTO 转换补充
 
 extension LiveRustTypeMappers {
-    static func toLocalPortCheck(_ check: MobileLocalPortCheck) -> LocalPortCheckResult {
-        LocalPortCheckResult(
-            requestedPort: Int(check.requestedPort),
-            available: check.available,
-            suggestedPort: Int(check.suggestedPort),
-            reason: check.reason
-        )
-    }
-
     static func toDirectoryListing(_ d: MobileFsDirectoryListing) -> RemoteDirectoryListing {
         let entries = d.entries.map { e in
             let kind: RemoteFsEntryKind = switch e.kind {
@@ -58,31 +49,6 @@ extension LiveRustTypeMappers {
             blake3Hex: item.blake3Hex,
             blake3Verified: item.blake3Verified,
             errorMessage: item.errorMessage
-        )
-    }
-
-    static func toTunnelItem(_ t: MobilePortForwardTunnel) -> PortForwardTunnelItem {
-        let st: PortTunnelState = switch t.state {
-        case .starting: .starting
-        case .listening: .listening
-        case .stopped: .stopped
-        case .error: .error
-        }
-        return PortForwardTunnelItem(
-            ruleId: t.ruleId,
-            name: t.name,
-            bindHost: t.bindHost,
-            localPort: Int(t.localPort),
-            remoteHost: t.remoteHost,
-            remotePort: Int(t.remotePort),
-            enabled: t.enabled,
-            state: st,
-            activeConnections: Int(t.activeConnections),
-            totalConnections: t.totalConnections,
-            bytesTx: t.bytesTx,
-            bytesRx: t.bytesRx,
-            localUrlHint: t.localUrlHint,
-            lastError: t.lastError
         )
     }
 }

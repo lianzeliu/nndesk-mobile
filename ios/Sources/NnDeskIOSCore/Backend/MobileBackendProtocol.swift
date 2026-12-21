@@ -170,16 +170,6 @@ public protocol FileTransferClientProtocol: Sendable {
     func closeClient() async
 }
 
-public protocol PortForwardClientProtocol: Sendable {
-    func checkLocalPort(_ preferredPort: Int) -> LocalPortCheckResult
-    func suggestLocalPort(remotePort: Int) -> Int
-    func listTunnels() -> [PortForwardTunnelItem]
-    func addTunnel(name: String, localPort: Int, remoteHost: String, remotePort: Int) async throws -> PortForwardTunnelItem
-    func setTunnelEnabled(ruleId: String, enabled: Bool) async throws -> PortForwardTunnelItem
-    func removeTunnel(ruleId: String) async throws -> Bool
-    func closeClient() async
-}
-
 /// 顶层移动端共享内核运行时协议（支持注入 `MockMobileBackend` 跑极速离线单测，以及 `LiveRustMobileBackend` 真连服务端/受控端）。
 public protocol MobileBackendProtocol: Sendable {
     func localEndpointId() -> String
@@ -207,7 +197,5 @@ public protocol MobileBackendProtocol: Sendable {
     func exportDiagnosticLogs() -> String
     func connectSession(request: SessionConnectRequest, callbacks: RemoteSessionCallbacks) async throws -> any RemoteSessionClientProtocol
     func disconnectAllSessions(reason: String) async
-    func checkLocalTcpPort(_ preferredPort: Int) -> LocalPortCheckResult
     func openFileTransferClient(target: ToolLaunchTarget, onUpdated: @escaping @Sendable ([FileTransferTaskItem]) -> Void) async throws -> any FileTransferClientProtocol
-    func openPortForwardClient(target: ToolLaunchTarget, onUpdated: @escaping @Sendable ([PortForwardTunnelItem]) -> Void) async throws -> any PortForwardClientProtocol
 }

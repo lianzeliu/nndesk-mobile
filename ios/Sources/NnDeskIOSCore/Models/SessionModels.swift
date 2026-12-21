@@ -418,7 +418,6 @@ public enum SessionToolDrawer: String, Equatable, Sendable {
     case none
     case controlCenter
     case fileTransfer
-    case portForward
 }
 
 /// 远控会话中断/失败卡片的可操作诊断展示模型。

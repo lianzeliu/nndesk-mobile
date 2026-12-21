@@ -110,17 +110,18 @@ internal fun DeviceCommandCard(
                 CommandAction(
                     text = when {
                         active -> "断开连接"
-                        online -> "观看模式"
+                        online -> "横屏连接"
                         device.canWakeOnLan -> "配置 WoL"
                         else -> "配置远程开机"
                     },
                     icon = when {
                         active -> Icons.Outlined.Close
-                        online -> Icons.Outlined.Visibility
+                        online -> Icons.Outlined.StayCurrentLandscape
                         else -> Icons.Outlined.Settings
                     },
                     modifier = Modifier.weight(1f),
                     action = onSecondary,
+                    primary = online && !active,
                     danger = active,
                 )
             }
@@ -197,20 +198,20 @@ private fun CommandAction(
 @Composable
 internal fun DeviceToolCards(
     online: Boolean,
+    onWatch: () -> Unit,
     onFiles: () -> Unit,
-    onPorts: () -> Unit,
     onPower: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("快捷工具", style = NnDeskTheme.typography.heading, color = NnDeskTheme.colors.foreground)
         Row(modifier = Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ToolCard(
-                title = "文件传输", subtitle = "文件管理", icon = Icons.Outlined.FolderOpen,
-                modifier = Modifier.weight(1f), dimmed = !online, action = onFiles,
+                title = "观看模式", subtitle = "只看不控", icon = Icons.Outlined.Visibility,
+                modifier = Modifier.weight(1f), dimmed = !online, action = onWatch,
             )
             ToolCard(
-                title = "端口映射", subtitle = if (online) "转发内网服务" else "需设备在线", icon = Icons.Outlined.SwapHoriz,
-                modifier = Modifier.weight(1f), dimmed = !online, action = onPorts,
+                title = "文件传输", subtitle = "文件管理", icon = Icons.Outlined.FolderOpen,
+                modifier = Modifier.weight(1f), dimmed = !online, action = onFiles,
             )
         }
         ToolCard(

@@ -13,11 +13,8 @@ import com.nndesk.mobile.core.MobileException
 import com.nndesk.mobile.core.MobileFsEntry
 import com.nndesk.mobile.core.MobileFsEntryKind
 import com.nndesk.mobile.core.MobileInteractionMode
-import com.nndesk.mobile.core.MobileLocalPortCheck
 import com.nndesk.mobile.core.MobileMouseButton
 import com.nndesk.mobile.core.MobileParsedAssistInput
-import com.nndesk.mobile.core.MobilePortForwardTunnel
-import com.nndesk.mobile.core.MobilePortTunnelState
 import com.nndesk.mobile.core.MobilePowerAction
 import com.nndesk.mobile.core.MobileQualityPreset
 import com.nndesk.mobile.core.MobileRecentPeer
@@ -361,36 +358,5 @@ internal object RustCoreMappers {
             blake3Hex = blake3Hex,
             blake3Verified = blake3Verified,
             errorMessage = errorMessage,
-        )
-
-    fun MobileLocalPortCheck.toUiCheck(): LocalPortCheckUi =
-        LocalPortCheckUi(
-            requestedPort = requestedPort,
-            available = available,
-            suggestedPort = suggestedPort,
-            reason = reason,
-        )
-
-    fun MobilePortForwardTunnel.toUiTunnel(): PortForwardTunnelUi =
-        PortForwardTunnelUi(
-            ruleId = ruleId,
-            name = name,
-            bindHost = bindHost,
-            localPort = localPort,
-            remoteHost = remoteHost,
-            remotePort = remotePort,
-            enabled = enabled,
-            state = when (state) {
-                MobilePortTunnelState.STARTING -> PortTunnelStateUi.STARTING
-                MobilePortTunnelState.LISTENING -> PortTunnelStateUi.LISTENING
-                MobilePortTunnelState.STOPPED -> PortTunnelStateUi.STOPPED
-                MobilePortTunnelState.ERROR -> PortTunnelStateUi.ERROR
-            },
-            activeConnections = activeConnections,
-            totalConnections = totalConnections,
-            bytesTx = bytesTx,
-            bytesRx = bytesRx,
-            localUrlHint = localUrlHint,
-            lastError = lastError,
         )
 }

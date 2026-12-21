@@ -434,7 +434,7 @@ impl MobileRemoteSession {
         Ok(())
     }
 
-    /// 返回当前会话已激活的底层 QUIC 传输连接（供终端、文件传输与端口映射多路复用）。
+    /// 返回当前会话已激活的底层 QUIC 传输连接（供文件传输多路复用）。
     pub(crate) fn active_transport(&self) -> Option<Arc<dyn PeerTransport>> {
         self.orchestrator.active_transport()
     }

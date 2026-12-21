@@ -24,7 +24,6 @@ final class LiveFullStackE2ETests: XCTestCase {
 
         let username = env["NNDESK_IOS_LIVE_E2E_USERNAME"] ?? "qa_ios_user"
         let password = env["NNDESK_IOS_LIVE_E2E_PASSWORD"] ?? "QaIosPass#2026"
-        let remoteHttpPort = Int(env["NNDESK_IOS_LIVE_E2E_REMOTE_HTTP_PORT"] ?? "18923") ?? 18923
 
         let workDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("nndesk-ios-live-e2e-\(UUID().uuidString.prefix(8))", isDirectory: true)
@@ -53,7 +52,6 @@ final class LiveFullStackE2ETests: XCTestCase {
         )
         defer {
             Task { @MainActor in
-                await container.portForwardStore.close()
                 await container.fileTransferStore.close()
                 await container.sessionStore.disconnect(reason: "e2e_finished")
             }
@@ -114,24 +112,7 @@ final class LiveFullStackE2ETests: XCTestCase {
         XCTAssertEqual(audioPulled.left.count, 480)
         XCTAssertEqual(audioPulled.right.count, 480)
 
-        // 4. `PortForwardStore` 建立本地 `127.0.0.1` 隧道转发远端 HTTP 服务断言 `200 OK`
-        await container.openSessionDrawerTool(.portForward)
-        XCTAssertTrue(container.portForwardStore.isConnected, "端口映射连接失败：\(container.portForwardStore.errorMessage ?? "")")
-        container.portForwardStore.setNameDraft("QA Live HTTP")
-        container.portForwardStore.setRemoteHostDraft("127.0.0.1")
-        container.portForwardStore.setRemotePortDraft(String(remoteHttpPort))
-        let tunnelAdded = await container.portForwardStore.submitNewTunnel()
-        XCTAssertTrue(tunnelAdded, "新增端口映射规则失败：\(container.portForwardStore.errorMessage ?? "")")
-
-        let activeTunnel = try XCTUnwrap(container.portForwardStore.tunnels.first)
-        let tunnelURL = try XCTUnwrap(URL(string: "http://127.0.0.1:\(activeTunnel.localPort)/"))
-        let (_, response) = try await URLSession.shared.data(from: tunnelURL)
-        let httpResp = try XCTUnwrap(response as? HTTPURLResponse)
-        XCTAssertEqual(httpResp.statusCode, 200)
-        await container.portForwardStore.removeTunnel(ruleId: activeTunnel.ruleId)
-        await container.portForwardStore.close()
-
-        // 5. `FileTransferStore` 双向流式传输 + 中途取消后复用原 `TransferId` 真断点续传 + 哈希一致 + 零 `.nndpart` 残留
+        // 4. `FileTransferStore` 双向流式传输 + 中途取消后复用原 `TransferId` 真断点续传 + 哈希一致 + 零 `.nndpart` 残留
         await container.openSessionDrawerTool(.fileTransfer)
         XCTAssertTrue(container.fileTransferStore.isConnected, "文件传输连接失败：\(container.fileTransferStore.errorMessage ?? "")")
 

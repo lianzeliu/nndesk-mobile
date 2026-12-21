@@ -3,11 +3,9 @@
 //! @author kongweiguang
 
 pub mod console;
-pub mod ports;
 pub mod session;
 pub mod tools;
 
 pub use console::*;
-pub use ports::*;
 pub use session::*;
 pub use tools::*;

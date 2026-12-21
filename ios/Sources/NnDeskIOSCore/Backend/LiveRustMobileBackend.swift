@@ -3,7 +3,7 @@
 import Foundation
 import NnDeskMobileCore
 
-// MARK: - 文件传输与端口映射 UniFFI 适配器
+// MARK: - 文件传输 UniFFI 适配器
 
 final class RustTransferListenerBridge: MobileTransferListener {
     private let onUpdated: @Sendable ([FileTransferTaskItem]) -> Void
@@ -62,63 +62,6 @@ final class LiveRustFileTransferAdapter: FileTransferClientProtocol {
 
     func listTransfers() -> [FileTransferTaskItem] {
         inner.listTransfers().map(LiveRustTypeMappers.toTransferItem)
-    }
-
-    func closeClient() async {
-        await inner.closeClient()
-    }
-}
-
-final class RustPortForwardListenerBridge: MobilePortForwardListener {
-    private let onUpdated: @Sendable ([PortForwardTunnelItem]) -> Void
-
-    init(onUpdated: @escaping @Sendable ([PortForwardTunnelItem]) -> Void) {
-        self.onUpdated = onUpdated
-    }
-
-    func onTunnelsUpdated(tunnels: [MobilePortForwardTunnel]) {
-        onUpdated(tunnels.map(LiveRustTypeMappers.toTunnelItem))
-    }
-}
-
-final class LiveRustPortForwardAdapter: PortForwardClientProtocol {
-    private let inner: MobilePortForwardClient
-
-    init(inner: MobilePortForwardClient) {
-        self.inner = inner
-    }
-
-    func checkLocalPort(_ preferredPort: Int) -> LocalPortCheckResult {
-        LiveRustTypeMappers.toLocalPortCheck(inner.checkLocalPort(preferredPort: Int32(preferredPort)))
-    }
-
-    func suggestLocalPort(remotePort: Int) -> Int {
-        Int(inner.suggestLocalPort(remotePort: Int32(remotePort)))
-    }
-
-    func listTunnels() -> [PortForwardTunnelItem] {
-        inner.listTunnels().map(LiveRustTypeMappers.toTunnelItem)
-    }
-
-    func addTunnel(name: String, localPort: Int, remoteHost: String, remotePort: Int) async throws -> PortForwardTunnelItem {
-        LiveRustTypeMappers.toTunnelItem(
-            try await inner.addTunnel(
-                name: name,
-                localPort: Int32(localPort),
-                remoteHost: remoteHost,
-                remotePort: Int32(remotePort)
-            )
-        )
-    }
-
-    func setTunnelEnabled(ruleId: String, enabled: Bool) async throws -> PortForwardTunnelItem {
-        LiveRustTypeMappers.toTunnelItem(
-            try await inner.setTunnelEnabled(ruleId: ruleId, enabled: enabled)
-        )
-    }
-
-    func removeTunnel(ruleId: String) async throws -> Bool {
-        try await inner.removeTunnel(ruleId: ruleId)
     }
 
     func closeClient() async {
@@ -305,10 +248,6 @@ public final class LiveRustMobileBackend: MobileBackendProtocol, @unchecked Send
         await runtime.disconnectAllSessions(reason: reason)
     }
 
-    public func checkLocalTcpPort(_ preferredPort: Int) -> LocalPortCheckResult {
-        LiveRustTypeMappers.toLocalPortCheck(runtime.checkLocalTcpPort(preferredPort: Int32(preferredPort)))
-    }
-
     public func openFileTransferClient(
         target: ToolLaunchTarget,
         onUpdated: @escaping @Sendable ([FileTransferTaskItem]) -> Void
@@ -319,18 +258,6 @@ public final class LiveRustMobileBackend: MobileBackendProtocol, @unchecked Send
             listener: listener
         )
         return LiveRustFileTransferAdapter(inner: client)
-    }
-
-    public func openPortForwardClient(
-        target: ToolLaunchTarget,
-        onUpdated: @escaping @Sendable ([PortForwardTunnelItem]) -> Void
-    ) async throws -> any PortForwardClientProtocol {
-        let listener = RustPortForwardListenerBridge(onUpdated: onUpdated)
-        let client = try await runtime.openPortForwardClient(
-            target: LiveRustTypeMappers.fromToolTarget(target),
-            listener: listener
-        )
-        return LiveRustPortForwardAdapter(inner: client)
     }
 
     private static func readReduceMotion(from url: URL) -> Bool {

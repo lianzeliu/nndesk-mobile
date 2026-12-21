@@ -178,38 +178,13 @@ final class GeometryInputAndValidatorsTests: XCTestCase {
 
     }
 
-    /// 验证协助分享文本拆填与端口映射 7 预设及 `<1024` / 冲突端口顺延推荐。
-    func testAssistTicketParserAndPortForwardValidator() {
+    /// 验证协助分享文本拆填。
+    func testAssistTicketParser() {
         let rawShare = "【nnDesk 远程协助】连接票据：nnd1:eyJhbGciOiJFZERTQSJ9abcdef 验证码：847 291"
         let parsed = AssistTicketParser.parse(rawShare)
         XCTAssertTrue(parsed.valid)
         XCTAssertEqual(parsed.normalizedTicket, "nnd1:eyJhbGciOiJFZERTQSJ9abcdef")
         XCTAssertEqual(parsed.extractedPin, "847291")
         XCTAssertEqual(AssistTicketParser.formatPinDisplay("847291"), "847 291")
-
-        XCTAssertEqual(PortForwardPreset.allPresets.count, 7)
-
-        // 特权端口 22 -> 报错并推荐 10022
-        let sshCheck = PortForwardValidator.validate(
-            nameDraft: "SSH",
-            remoteHostDraft: "",
-            remotePortDraft: "22",
-            localPortDraft: "22",
-            existingTunnels: []
-        )
-        XCTAssertFalse(sshCheck.isValid)
-        XCTAssertEqual(sshCheck.suggestedLocalPort, 10022)
-
-        // 已占用端口 5173 -> 推荐 5174
-        let existing = [PortForwardTunnelItem(ruleId: "r1", name: "Web", localPort: 5173, remotePort: 5173, enabled: true)]
-        let conflictCheck = PortForwardValidator.validate(
-            nameDraft: "",
-            remoteHostDraft: "127.0.0.1",
-            remotePortDraft: "5173",
-            localPortDraft: "5173",
-            existingTunnels: existing
-        )
-        XCTAssertFalse(conflictCheck.isValid)
-        XCTAssertEqual(conflictCheck.suggestedLocalPort, 5174)
     }
 }

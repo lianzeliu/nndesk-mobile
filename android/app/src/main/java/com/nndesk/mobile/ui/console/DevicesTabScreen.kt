@@ -234,7 +234,7 @@ private fun EmptyDevicesBalancedView(
                             color = colors.foreground,
                         )
                         Text(
-                            text = "同账号免密直连 · 文件互传 · 端口映射",
+                            text = "同账号免密直连 · 文件互传",
                             style = NnDeskTheme.typography.xs,
                             color = colors.muted,
                             modifier = Modifier.padding(top = 2.dp),

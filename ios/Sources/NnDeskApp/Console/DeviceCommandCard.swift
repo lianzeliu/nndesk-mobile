@@ -56,8 +56,9 @@ struct DeviceCommandCard: View {
                     actionButton(active ? "返回远控画面" : reachable ? "连接桌面" : canWake ? "局域网唤醒" : "设备离线",
                                  symbol: reachable || active ? "display" : "power", filled: true, action: primary)
                         .disabled(!active && !reachable && !canWake)
-                    actionButton(active ? "断开连接" : reachable ? "观看模式" : canWake ? "配置 WoL" : "配置远程开机",
-                                 symbol: active ? "xmark" : reachable ? "eye" : "gearshape", filled: false, action: secondary)
+                    actionButton(active ? "断开连接" : reachable ? "横屏连接" : canWake ? "配置 WoL" : "配置远程开机",
+                                 symbol: active ? "xmark" : reachable ? "rectangle.landscape" : "gearshape",
+                                 filled: reachable && !active, action: secondary)
                 }
             }
             .padding(14)
@@ -96,20 +97,20 @@ struct DeviceCommandCard: View {
     }
 }
 
-/// 工具入口在所有视口保持相同位置，离线时明确说明隧道需要连接。
+/// 工具入口在所有视口保持相同位置，离线时弱化需连接的工具。
 struct DeviceToolCards: View {
     @Environment(\.nnDeskColors) private var colors
     let online: Bool
+    let watch: () -> Void
     let files: () -> Void
-    let ports: () -> Void
     let power: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("快捷工具").font(.headline).foregroundStyle(colors.foreground)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 2), spacing: 8) {
+                tool("观看模式", "只看不控", "eye", action: watch)
                 tool("文件传输", "文件管理", "folder", action: files)
-                tool("端口映射", online ? "转发内网服务" : "需设备在线", "arrow.left.arrow.right", action: ports)
                 tool("电源与运维", "锁屏与唤醒", "power", requiresOnline: false, action: power)
             }
         }

@@ -269,7 +269,7 @@ class FakeConsoleBridge(
                 peerName = peerName,
                 phase = SessionLifecyclePhase.STREAMING,
                 interactionMode = mode,
-                landscapeLocked = prefs.defaultLandscape,
+                landscapeLocked = prefs.defaultLandscape || params.forceLandscape,
                 localAudioMuted = !prefs.defaultAudioEnabled,
             ),
             onDisconnected = {
@@ -305,14 +305,6 @@ class FakeConsoleBridge(
         deviceId: String?,
     ): FileTransferController =
         FakeFileTransferController(peerName = peerName, endpointId = endpointOrTicket)
-
-    override fun openPortForward(
-        endpointOrTicket: String,
-        peerName: String,
-        pinOrPassword: String,
-        deviceId: String?,
-    ): PortForwardController =
-        FakePortForwardController(peerName = peerName, endpointId = endpointOrTicket)
 
     override fun disconnectAllSessions(reason: String) {
         activeSession?.disconnect()

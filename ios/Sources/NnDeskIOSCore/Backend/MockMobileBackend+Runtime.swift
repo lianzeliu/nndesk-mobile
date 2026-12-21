@@ -2,97 +2,6 @@
 
 import Foundation
 
-/// 供离线单元测试注入的内存态端口映射客户端桩。
-public final class MockPortForwardClient: PortForwardClientProtocol, @unchecked Sendable {
-    private let lock = NSLock()
-    private var tunnels: [PortForwardTunnelItem] = []
-    private let onUpdated: @Sendable ([PortForwardTunnelItem]) -> Void
-
-    public init(onUpdated: @escaping @Sendable ([PortForwardTunnelItem]) -> Void) {
-        self.onUpdated = onUpdated
-    }
-
-    public func checkLocalPort(_ preferredPort: Int) -> LocalPortCheckResult {
-        let occupied = lock.withLock { Set(tunnels.filter(\.enabled).map(\.localPort)) }
-        if preferredPort < PortForwardValidator.minUnprivilegedLocalPort {
-            let suggested = PortForwardPreset.defaultSuggestedLocalPort(for: preferredPort)
-            return LocalPortCheckResult(
-                requestedPort: preferredPort,
-                available: false,
-                suggestedPort: suggested,
-                reason: "特权端口不可绑定，推荐 \(suggested)"
-            )
-        }
-        if occupied.contains(preferredPort) {
-            var next = preferredPort + 1
-            while occupied.contains(next) { next += 1 }
-            return LocalPortCheckResult(
-                requestedPort: preferredPort,
-                available: false,
-                suggestedPort: next,
-                reason: "端口已占用，推荐 \(next)"
-            )
-        }
-        return LocalPortCheckResult(requestedPort: preferredPort, available: true, suggestedPort: preferredPort)
-    }
-
-    public func suggestLocalPort(remotePort: Int) -> Int {
-        checkLocalPort(remotePort).suggestedPort
-    }
-
-    public func listTunnels() -> [PortForwardTunnelItem] {
-        lock.withLock { tunnels }
-    }
-
-    public func addTunnel(name: String, localPort: Int, remoteHost: String, remotePort: Int) async throws -> PortForwardTunnelItem {
-        let effectivePort = localPort == 0 ? suggestLocalPort(remotePort: remotePort) : localPort
-        let hint: String? = [80, 443, 3000, 5173, 8000, 8080].contains(remotePort)
-            ? "http://127.0.0.1:\(effectivePort)"
-            : nil
-        let item = PortForwardTunnelItem(
-            ruleId: UUID().uuidString.lowercased(),
-            name: name.isEmpty ? "转发 \(remoteHost):\(remotePort)" : name,
-            localPort: effectivePort,
-            remoteHost: remoteHost,
-            remotePort: remotePort,
-            enabled: true,
-            state: .listening,
-            localUrlHint: hint
-        )
-        let snap = lock.withLock {
-            tunnels.append(item)
-            return tunnels
-        }
-        onUpdated(snap)
-        return item
-    }
-
-    public func setTunnelEnabled(ruleId: String, enabled: Bool) async throws -> PortForwardTunnelItem {
-        let (item, snap) = try lock.withLock { () -> (PortForwardTunnelItem, [PortForwardTunnelItem]) in
-            guard let idx = tunnels.firstIndex(where: { $0.ruleId == ruleId }) else {
-                throw NSError(domain: "MockPortForward", code: 404)
-            }
-            tunnels[idx].enabled = enabled
-            tunnels[idx].state = enabled ? .listening : .stopped
-            return (tunnels[idx], tunnels)
-        }
-        onUpdated(snap)
-        return item
-    }
-
-    public func removeTunnel(ruleId: String) async throws -> Bool {
-        let (removed, snap) = lock.withLock { () -> (Bool, [PortForwardTunnelItem]) in
-            let before = tunnels.count
-            tunnels.removeAll { $0.ruleId == ruleId }
-            return (tunnels.count != before, tunnels)
-        }
-        if removed { onUpdated(snap) }
-        return removed
-    }
-
-    public func closeClient() async {}
-}
-
 /// 供离线单元测试注入的完整 `MobileBackendProtocol` 内存模拟后端。
 public final class MockMobileBackend: MobileBackendProtocol, @unchecked Sendable {
     let lock = NSLock()
@@ -105,11 +14,9 @@ public final class MockMobileBackend: MobileBackendProtocol, @unchecked Sendable
     public private(set) var networkChangedCount: Int = 0
     public private(set) var lastSessionClient: MockRemoteSessionClient?
     public private(set) var lastTransferClient: MockFileTransferClient?
-    public private(set) var lastPortForwardClient: MockPortForwardClient?
     public private(set) var sessionConnectCallCount: Int = 0
     public private(set) var lastConnectRequest: SessionConnectRequest?
     public private(set) var openFileTransferCallCount: Int = 0
-    public private(set) var openPortForwardCallCount: Int = 0
     public var simulateInitialDownloadFailure: Bool = false
     public var failNextSessionConnectError: String?
     public var nextSessionGrantedFullControl: Bool = true
@@ -275,29 +182,12 @@ public final class MockMobileBackend: MobileBackendProtocol, @unchecked Sendable
     }
 
     public func disconnectAllSessions(reason: String) async {}
-    public func checkLocalTcpPort(_ preferredPort: Int) -> LocalPortCheckResult {
-        if preferredPort < PortForwardValidator.minUnprivilegedLocalPort {
-            let s = PortForwardPreset.defaultSuggestedLocalPort(for: preferredPort)
-            return LocalPortCheckResult(requestedPort: preferredPort, available: false, suggestedPort: s, reason: "特权端口")
-        }
-        return LocalPortCheckResult(requestedPort: preferredPort, available: true, suggestedPort: preferredPort)
-    }
-
     public func openFileTransferClient(target: ToolLaunchTarget, onUpdated: @escaping @Sendable ([FileTransferTaskItem]) -> Void) async throws -> any FileTransferClientProtocol {
         let c = MockFileTransferClient(onUpdated: onUpdated)
         c.simulateInitialDownloadFailure = simulateInitialDownloadFailure
         lock.withLock {
             openFileTransferCallCount += 1
             lastTransferClient = c
-        }
-        return c
-    }
-
-    public func openPortForwardClient(target: ToolLaunchTarget, onUpdated: @escaping @Sendable ([PortForwardTunnelItem]) -> Void) async throws -> any PortForwardClientProtocol {
-        let c = MockPortForwardClient(onUpdated: onUpdated)
-        lock.withLock {
-            openPortForwardCallCount += 1
-            lastPortForwardClient = c
         }
         return c
     }

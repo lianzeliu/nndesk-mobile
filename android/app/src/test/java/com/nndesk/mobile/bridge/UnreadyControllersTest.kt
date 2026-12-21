@@ -146,25 +146,4 @@ class UnreadyControllersTest {
         files.close()
         assertEquals(failed, files.state.value)
     }
-
-    /** 任意端口都应返回预设建议及同一失败原因，不能启动监听。 */
-    @Test
-    fun portForwardUsesPresetWithoutOpeningTunnels() {
-        val ports = coldBridge().openPortForward("ep", "peer")
-        assertFalse(Proxy.isProxyClass(ports.javaClass))
-        val failed = ports.state.value
-        assertEquals("ep", failed.endpointId)
-        assertEquals("peer", failed.peerName)
-        val message = requireNotNull(failed.errorMessage)
-        assertTrue(message.isNotBlank())
-        for (port in listOf(0, 22, 43210, 65535)) {
-            val suggested = PortForwardPresetUi.defaultSuggestedLocalPort(port)
-            assertEquals(suggested, ports.suggestLocalPort(port))
-            assertEquals(LocalPortCheckUi(port, false, suggested, message), ports.checkLocalPort(port))
-        }
-        ports.addTunnel(localPort = 8022, remotePort = 22)
-        ports.refreshTunnels()
-        ports.close()
-        assertEquals(failed, ports.state.value)
-    }
 }

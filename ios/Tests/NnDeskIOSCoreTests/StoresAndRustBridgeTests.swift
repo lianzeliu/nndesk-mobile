@@ -146,7 +146,7 @@ final class StoresAndRustBridgeTests: XCTestCase {
         XCTAssertNil(provider.loadMasterKey())
     }
 
-    /// 真实跨 FFI 链接 `libnndesk_mobile_core` 集成测试：验证 `os="ios"`、身份持久化、口令解析与端口探测。
+    /// 真实跨 FFI 链接 `libnndesk_mobile_core` 集成测试：验证 `os="ios"`、身份持久化与口令解析。
     func testLiveRustMobileBackendBootstrapAndIosIdentity() async throws {
         let rootDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("nndesk-ios-ffi-\(UUID().uuidString.prefix(8))", isDirectory: true)
@@ -181,11 +181,6 @@ final class StoresAndRustBridgeTests: XCTestCase {
         XCTAssertEqual(reloaded.themeMode, .dark)
         XCTAssertTrue(reloaded.reduceMotion)
         XCTAssertEqual(reloaded.defaultTargetFps, 120)
-
-        // 校验特权端口探测与推荐
-        let port22 = backend.checkLocalTcpPort(22)
-        XCTAssertFalse(port22.available)
-        XCTAssertGreaterThanOrEqual(port22.suggestedPort, 1024)
 
         // 无效音频会话句柄安全返回空且不崩溃
         let audioEngine = CoreAudioSessionEngine()
@@ -255,32 +250,17 @@ final class StoresAndRustBridgeTests: XCTestCase {
         await container.startDeviceSession(dev)
         XCTAssertTrue(container.hasActiveSession)
 
-        // 首次滑出端口映射抽屉并添加规则，关闭后再滑出不得重调 open() 杀断已有隧道
-        await container.openSessionDrawerTool(.portForward)
-        XCTAssertEqual(mockBackend.openPortForwardCallCount, 1)
-        container.portForwardStore.setRemotePortDraft("5173")
-        let added = await container.portForwardStore.submitNewTunnel()
-        XCTAssertTrue(added)
-        XCTAssertEqual(container.portForwardStore.tunnels.count, 1)
-
-        container.closeSessionDrawer()
-        await container.openSessionDrawerTool(.portForward)
-        XCTAssertEqual(mockBackend.openPortForwardCallCount, 1)
-        XCTAssertEqual(container.portForwardStore.tunnels.count, 1)
-
-        // 文件传输抽屉同样在同会话内复用连接
+        // 文件传输抽屉在同会话内复用连接
         await container.openSessionDrawerTool(.fileTransfer)
         await container.openSessionDrawerTool(.fileTransfer)
         XCTAssertEqual(mockBackend.openFileTransferCallCount, 1)
 
-        // 退出远控会话必须一并关闭全部工具 Store，清理目录/队列/隧道状态
+        // 退出远控会话必须一并关闭全部工具 Store，清理目录/队列状态
         await container.exitActiveSession()
         XCTAssertFalse(container.fileTransferStore.isConnected)
         XCTAssertTrue(container.fileTransferStore.entries.isEmpty)
         XCTAssertTrue(container.fileTransferStore.transfers.isEmpty)
         XCTAssertNil(container.fileTransferStore.activeTargetKey)
-        XCTAssertFalse(container.portForwardStore.isConnected)
-        XCTAssertTrue(container.portForwardStore.tunnels.isEmpty)
     }
 
     /// 验证带空格/连字符 PIN 清洗与进入桌面建连闭环（失败清凭据，成功进远控会话）。

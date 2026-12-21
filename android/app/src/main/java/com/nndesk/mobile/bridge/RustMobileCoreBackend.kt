@@ -270,6 +270,7 @@ class RustMobileCoreBackend(
             existing.state.value.endpointId.equals(params.targetTicketOrEndpoint, ignoreCase = true)
         ) {
             params.initialMode?.let { existing.setInteractionMode(it) }
+            if (params.forceLandscape) existing.setLandscapeLocked(true)
             return existing
         }
         existing?.disconnect()
@@ -293,7 +294,7 @@ class RustMobileCoreBackend(
             connectRequest = req,
             initialDisplayName = peerLabel,
             initialDeviceId = req.deviceId,
-            defaultLandscape = preferences.defaultLandscape,
+            defaultLandscape = preferences.defaultLandscape || params.forceLandscape,
             clipboardBridge = clipboardBridge,
             onForegroundStateChanged = onSessionActiveChanged,
             onConnectionFailure = { deviceCredentials.rejected(savedCard?.deviceId, savedCard?.endpointId.orEmpty(), params.pinOrPassword, it) },
@@ -332,21 +333,6 @@ class RustMobileCoreBackend(
             peerName = peerName,
             onConnectionFailure = { deviceCredentials.rejected(deviceId, endpointOrTicket, pinOrPassword, it) },
             safUriBridge = safUriBridge,
-        )
-
-    override fun openPortForward(
-        endpointOrTicket: String,
-        peerName: String,
-        pinOrPassword: String,
-        deviceId: String?,
-    ): PortForwardController =
-        RustPortForwardControllerAdapter(
-            appContext = appContext,
-            runtime = runtime,
-            target = createMobileToolTarget(endpointOrTicket, pinOrPassword, activeSession, knownDevices(), deviceId),
-            peerName = peerName,
-            onConnectionFailure = { deviceCredentials.rejected(deviceId, endpointOrTicket, pinOrPassword, it) },
-            clipboardBridge = clipboardBridge,
         )
 
     override fun disconnectAllSessions(reason: String) {

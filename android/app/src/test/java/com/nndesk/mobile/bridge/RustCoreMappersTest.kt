@@ -1,13 +1,8 @@
 // @author kongweiguang
 package com.nndesk.mobile.bridge
 
-import com.nndesk.mobile.bridge.RustCoreMappers.toUiCheck
-import com.nndesk.mobile.bridge.RustCoreMappers.toUiTunnel
 import com.nndesk.mobile.core.MobileAuthKind
 import com.nndesk.mobile.core.MobileException
-import com.nndesk.mobile.core.MobileLocalPortCheck
-import com.nndesk.mobile.core.MobilePortForwardTunnel
-import com.nndesk.mobile.core.MobilePortTunnelState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,37 +22,6 @@ class RustCoreMappersTest {
     fun `unwraps clean Chinese reason from MobileException without reason prefix`() {
         val authErr = MobileException.AuthFailed("临时验证码已过期")
         assertEquals("临时验证码已过期", RustCoreMappers.readableError(authErr))
-    }
-
-    @Test
-    fun `maps MobilePortForwardTunnel cleanly between UniFFI and UI`() {
-        val check = MobileLocalPortCheck(
-            requestedPort = 22,
-            available = false,
-            suggestedPort = 10022,
-            reason = "特权端口受限",
-        ).toUiCheck()
-        assertEquals(10022, check.suggestedPort)
-
-        val tunnel = MobilePortForwardTunnel(
-            ruleId = "r-1",
-            name = "Web 5173",
-            bindHost = "127.0.0.1",
-            localPort = 5173,
-            remoteHost = "127.0.0.1",
-            remotePort = 5173,
-            enabled = true,
-            state = MobilePortTunnelState.LISTENING,
-            activeConnections = 2,
-            totalConnections = 9L,
-            bytesTx = 1024L,
-            bytesRx = 4096L,
-            localUrlHint = "http://127.0.0.1:5173",
-            lastError = null,
-        ).toUiTunnel()
-        assertEquals(PortTunnelStateUi.LISTENING, tunnel.state)
-        assertTrue(tunnel.supportsBrowserPreview)
-        assertEquals("http://127.0.0.1:5173", tunnel.browserPreviewUrl)
     }
 
     @Test

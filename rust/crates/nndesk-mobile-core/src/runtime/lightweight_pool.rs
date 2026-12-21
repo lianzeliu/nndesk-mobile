@@ -1,5 +1,5 @@
 //! 免视频流 Plane 0+3 轻量连接池（`LightweightTransportPool`）：
-//! - 为设备详情页打开远程终端、文件传输与端口映射提供按 `endpoint_id` 异步单飞合并建链，
+//! - 为设备详情页打开文件传输提供按 `endpoint_id` 异步单飞合并建链，
 //!   根治同一目标并发拨号互相 `close("replaced")` 轰断在途流的竞态；
 //! - 维护按 `endpoint_id` 的协议扩展能力层级记忆（`Unknown | ConfirmedV3 | ConfirmedLegacyV1`）：
 //!   常规 Plane 3 工具流保持 100% 纯 v1 握手；需要确认对端扩展能力时按需单飞探测一次 `PeerCapabilitiesExt`，
@@ -44,7 +44,7 @@ pub(crate) struct CachedLightweightConn {
     pub(crate) cancel: CancellationToken,
 }
 
-/// 免视频流 Plane 0+3 轻量连接池（供首页直开终端、文件传输与端口映射共享复用）。
+/// 免视频流 Plane 0+3 轻量连接池（供首页直开文件传输共享复用）。
 #[derive(Default)]
 pub struct LightweightTransportPool {
     entries: Arc<Mutex<HashMap<EndpointIdentity, CachedLightweightConn>>>,

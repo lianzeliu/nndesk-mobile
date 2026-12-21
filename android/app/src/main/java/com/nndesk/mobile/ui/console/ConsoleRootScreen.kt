@@ -79,7 +79,7 @@ enum class ConsoleTab(
 
 /**
  * 竖屏底部三栏主控台与独立设备详情页编排宿主：
- * 设备列表点击任意电脑平滑切入全屏 [DeviceDetailScreen]，保留 `rememberSaveable` 使从文件传输/端口映射返回后原地停留在该设备详情页。
+ * 设备列表点击任意电脑平滑切入全屏 [DeviceDetailScreen]，保留 `rememberSaveable` 使从文件传输返回后原地停留在该设备详情页。
  */
 @Composable
 fun ConsoleRootScreen(
@@ -87,7 +87,6 @@ fun ConsoleRootScreen(
     onNavigateToSession: (ConnectSessionParams) -> Unit,
     onReturnActiveSession: () -> Unit,
     onNavigateToFileTransfer: (endpointOrTicket: String, peerName: String, pinOrPassword: String, deviceId: String) -> Unit,
-    onNavigateToPortForward: (endpointOrTicket: String, peerName: String, pinOrPassword: String, deviceId: String) -> Unit = { _, _, _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val state by bridge.state.collectAsStateWithLifecycle()
@@ -141,7 +140,7 @@ fun ConsoleRootScreen(
                     },
                     bridge = bridge,
                     onBack = { selectedDetailDeviceId = null },
-                    onEnterDesktop = { mode, pinOrPassword ->
+                    onEnterDesktop = { mode, pinOrPassword, forceLandscape ->
                         onNavigateToSession(
                             ConnectSessionParams(
                                 targetTicketOrEndpoint = activeDetail.endpointId,
@@ -149,15 +148,13 @@ fun ConsoleRootScreen(
                                 deviceId = activeDetail.deviceId,
                                 displayNameHint = activeDetail.name,
                                 initialMode = mode,
+                                forceLandscape = forceLandscape,
                             ),
                         )
                     },
                     onReturnActiveSession = onReturnActiveSession,
                     onOpenFileTransfer = { pinOrPassword ->
                         onNavigateToFileTransfer(activeDetail.endpointId, activeDetail.name, pinOrPassword, activeDetail.deviceId)
-                    },
-                    onOpenPortForward = { pinOrPassword ->
-                        onNavigateToPortForward(activeDetail.endpointId, activeDetail.name, pinOrPassword, activeDetail.deviceId)
                     },
                 )
             } else {
