@@ -316,6 +316,22 @@ extension RemoteSessionStore {
         }
     }
 
+    /// 发送 Ctrl+Alt+Del：被控端未以系统服务/管理员运行时 SendSAS 必被系统丢弃
+    /// （能力位 supportsCtrlAltDel 为 false），不能静默置灰装无效——直接发起
+    /// 高权限服务接管并说明，接管重连后再点即可。
+    public func sendCtrlAltDel() async {
+        guard snapshot.interactionMode != .viewOnly else {
+            onToast?("当前处于观看模式，请先切换为控制模式", .info)
+            return
+        }
+        guard snapshot.capabilities.supportsCtrlAltDel else {
+            onToast?("Ctrl+Alt+Del 需被控端以系统服务运行，正在请求启用高权限控制…", .warning)
+            await requestInputElevation()
+            return
+        }
+        await sendPowerAction(.sendCtrlAltDel)
+    }
+
     /// 主动请求被控端启用高权限系统服务以解除 Windows UIPI / 锁屏安全桌面拦截。
     ///
     /// 设计原因与约束：

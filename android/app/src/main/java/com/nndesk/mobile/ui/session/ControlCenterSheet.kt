@@ -157,7 +157,6 @@ fun ControlCenterSheet(
                     ControlCenterHeader(
                         uiState = uiState,
                         onMinimize = onMinimize?.let { minimize -> { onDismiss(); minimize() } },
-                        onExitSession = onExitSession,
                     )
                 }
 
@@ -198,6 +197,9 @@ fun ControlCenterSheet(
                         onToggleOrientation = { controller.setLandscapeLocked(!uiState.landscapeLocked) },
                         onRefreshIdr = { controller.requestIdr(); onDismiss() },
                         onResetZoom = { onResetCanvasZoom(); onDismiss() },
+                        onReturnToView = onDismiss,
+                        onExitSession = onExitSession,
+                        onSendCtrlAltDel = { controller.sendCtrlAltDel(); onDismiss() },
                     )
 
                     HorizontalDivider(color = colors.border)
@@ -237,7 +239,6 @@ fun ControlCenterSheet(
 private fun ControlCenterHeader(
     uiState: RemoteSessionUiState,
     onMinimize: (() -> Unit)?,
-    onExitSession: () -> Unit,
 ) {
     val colors = NnDeskTheme.colors
     val typography = NnDeskTheme.typography
@@ -289,18 +290,6 @@ private fun ControlCenterHeader(
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .defaultMinSize(minWidth = metrics.minTouchTarget, minHeight = metrics.minTouchTarget)
-                    .clip(shapes.ctrl)
-                    .background(colors.dangerSoft)
-                    .border(metrics.hairline, colors.danger.copy(alpha = 0.45f), shapes.ctrl)
-                    .clickable(role = Role.Button, onClick = onExitSession)
-                    .padding(horizontal = 11.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(text = "退出远控", style = typography.xs, color = colors.danger, maxLines = 1)
-            }
         }
     }
 }

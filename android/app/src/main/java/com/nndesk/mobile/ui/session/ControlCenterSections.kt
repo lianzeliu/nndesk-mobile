@@ -24,6 +24,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.DesktopWindows
+import androidx.compose.material.icons.outlined.KeyboardCommandKey
+import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Refresh
@@ -253,27 +256,6 @@ internal fun ControlCenterQualityAndSecuritySections(
             onCheckedChange = onToggleTelemetryPill,
         )
 
-        val canSendCad = uiState.capabilities.supportsCtrlAltDel && uiState.canMutateRemote
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = metrics.minTouchTarget)
-                .clip(shapes.ctrl)
-                .background(colors.surfaceSubtle)
-                .border(metrics.hairline, colors.borderStrong, shapes.ctrl)
-                .clickable(enabled = canSendCad, role = Role.Button) {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    controller.sendCtrlAltDel()
-                    onDismissSheet()
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = "发送 Ctrl + Alt + Del",
-                style = typography.bodyMedium,
-                color = if (canSendCad) colors.foreground else colors.subtle,
-            )
-        }
     }
 }
 
@@ -292,6 +274,9 @@ internal fun QuickActionMatrixSection(
     onToggleOrientation: () -> Unit,
     onRefreshIdr: () -> Unit,
     onResetZoom: () -> Unit,
+    onReturnToView: () -> Unit,
+    onExitSession: () -> Unit,
+    onSendCtrlAltDel: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -300,17 +285,28 @@ internal fun QuickActionMatrixSection(
             QuickToolTile(Icons.Outlined.FolderOpen, "文件传输", Modifier.weight(1f), onClick = onOpenFileTransfer)
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            QuickToolTile(
-                icon = Icons.Outlined.ScreenRotation,
-                label = if (landscapeLocked) "切为竖屏" else "切为横屏",
-                modifier = Modifier.weight(1f),
-                onClick = onToggleOrientation,
-            )
+            QuickToolTile(Icons.Outlined.DesktopWindows, "返回画面", Modifier.weight(1f), onClick = onReturnToView)
             if (isCanvasZoomed) {
                 QuickToolTile(Icons.Outlined.ZoomOutMap, "复位视角", Modifier.weight(1f), onClick = onResetZoom)
             } else {
                 QuickToolTile(Icons.Outlined.Refresh, "刷新画面", Modifier.weight(1f), onClick = onRefreshIdr)
             }
+            QuickToolTile(
+                Icons.Outlined.PowerSettingsNew, "退出远控", Modifier.weight(1f),
+                danger = true, onClick = onExitSession,
+            )
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            QuickToolTile(
+                Icons.Outlined.KeyboardCommandKey, "Ctrl+Alt+Del", Modifier.weight(1f),
+                enabled = canMutateRemote, onClick = onSendCtrlAltDel,
+            )
+            QuickToolTile(
+                icon = Icons.Outlined.ScreenRotation,
+                label = if (landscapeLocked) "切换为竖屏视图" else "切换为横屏视图",
+                modifier = Modifier.weight(1f),
+                onClick = onToggleOrientation,
+            )
         }
     }
 }
@@ -321,6 +317,7 @@ private fun QuickToolTile(
     label: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    danger: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = NnDeskTheme.colors
@@ -332,8 +329,12 @@ private fun QuickToolTile(
         modifier = modifier
             .heightIn(min = 56.dp)
             .clip(shapes.ctrl)
-            .background(colors.surfaceSubtle)
-            .border(metrics.hairline, colors.border, shapes.ctrl)
+            .background(if (danger) colors.dangerSoft else colors.surfaceSubtle)
+            .border(
+                metrics.hairline,
+                if (danger) colors.danger.copy(alpha = 0.45f) else colors.border,
+                shapes.ctrl,
+            )
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(vertical = 8.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -342,14 +343,14 @@ private fun QuickToolTile(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (enabled) colors.foreground else colors.subtle,
+            tint = when { !enabled -> colors.subtle; danger -> colors.danger; else -> colors.foreground },
             modifier = Modifier.size(20.dp),
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = label,
             style = typography.micro,
-            color = if (enabled) colors.foreground else colors.subtle,
+            color = when { !enabled -> colors.subtle; danger -> colors.danger; else -> colors.foreground },
             maxLines = 1,
         )
     }

@@ -228,8 +228,6 @@ struct ControlCenterSectionsView: View {
     private var audioAndSecuritySection: some View {
         let caps = store.snapshot.capabilities
         let isControllable = store.snapshot.interactionMode != .viewOnly
-        let cadEnabled = caps.supportsCtrlAltDel && isControllable
-        let cadShape = RoundedRectangle(cornerRadius: CGFloat(metrics.radiusCtrl), style: .continuous)
 
         return VStack(alignment: .leading, spacing: 6) {
             sectionTitle("声音与隐私安全")
@@ -306,22 +304,6 @@ struct ControlCenterSectionsView: View {
                 store.hudVisible = visible
             }
 
-            Button {
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                onDismissDrawer()
-                Task { await store.sendPowerAction(.sendCtrlAltDel) }
-            } label: {
-                Text("发送 Ctrl + Alt + Del")
-                    .font(.system(size: CGFloat(metrics.fontBody), weight: .medium))
-                    .foregroundStyle(cadEnabled ? colors.foreground : colors.subtle)
-                    .frame(maxWidth: .infinity, minHeight: CGFloat(metrics.minTouchTarget))
-                    .background(cadShape.fill(colors.surfaceSubtle))
-                    .overlay(cadShape.strokeBorder(colors.borderStrong, lineWidth: CGFloat(metrics.hairline)))
-                    .contentShape(cadShape)
-            }
-            .buttonStyle(.plain)
-            .disabled(!cadEnabled)
-            .padding(.top, 4)
         }
     }
 

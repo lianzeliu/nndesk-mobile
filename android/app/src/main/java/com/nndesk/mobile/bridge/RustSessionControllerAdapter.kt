@@ -301,7 +301,18 @@ internal class RustSessionControllerAdapter(
     override fun setPrivacyScreen(enabled: Boolean) = launchMutation { it.setPrivacyCurtain(enabled) }
     override fun setLockOnDisconnect(enabled: Boolean) = launchMutation { it.setAutoLockOnDisconnect(enabled) }
     override fun setLandscapeLocked(landscape: Boolean) { _state.update { it.copy(landscapeLocked = landscape) } }
-    override fun sendCtrlAltDel() = sendPowerCommand(RemotePowerCommand.SEND_CTRL_ALT_DEL)
+    override fun sendCtrlAltDel() {
+        // 被控端未以系统服务/管理员运行时 SendSAS 必被系统丢弃（能力位为 false）：
+        // 不能静默置灰装无效，直接发起高权限服务接管并说明，接管重连后再点即可。
+        if (!_state.value.capabilities.supportsCtrlAltDel) {
+            _state.update {
+                it.copy(bannerMessage = "Ctrl+Alt+Del 需被控端以系统服务运行，正在请求启用高权限控制…")
+            }
+            requestInputElevation()
+            return
+        }
+        sendPowerCommand(RemotePowerCommand.SEND_CTRL_ALT_DEL)
+    }
     override fun sendPowerCommand(command: RemotePowerCommand) = launchMutation { it.sendPowerAction(command.toCorePower()) }
 
     override fun syncClipboardToRemote(textOverride: String?) {

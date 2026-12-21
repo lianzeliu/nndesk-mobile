@@ -180,25 +180,6 @@ public struct ControlCenterSheetView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("最小化远控返回主控台")
 
-            Button {
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                store.releaseAllModifiersAndLocks()
-                onDismiss()
-                onExitSession()
-            } label: {
-                Text("退出远控")
-                    .font(.system(size: CGFloat(metrics.fontSm), weight: .semibold))
-                    .foregroundStyle(colors.danger)
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .padding(.horizontal, 11)
-                    .frame(minHeight: CGFloat(metrics.minTouchTarget))
-                    .background(btnShape.fill(colors.dangerSoft))
-                    .overlay(btnShape.strokeBorder(colors.danger.opacity(0.45), lineWidth: CGFloat(metrics.hairline)))
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("退出远控")
         }
     }
 
@@ -278,6 +259,10 @@ public struct ControlCenterSheetView: View {
             }
 
             HStack(spacing: 8) {
+                quickToolTile(icon: "display", label: "返回画面") {
+                    onDismiss()
+                }
+
                 if isZoomed {
                     quickToolTile(icon: "arrow.down.right.and.arrow.up.left", label: "复位视角") {
                         store.resetZoom()
@@ -289,15 +274,34 @@ public struct ControlCenterSheetView: View {
                         Task { await store.requestIdr() }
                     }
                 }
+
+                quickToolTile(icon: "power", label: "退出远控", danger: true) {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    store.releaseAllModifiersAndLocks()
+                    onDismiss()
+                    onExitSession()
+                }
             }
 
-            quickToolTile(
-                icon: "rotate.right",
-                label: isLandscape ? "切换为竖屏视图" : "切换为横屏视图"
-            ) {
-                let currentLandscape = isLandscape
-                onDismiss()
-                onToggleLandscape(currentLandscape)
+            HStack(spacing: 8) {
+                quickToolTile(
+                    icon: "command",
+                    label: "Ctrl+Alt+Del",
+                    enabled: store.snapshot.interactionMode != .viewOnly
+                ) {
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    onDismiss()
+                    Task { await store.sendCtrlAltDel() }
+                }
+
+                quickToolTile(
+                    icon: "rotate.right",
+                    label: isLandscape ? "切换为竖屏视图" : "切换为横屏视图"
+                ) {
+                    let currentLandscape = isLandscape
+                    onDismiss()
+                    onToggleLandscape(currentLandscape)
+                }
             }
         }
     }
@@ -306,10 +310,11 @@ public struct ControlCenterSheetView: View {
         icon: String,
         label: String,
         enabled: Bool = true,
+        danger: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
         let shape = RoundedRectangle(cornerRadius: CGFloat(metrics.radiusCtrl), style: .continuous)
-        let fg = enabled ? colors.foreground : colors.subtle
+        let fg = !enabled ? colors.subtle : (danger ? colors.danger : colors.foreground)
 
         return Button(action: action) {
             VStack(spacing: 5) {
@@ -324,8 +329,11 @@ public struct ControlCenterSheetView: View {
             .padding(.vertical, 8)
             .padding(.horizontal, 4)
             .frame(maxWidth: .infinity, minHeight: 54)
-            .background(shape.fill(colors.surfaceSubtle))
-            .overlay(shape.strokeBorder(colors.border, lineWidth: CGFloat(metrics.hairline)))
+            .background(shape.fill(danger ? colors.dangerSoft : colors.surfaceSubtle))
+            .overlay(shape.strokeBorder(
+                danger ? colors.danger.opacity(0.45) : colors.border,
+                lineWidth: CGFloat(metrics.hairline)
+            ))
             .contentShape(shape)
         }
         .buttonStyle(.plain)
