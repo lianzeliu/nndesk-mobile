@@ -203,7 +203,7 @@ jobs:
             -t arm64-v8a \
             -t x86_64 \
             -o bindings/jniLibs \
-            build --release --locked -p nndesk-mobile-core --lib
+            build --release -p nndesk-mobile-core --lib
           for abi in arm64-v8a x86_64; do
             so="bindings/jniLibs/${abi}/libnndesk_mobile_core.so"
             test -s "$so"
