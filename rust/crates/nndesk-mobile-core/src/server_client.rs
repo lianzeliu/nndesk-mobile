@@ -204,6 +204,15 @@ impl MobileServerClient {
         *self.access_key.write().unwrap_or_else(|p| p.into_inner()) = clean;
     }
 
+    /// 给任意请求统一附加 `X-Access-Key` 头（所有 `/api/v1/*` 请求都必须走这里，
+    /// 包括不经 `send_json` 的设备注册/解绑，否则服务端按缺密钥拒绝）。
+    fn with_access_key(&self, req: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+        match self.access_key() {
+            Some(key) => req.header("X-Access-Key", key),
+            None => req,
+        }
+    }
+
     /// 解析自定义 ID：`GET /api/v1/resolve/{alias}`，返回目标 endpoint 与中继信息。
     pub async fn resolve_alias(
         &self,
@@ -324,8 +333,7 @@ impl MobileServerClient {
             reason: format!("序列化设备注册请求失败：{err}"),
         })?;
         let resp = self
-            .http
-            .request(Method::POST, &url)
+            .with_access_key(self.http.request(Method::POST, &url))
             .header(AUTHORIZATION, format!("Bearer {token}"))
             .header(CONTENT_TYPE, "application/json")
             .body(json_bytes)
@@ -370,8 +378,7 @@ impl MobileServerClient {
         let base = Self::normalize_base_url(server_url)?;
         let url = format!("{base}/api/v1/devices/{endpoint_id}");
         let resp = self
-            .http
-            .request(Method::DELETE, &url)
+            .with_access_key(self.http.request(Method::DELETE, &url))
             .header(AUTHORIZATION, format!("Bearer {token}"))
             .send()
             .await
@@ -409,15 +416,7 @@ impl MobileServerClient {
         B: Serialize + ?Sized,
         R: for<'de> Deserialize<'de>,
     {
-        let mut req = self.http.request(method, url);
-        if let Some(key) = self
-            .access_key
-            .read()
-            .unwrap_or_else(|p| p.into_inner())
-            .clone()
-        {
-            req = req.header("X-Access-Key", key);
-        }
+        let mut req = self.with_access_key(self.http.request(method, url));
         if let Some(bearer) = token {
             req = req.header(AUTHORIZATION, format!("Bearer {bearer}"));
         }
