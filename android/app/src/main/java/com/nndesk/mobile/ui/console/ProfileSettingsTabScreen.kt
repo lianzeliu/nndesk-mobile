@@ -64,6 +64,16 @@ fun ProfileSettingsTabScreen(
     var passwordDraft by rememberSaveable { mutableStateOf("") }
     var registerMode by rememberSaveable { mutableStateOf(false) }
     var confirmLogout by remember { mutableStateOf(false) }
+    var accessKeyDraft by rememberSaveable(prefs.accessKey) {
+        mutableStateOf(prefs.accessKey)
+    }
+    // 登录/注册/探测/同步前先把密钥草稿落盘生效，避免只输未保存时请求不带 X-Access-Key。
+    val commitAccessKey = {
+        val desired = accessKeyDraft.trim()
+        if (desired != prefs.accessKey) {
+            bridge.updatePreferences { it.copy(accessKey = desired) }
+        }
+    }
 
     Column(
         modifier = modifier
@@ -122,6 +132,27 @@ fun ProfileSettingsTabScreen(
                     }
                 }
 
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = accessKeyDraft,
+                        onValueChange = { accessKeyDraft = it },
+                        singleLine = true,
+                        label = { Text("访问密钥") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        textStyle = NnDeskTheme.typography.monoSm.copy(color = colors.foreground),
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlineActionButton(
+                        text = "保存密钥",
+                        onClick = { commitAccessKey() },
+                    )
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -129,7 +160,7 @@ fun ProfileSettingsTabScreen(
                     OutlineActionButton(
                         text = if (account.syncing) "同步中…" else "立即同步",
                         enabled = !account.syncing,
-                        onClick = bridge::syncAccountDevices,
+                        onClick = { commitAccessKey(); bridge.syncAccountDevices() },
                         modifier = Modifier.weight(1f),
                     )
                     OutlineActionButton(
@@ -157,7 +188,28 @@ fun ProfileSettingsTabScreen(
                     OutlineActionButton(
                         text = if (account.probing) "探测中" else "测试连通",
                         enabled = !account.probing && serverUrlDraft.isNotBlank(),
-                        onClick = { bridge.probeServer(serverUrlDraft) },
+                        onClick = { commitAccessKey(); bridge.probeServer(serverUrlDraft) },
+                    )
+                }
+
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedTextField(
+                        value = accessKeyDraft,
+                        onValueChange = { accessKeyDraft = it },
+                        singleLine = true,
+                        label = { Text("访问密钥") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        textStyle = NnDeskTheme.typography.monoSm.copy(color = colors.foreground),
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlineActionButton(
+                        text = "保存密钥",
+                        onClick = { commitAccessKey() },
                     )
                 }
 
@@ -204,6 +256,7 @@ fun ProfileSettingsTabScreen(
                     },
                     enabled = !account.authenticating,
                     onClick = {
+                        commitAccessKey()
                         if (registerMode) {
                             bridge.registerAccount(
                                 serverUrlDraft,
@@ -336,31 +389,6 @@ fun ProfileSettingsTabScreen(
                 style = NnDeskTheme.typography.heading,
                 color = colors.foreground,
             )
-
-            var accessKeyDraft by rememberSaveable(prefs.accessKey) {
-                mutableStateOf(prefs.accessKey)
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedTextField(
-                    value = accessKeyDraft,
-                    onValueChange = { accessKeyDraft = it },
-                    singleLine = true,
-                    label = { Text("访问密钥") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    textStyle = NnDeskTheme.typography.monoSm.copy(color = colors.foreground),
-                    modifier = Modifier.weight(1f),
-                )
-                OutlineActionButton(
-                    text = "保存密钥",
-                    onClick = {
-                        bridge.updatePreferences { it.copy(accessKey = accessKeyDraft.trim()) }
-                    },
-                )
-            }
 
             HorizontalDivider(thickness = 1.dp, color = colors.border)
 

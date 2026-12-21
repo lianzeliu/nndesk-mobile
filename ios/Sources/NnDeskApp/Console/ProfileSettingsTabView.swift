@@ -47,13 +47,7 @@ public struct ProfileSettingsTabView: View {
             VStack(spacing: 14) {
                 accountSyncCard
                 interactionPreferencesCard
-                ProfileNetworkSectionView(
-                    container: container,
-                    accessKeyDraft: $accessKeyDraft,
-                    onCommitAccessKey: { showFeedback in
-                        commitAccessKeyDraft(showFeedback: showFeedback)
-                    }
-                )
+                ProfileNetworkSectionView(container: container)
 
                 Text("nnDesk iOS v\(store.appVersion)")
                     .font(.system(size: 12))
@@ -126,12 +120,43 @@ public struct ProfileSettingsTabView: View {
                 .background(fieldShape.fill(colors.surfaceSubtle))
                 .overlay(fieldShape.strokeBorder(colors.border, lineWidth: 1))
 
+
+                HStack(spacing: 8) {
+                    SecureField("访问密钥", text: $accessKeyDraft)
+                        .font(.system(size: 13, design: .monospaced))
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .foregroundStyle(colors.foreground)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 48)
+                        .background(fieldShape.fill(colors.surfaceSubtle))
+                        .overlay(fieldShape.strokeBorder(colors.borderStrong, lineWidth: 1))
+                        .onSubmit {
+                            commitAccessKeyDraft(showFeedback: true)
+                        }
+
+                    Button {
+                        commitAccessKeyDraft(showFeedback: true)
+                    } label: {
+                        Text("保存密钥")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(colors.accent)
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 48)
+                            .background(fieldShape.fill(colors.surface))
+                            .overlay(fieldShape.strokeBorder(colors.borderStrong, lineWidth: 1))
+                            .contentShape(fieldShape)
+                    }
+                    .buttonStyle(.plain)
+                }
+
                 HStack(spacing: 10) {
                     OutlineActionButton(
                         title: store.isAccountBusy ? "同步中…" : "立即同步",
                         systemImage: "arrow.triangle.2.circlepath",
                         isDisabled: store.isAccountBusy
                     ) {
+                        commitAccessKeyDraft()
                         Task {
                             await store.syncAccountDevices()
                         }
@@ -165,6 +190,7 @@ public struct ProfileSettingsTabView: View {
                     .overlay(fieldShape.strokeBorder(colors.borderStrong, lineWidth: 1))
 
                     Button {
+                        commitAccessKeyDraft()
                         Task {
                             await store.probeServer()
                         }
@@ -180,6 +206,36 @@ public struct ProfileSettingsTabView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(store.isProbingServer || store.serverUrlDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+
+
+                HStack(spacing: 8) {
+                    SecureField("访问密钥", text: $accessKeyDraft)
+                        .font(.system(size: 13, design: .monospaced))
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .foregroundStyle(colors.foreground)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 48)
+                        .background(fieldShape.fill(colors.surfaceSubtle))
+                        .overlay(fieldShape.strokeBorder(colors.borderStrong, lineWidth: 1))
+                        .onSubmit {
+                            commitAccessKeyDraft(showFeedback: true)
+                        }
+
+                    Button {
+                        commitAccessKeyDraft(showFeedback: true)
+                    } label: {
+                        Text("保存密钥")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(colors.accent)
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 48)
+                            .background(fieldShape.fill(colors.surface))
+                            .overlay(fieldShape.strokeBorder(colors.borderStrong, lineWidth: 1))
+                            .contentShape(fieldShape)
+                    }
+                    .buttonStyle(.plain)
                 }
 
                 if let probe = store.serverProbe {
@@ -233,6 +289,7 @@ public struct ProfileSettingsTabView: View {
                         store.usernameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
                         store.passwordDraft.isEmpty
                 ) {
+                    commitAccessKeyDraft()
                     Task {
                         _ = isRegisterMode ? await store.registerAccount() : await store.loginAccount()
                     }

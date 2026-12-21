@@ -19,15 +19,12 @@ struct LazyDiagnosticLogPayload: Transferable {
 }
 
 /// Tab 3「我的」页第 3 分组「网络与日志」卡片：
-/// - 自建服务器访问密钥保存；
 /// - 本机主控节点标识一键复制与 `ShareLink` 惰性脱敏诊断日志导出。
 @MainActor
 struct ProfileNetworkSectionView: View {
     @Environment(\.nnDeskColors) private var colors
 
     @Bindable var container: AppContainer
-    @Binding var accessKeyDraft: String
-    let onCommitAccessKey: (Bool) -> Void
 
     private var store: ConsoleStore {
         container.consoleStore
@@ -43,35 +40,6 @@ struct ProfileNetworkSectionView: View {
             Text("网络与日志")
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(colors.foreground)
-
-            HStack(spacing: 8) {
-                SecureField("访问密钥", text: $accessKeyDraft)
-                    .font(.system(size: 13, design: .monospaced))
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .foregroundStyle(colors.foreground)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 48)
-                    .background(fieldShape.fill(colors.surfaceSubtle))
-                    .overlay(fieldShape.strokeBorder(colors.borderStrong, lineWidth: 1))
-                    .onSubmit {
-                        onCommitAccessKey(true)
-                    }
-
-                Button {
-                    onCommitAccessKey(true)
-                } label: {
-                    Text("保存密钥")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(colors.accent)
-                        .padding(.horizontal, 12)
-                        .frame(minHeight: 48)
-                        .background(fieldShape.fill(colors.surface))
-                        .overlay(fieldShape.strokeBorder(colors.borderStrong, lineWidth: 1))
-                        .contentShape(fieldShape)
-                }
-                .buttonStyle(.plain)
-            }
 
             Rectangle()
                 .fill(colors.border)

@@ -19,6 +19,7 @@ internal class RustAccountCoordinator(
     private val state: MutableStateFlow<ConsoleUiState>,
     private val reloadSnapshot: (autoSelectFirstOnline: Boolean) -> Unit,
     private val emitBanner: (message: String, isError: Boolean) -> Unit,
+    private val beforeRequest: suspend () -> Unit = {},
 ) {
 
     /** 异步探测自建服务器延迟与中继服务就绪状态。 */
@@ -32,7 +33,7 @@ internal class RustAccountCoordinator(
         }
         state.update { it.copy(account = it.account.copy(probing = true, probeMessage = null)) }
         scope.launch {
-            runCatching { runtime.probeServer(clean) }
+            runCatching { beforeRequest(); runtime.probeServer(clean) }
                 .onSuccess { probe ->
                     state.update {
                         it.copy(
@@ -65,7 +66,7 @@ internal class RustAccountCoordinator(
     fun loginAccount(serverUrl: String, username: String, password: String) {
         state.update { it.copy(account = it.account.copy(authenticating = true, errorMessage = null)) }
         scope.launch {
-            runCatching { runtime.loginAccount(serverUrl.trim(), username.trim(), password) }
+            runCatching { beforeRequest(); runtime.loginAccount(serverUrl.trim(), username.trim(), password) }
                 .onSuccess { snap ->
                     state.update { it.copy(account = snap.toUiAccount(it.account)) }
                     reloadSnapshot(true)
@@ -89,7 +90,7 @@ internal class RustAccountCoordinator(
         state.update { it.copy(account = it.account.copy(authenticating = true, errorMessage = null)) }
         scope.launch {
             runCatching {
-                runtime.registerAccount(serverUrl.trim(), username.trim(), password, inviteCode)
+                beforeRequest(); runtime.registerAccount(serverUrl.trim(), username.trim(), password, inviteCode)
             }.onSuccess { snap ->
                 state.update { it.copy(account = snap.toUiAccount(it.account)) }
                 reloadSnapshot(true)
@@ -106,7 +107,7 @@ internal class RustAccountCoordinator(
     fun syncAccountDevices() {
         state.update { it.copy(account = it.account.copy(syncing = true, errorMessage = null)) }
         scope.launch {
-            runCatching { runtime.syncAccountDevices() }
+            runCatching { beforeRequest(); runtime.syncAccountDevices() }
                 .onSuccess {
                     reloadSnapshot(false)
                     emitBanner("已同步最新电脑列表", false)

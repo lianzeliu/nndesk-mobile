@@ -44,6 +44,8 @@ class RustMobileCoreBackend(
 ) : MobileRuntimeBackend {
 
     private var ownershipJob: Job? = null
+    @Volatile
+    private var preferencesSyncJob: Job? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val runtime: MobileCoreRuntime
 
@@ -79,6 +81,7 @@ class RustMobileCoreBackend(
             state = _state,
             reloadSnapshot = ::reloadSnapshotFromCore,
             emitBanner = ::emitBanner,
+            beforeRequest = { preferencesSyncJob?.join() },
         )
         reloadSnapshotFromCore(autoSelectFirstOnline = true)
         if (runtime.accountSnapshot().signedIn) {
@@ -87,7 +90,7 @@ class RustMobileCoreBackend(
     }
 
     override fun syncPreferences(preferences: MobilePreferencesUi) {
-        scope.launch {
+        preferencesSyncJob = scope.launch {
             runCatching {
                 val friendlyName = "${Build.MANUFACTURER} ${Build.MODEL}".trim().ifEmpty { "nnDesk Android" }
                 runtime.saveSettings(preferences.toCoreSettings(friendlyName))
