@@ -144,6 +144,8 @@ impl From<DeviceDiscoverySource> for MobileDiscoverySource {
 pub struct MobileDeviceItem {
     pub device_id: String,
     pub name: String,
+    /// 自定义 ID（alias，如 `666`），未设置时为 `None`；卡片据此在电脑名下显示 ID。
+    pub custom_alias: Option<String>,
     pub endpoint_id: String,
     pub short_endpoint_id: String,
     pub os: MobileDeviceOs,
@@ -179,6 +181,12 @@ impl MobileDeviceItem {
         Self {
             device_id: device.id.to_string(),
             name: device.name.clone(),
+            custom_alias: device
+                .custom_alias
+                .as_deref()
+                .map(str::trim)
+                .filter(|alias| !alias.is_empty())
+                .map(str::to_owned),
             endpoint_id: device.endpoint_id.as_str().to_owned(),
             short_endpoint_id: device.endpoint_id.short_label(),
             os: MobileDeviceOs::from(device.os),

@@ -26,7 +26,7 @@ import com.nndesk.mobile.bridge.DeviceOsKind
 import com.nndesk.mobile.theme.NnDeskTheme
 
 /**
- * 2B 陶瓷白·苹果蓝品牌徽标组件，复用矢量真值 `ic_nndesk_logo`。
+ * NN 品牌徽标组件（与桌面版图标一致），复用矢量真值 `ic_nndesk_logo`。
  */
 @Composable
 fun NnDeskBrandMark(

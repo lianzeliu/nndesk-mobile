@@ -150,6 +150,8 @@ public enum ConnectionAuthKind: String, Codable, Sendable {
 public struct DeviceItem: Identifiable, Equatable, Hashable, Sendable {
     public let deviceId: String
     public var name: String
+    /// 自定义 ID（alias，如 `666`），未设置时为 `nil`；卡片在电脑名下显示。
+    public var customAlias: String?
     public let endpointId: String
     public let shortEndpointId: String
     public let os: DeviceOsKind
@@ -170,6 +172,7 @@ public struct DeviceItem: Identifiable, Equatable, Hashable, Sendable {
     public init(
         deviceId: String,
         name: String,
+        customAlias: String? = nil,
         endpointId: String,
         shortEndpointId: String,
         os: DeviceOsKind = .windows,
@@ -187,6 +190,7 @@ public struct DeviceItem: Identifiable, Equatable, Hashable, Sendable {
     ) {
         self.deviceId = deviceId
         self.name = name
+        self.customAlias = customAlias
         self.endpointId = endpointId
         self.shortEndpointId = shortEndpointId
         self.os = os

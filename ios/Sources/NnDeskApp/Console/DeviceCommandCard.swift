@@ -23,6 +23,8 @@ struct DeviceCommandCard: View {
         case .linux: parts.append("Linux")
         case .unknown: break
         }
+        if let alias = device.customAlias?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !alias.isEmpty { parts.append("ID \(alias)") }
         if !reachable { parts.append(lastSeen ?? "离线") }
         else if device.discoverySource == .saved && device.sameAccountTrusted { parts.append("账号同步") }
         let address = device.lanAddresses.first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }

@@ -42,6 +42,7 @@ internal fun DeviceCommandCard(
             DeviceOsKind.LINUX -> add("Linux")
             DeviceOsKind.UNKNOWN -> Unit
         }
+        device.customAlias?.takeIf { it.isNotBlank() }?.let { add("ID $it") }
         when {
             !online -> add(listOfNotNull("离线", offlineTime).joinToString(" "))
             device.discoverySource == DiscoverySourceUi.ACCOUNT_SYNC -> add("账号同步")

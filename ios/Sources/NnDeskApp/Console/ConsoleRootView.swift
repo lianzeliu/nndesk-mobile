@@ -3,7 +3,7 @@
 import NnDeskIOSCore
 import SwiftUI
 
-/// 三栏主控台根视图（顶栏 `2B` 徽标 + `nnDesk` + 口令快连 + 旋转刷新，底栏 `设备 | 远程协助 | 我的`）。
+/// 三栏主控台根视图（顶栏 `NN` 徽标 + `nnDesk` + 口令快连 + 旋转刷新，底栏 `设备 | 远程协助 | 我的`）。
 ///
 /// 设计原因与约束：
 /// - 若后台保活远控会话，顶栏下方紧贴渲染 `ActiveSessionReturnStrip` 供一键秒回桌面。

@@ -266,7 +266,34 @@ impl MobileAccountManager {
             }
             let _ = device.set_wol(Some(wol), now);
         }
-        self.device_repo.save_device(&device).await?;
+        // 同步服务端自定义 ID 到本地记录，设备卡片据此在电脑名下显示 ID。
+        // 本函数只处理账号同步集内的设备，alias 以服务端为准：服务端为空
+        // （ID 已被清除）时本地旧 ID 一并清掉，避免仍显示旧 ID。
+        device.custom_alias = dto
+            .alias
+            .as_deref()
+            .map(str::trim)
+            .filter(|alias| !alias.is_empty())
+            .map(str::to_owned);
+        // 本地 custom_alias 有唯一索引：同一 ID 若还挂在别的本地记录上
+        // （如「其他设备」旧条目），先清掉旧持有者，否则保存撞唯一约束、
+        // 整次同步失败。服务端已确认该 ID 归本设备，旧记录显示应让位。
+        if let Some(alias) = device.custom_alias.clone() {
+            for mut other in self.device_repo.list_devices().await? {
+                if other.endpoint_id != device.endpoint_id
+                    && other
+                        .custom_alias
+                        .as_deref()
+                        .is_some_and(|held| held.eq_ignore_ascii_case(&alias))
+                {
+                    other.custom_alias = None;
+                    self.device_repo.save_device_details(&other).await?;
+                }
+            }
+        }
+        self.device_repo
+            .save_cloud_synced_device_details(&device)
+            .await?;
         Ok(())
     }
 

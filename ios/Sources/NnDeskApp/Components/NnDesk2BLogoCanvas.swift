@@ -2,11 +2,11 @@
 #if canImport(SwiftUI) && canImport(UIKit)
 import SwiftUI
 
-/// `nnDesk` 品牌 `2B` 陶瓷白·苹果蓝 1:1 矢量徽标画布。
+/// `nnDesk` 品牌 `NN` 矢量徽标画布（与桌面版图标一致）。
 ///
 /// 设计原因与约束：
-/// - 严格按桌面端 `resources/icons/nndesk-logo.svg` 的 `128×128` 原始贝塞尔控制点逐项复刻：
-///   陶瓷白超椭圆底 + 8% 透明度细内描边 + 天青承托横条 + 苹果蓝立体几何 `2` + 右上灵动圆点；
+/// - 按桌面端 `resources/icons/nndesk-256.png` 量测几何复刻（128 坐标系）：
+///   陶瓷白超椭圆底 + 8% 透明度细内描边 + 蓝到青渐变双 `N` 圆头描边；
 /// - 严守零裸色值红线，全部渐变端点、描边与投影色均从 `@Environment(\.nnDeskColors)` 读取。
 @MainActor
 public struct NnDesk2BLogoCanvas: View {
@@ -65,78 +65,25 @@ public struct NnDesk2BLogoCanvas: View {
                 )
             }
 
-            context.drawLayer { glyphLayer in
-                glyphLayer.addFilter(
-                    .shadow(
-                        color: colors.logoShadow,
-                        radius: 4.0 * scale,
-                        x: 0,
-                        y: 4.0 * scale
-                    )
-                )
-
-                // 1. 底部天青承托横条
-                var barPath = Path()
-                barPath.move(to: pt(36, 96))
-                barPath.addCurve(to: pt(28, 88), control1: pt(31.6, 96), control2: pt(28, 92.4))
-                barPath.addCurve(to: pt(36, 80), control1: pt(28, 83.6), control2: pt(31.6, 80))
-                barPath.addLine(to: pt(86, 80))
-                barPath.addCurve(to: pt(94, 88), control1: pt(90.4, 80), control2: pt(94, 83.6))
-                barPath.addCurve(to: pt(86, 96), control1: pt(94, 92.4), control2: pt(90.4, 96))
-                barPath.closeSubpath()
-
-                glyphLayer.fill(
-                    barPath,
-                    with: .linearGradient(
-                        Gradient(colors: [colors.logoBarStart, colors.logoBarEnd]),
-                        startPoint: pt(28, 88),
-                        endPoint: pt(94, 88)
-                    )
-                )
-
-                // 2. 主体苹果蓝立体几何 "2"
-                var twoPath = Path()
-                twoPath.move(to: pt(32, 51))
-                twoPath.addCurve(to: pt(57.5, 28), control1: pt(32, 37.2), control2: pt(43.2, 28))
-                twoPath.addCurve(to: pt(81, 48.5), control1: pt(71.5, 28), control2: pt(81, 36.4))
-                twoPath.addCurve(to: pt(61.8, 73.6), control1: pt(81, 58.6), control2: pt(74.5, 65.4))
-                twoPath.addLine(to: pt(46.4, 83.4))
-                twoPath.addCurve(to: pt(33.4, 81.2), control1: pt(41.8, 86.3), control2: pt(36.2, 85.4))
-                twoPath.addCurve(to: pt(35.9, 69.2), control1: pt(30.8, 77.2), control2: pt(31.9, 71.9))
-                twoPath.addLine(to: pt(53.2, 58))
-                twoPath.addCurve(to: pt(64, 45.8), control1: pt(60.8, 53), control2: pt(64, 49.8))
-                twoPath.addCurve(to: pt(54.6, 38.6), control1: pt(64, 41.4), control2: pt(60.2, 38.6))
-                twoPath.addCurve(to: pt(43.8, 46.8), control1: pt(48.8, 38.6), control2: pt(45, 41.8))
-                twoPath.addCurve(to: pt(35.2, 52.4), control1: pt(42.8, 50.8), control2: pt(39, 53.2))
-                twoPath.addCurve(to: pt(32, 51), control1: pt(33.2, 52), control2: pt(32, 51.8))
-                twoPath.closeSubpath()
-
-                glyphLayer.fill(
-                    twoPath,
-                    with: .linearGradient(
-                        Gradient(colors: [colors.logoMainStart, colors.logoMainEnd]),
-                        startPoint: pt(34, 28),
-                        endPoint: pt(80, 86)
-                    )
-                )
-
-                // 3. 右上灵动圆点 (cx=91, cy=37, r=9)
-                let dotRect = CGRect(
-                    x: offsetX + 82.0 * scale,
-                    y: offsetY + 28.0 * scale,
-                    width: 18.0 * scale,
-                    height: 18.0 * scale
-                )
-                let dotPath = Path(ellipseIn: dotRect)
-                glyphLayer.fill(
-                    dotPath,
-                    with: .linearGradient(
-                        Gradient(colors: [colors.logoDotStart, colors.logoDotEnd]),
-                        startPoint: pt(84, 28),
-                        endPoint: pt(98, 46)
-                    )
-                )
-            }
+            // 双 N 圆头描边，水平蓝→青渐变（几何量自桌面版 nndesk-256.png）
+            var nnPath = Path()
+            nnPath.move(to: pt(27.8, 84.5))
+            nnPath.addLine(to: pt(27.8, 43))
+            nnPath.addLine(to: pt(57.5, 84.5))
+            nnPath.addLine(to: pt(57.5, 43))
+            nnPath.move(to: pt(70.5, 84.5))
+            nnPath.addLine(to: pt(70.5, 43))
+            nnPath.addLine(to: pt(100.3, 84.5))
+            nnPath.addLine(to: pt(100.3, 43))
+            context.stroke(
+                nnPath,
+                with: .linearGradient(
+                    Gradient(colors: [colors.logoMainStart, colors.logoMainEnd]),
+                    startPoint: pt(23, 64),
+                    endPoint: pt(105, 64)
+                ),
+                style: StrokeStyle(lineWidth: 9.5 * scale, lineCap: .round, lineJoin: .round)
+            )
         }
         .frame(width: size, height: size)
         .accessibilityLabel("nnDesk 品牌徽标")

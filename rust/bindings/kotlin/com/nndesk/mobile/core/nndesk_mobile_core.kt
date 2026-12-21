@@ -7694,6 +7694,11 @@ data class MobileDeviceItem (
     , 
     var `name`: kotlin.String
     , 
+    /**
+     * 自定义 ID（alias，如 `666`），未设置时为 `None`；卡片据此在电脑名下显示 ID。
+     */
+    var `customAlias`: kotlin.String?
+    , 
     var `endpointId`: kotlin.String
     , 
     var `shortEndpointId`: kotlin.String
@@ -7739,6 +7744,7 @@ public object FfiConverterTypeMobileDeviceItem: FfiConverterRustBuffer<MobileDev
         return MobileDeviceItem(
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterTypeMobileDeviceOs.read(buf),
@@ -7759,6 +7765,7 @@ public object FfiConverterTypeMobileDeviceItem: FfiConverterRustBuffer<MobileDev
     override fun allocationSize(value: MobileDeviceItem) = (
             FfiConverterString.allocationSize(value.`deviceId`) +
             FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalString.allocationSize(value.`customAlias`) +
             FfiConverterString.allocationSize(value.`endpointId`) +
             FfiConverterString.allocationSize(value.`shortEndpointId`) +
             FfiConverterTypeMobileDeviceOs.allocationSize(value.`os`) +
@@ -7778,6 +7785,7 @@ public object FfiConverterTypeMobileDeviceItem: FfiConverterRustBuffer<MobileDev
     override fun write(value: MobileDeviceItem, buf: ByteBuffer) {
             FfiConverterString.write(value.`deviceId`, buf)
             FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalString.write(value.`customAlias`, buf)
             FfiConverterString.write(value.`endpointId`, buf)
             FfiConverterString.write(value.`shortEndpointId`, buf)
             FfiConverterTypeMobileDeviceOs.write(value.`os`, buf)

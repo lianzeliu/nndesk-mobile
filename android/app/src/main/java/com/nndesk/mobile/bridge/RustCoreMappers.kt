@@ -96,6 +96,7 @@ internal object RustCoreMappers {
             deviceId = deviceId,
             endpointId = endpointId,
             name = name,
+            customAlias = customAlias?.trim()?.ifEmpty { null },
             os = os.toUiOs(),
             reachability = when (status) {
                 MobileDeviceStatus.ONLINE -> DeviceReachability.ONLINE

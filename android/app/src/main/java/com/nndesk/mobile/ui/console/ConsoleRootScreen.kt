@@ -268,7 +268,7 @@ fun ConsoleRootScreen(
 }
 
 /**
- * 极简 `56dp` 顶部品牌栏：左侧 `2B` 徽标与 `nnDesk` 品牌名，右侧口令快连与静默旋转刷新。
+ * 极简 `56dp` 顶部品牌栏：左侧 `NN` 徽标与 `nnDesk` 品牌名，右侧口令快连与静默旋转刷新。
  */
 @Composable
 private fun ConsoleTopBar(

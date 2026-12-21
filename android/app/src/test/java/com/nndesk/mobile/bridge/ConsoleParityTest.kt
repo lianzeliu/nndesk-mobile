@@ -111,6 +111,7 @@ class ConsoleParityTest {
         val coreItem = MobileDeviceItem(
             deviceId = "dev-multi-1",
             name = "Office-Workstation",
+            customAlias = "666",
             endpointId = "abcdef1234567890abcdef12",
             shortEndpointId = "abcdef…ef12",
             os = MobileDeviceOs.WINDOWS,
@@ -133,6 +134,7 @@ class ConsoleParityTest {
         assertEquals("192.168.31.18:11204", card.lanAddress)
         assertEquals("https://relay.company.internal/", card.relayUrl)
         assertTrue(card.sameAccountTrusted)
+        assertEquals("666", card.customAlias)
         assertEquals(DiscoverySourceUi.ACCOUNT_SYNC, card.discoverySource)
 
         val connectReq = buildMobileConnectRequest(

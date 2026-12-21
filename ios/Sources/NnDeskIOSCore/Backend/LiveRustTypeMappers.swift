@@ -65,6 +65,7 @@ enum LiveRustTypeMappers {
         DeviceItem(
             deviceId: item.deviceId,
             name: item.name,
+            customAlias: item.customAlias,
             endpointId: item.endpointId,
             shortEndpointId: item.shortEndpointId,
             os: toDeviceOs(item.os),

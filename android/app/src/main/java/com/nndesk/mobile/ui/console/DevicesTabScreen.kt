@@ -142,11 +142,15 @@ private fun DeviceSummaryCard(
 
             Spacer(modifier = Modifier.height(3.dp))
 
-            val metaText = when {
+            val baseMeta = when {
                 active -> "远控会话进行中 · 点击管理或进入"
                 !device.lanAddress.isNullOrBlank() -> formatDeviceAddressLabel(device.lanAddress.orEmpty())
                 else -> device.shortEndpointLabel()
             }
+            // 自定义 ID 放在副标题最前面，电脑名下直接能看到 ID（如「ID 666 · LAN …」）。
+            val metaText = device.customAlias?.takeIf { it.isNotBlank() }
+                ?.let { alias -> if (baseMeta.isBlank()) "ID $alias" else "ID $alias · $baseMeta" }
+                ?: baseMeta
             Text(
                 text = metaText,
                 style = if (active) {

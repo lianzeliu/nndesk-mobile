@@ -108,6 +108,9 @@ pub struct ServerDeviceDto {
     pub os: String,
     #[serde(default)]
     pub role: Option<String>,
+    /// 服务端绑定的自定义 ID（alias），无则为 `None`；旧服务端不返回该字段。
+    #[serde(default)]
+    pub alias: Option<String>,
     #[serde(default)]
     pub favorite: bool,
     #[serde(default)]

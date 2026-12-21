@@ -24,6 +24,8 @@ data class DeviceCardUi(
     val deviceId: String,
     val endpointId: String,
     val name: String,
+    /** 自定义 ID（alias，如 `666`），未设置时为 null；卡片在电脑名下显示。 */
+    val customAlias: String? = null,
     val os: DeviceOsKind = DeviceOsKind.WINDOWS,
     val reachability: DeviceReachability = DeviceReachability.OFFLINE,
     val favorite: Boolean = false,

@@ -10,7 +10,7 @@ import UIKit
 ///
 /// 设计原因与约束：
 /// - 严守门禁红线：其他任何 `.swift` 视图或组件文件严禁出现 `Color(red:...)`、`UIColor(...)` 或 `#colorLiteral`；
-/// - 完整映射 `NnDeskColorTokens` 的全部 60+ 语义属性，并额外提供 `2B` 矢量品牌徽标渐变色、
+/// - 完整映射 `NnDeskColorTokens` 的全部 60+ 语义属性，并额外提供 `NN` 矢量品牌徽标渐变色、
 ///   透明色常量与远端 RGBA32 自定义光标 `CGImage` 转换器。
 public struct NnDeskPalette: Equatable, Sendable {
     public let tokens: NnDeskColorTokens
@@ -79,7 +79,7 @@ public struct NnDeskPalette: Equatable, Sendable {
     public let appTileChat: Color
     public let appTileSystem: Color
 
-    // MARK: - 2B 陶瓷白·苹果蓝品牌矢量徽标专用色（对齐 nndesk-logo.svg）
+    // MARK: - NN 品牌矢量徽标专用色（对齐桌面版 nndesk-256.png）
     public let logoBgTop: Color
     public let logoBgBottom: Color
     public let logoStroke: Color
@@ -165,8 +165,8 @@ public struct NnDeskPalette: Equatable, Sendable {
         self.logoStroke = Self.color(NnDeskRgba(rgb: 0x0F172A, alpha: 0.08))
         self.logoBarStart = Self.color(NnDeskRgba(rgb: 0x60B8FF))
         self.logoBarEnd = Self.color(NnDeskRgba(rgb: 0x93D2FF))
-        self.logoMainStart = Self.color(NnDeskRgba(rgb: 0x1E8BFF))
-        self.logoMainEnd = Self.color(NnDeskRgba(rgb: 0x0056E0))
+        self.logoMainStart = Self.color(NnDeskRgba(rgb: 0x1E5BE6))
+        self.logoMainEnd = Self.color(NnDeskRgba(rgb: 0x00D4FA))
         self.logoDotStart = Self.color(NnDeskRgba(rgb: 0x38BDF8))
         self.logoDotEnd = Self.color(NnDeskRgba(rgb: 0x007AFF))
         self.logoShadow = Self.color(NnDeskRgba(rgb: 0x0052CC, alpha: 0.18))

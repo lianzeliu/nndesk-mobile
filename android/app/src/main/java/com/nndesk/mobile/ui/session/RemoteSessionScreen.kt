@@ -373,7 +373,7 @@ fun RemoteSessionScreen(
                     onRequestHide = { showVirtualMousePad = false },
                 )
 
-                // 第 5 层：2B 陶瓷白·苹果蓝几何徽标 + 延迟微胶囊悬浮球（抽屉打开时自动隐藏）
+                // 第 5 层：NN 品牌徽标 + 延迟微胶囊悬浮球（抽屉打开时自动隐藏）
                 FloatingControlBall(
                     containerWidthPx = fullWidthPx,
                     containerHeightPx = geometry.visibleHeightPx,

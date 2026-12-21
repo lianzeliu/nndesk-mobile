@@ -4647,6 +4647,10 @@ public func FfiConverterTypeMobileCursorSnapshot_lift(_ buf: RustBuffer) throws 
 public struct MobileDeviceItem: Equatable, Hashable {
     public var deviceId: String
     public var name: String
+    /**
+     * 自定义 ID（alias，如 `666`），未设置时为 `None`；卡片据此在电脑名下显示 ID。
+     */
+    public var customAlias: String?
     public var endpointId: String
     public var shortEndpointId: String
     public var os: MobileDeviceOs
@@ -4664,9 +4668,13 @@ public struct MobileDeviceItem: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(deviceId: String, name: String, endpointId: String, shortEndpointId: String, os: MobileDeviceOs, status: MobileDeviceStatus, discoverySource: MobileDiscoverySource, favorite: Bool, lanAddresses: [String], relayUrl: String?, hasWol: Bool, wolMac: String?, wolBroadcast: String?, wolPort: Int32?, sameAccountTrusted: Bool, lastSeenUnixSecs: Int64?) {
+    public init(deviceId: String, name: String, 
+        /**
+         * 自定义 ID（alias，如 `666`），未设置时为 `None`；卡片据此在电脑名下显示 ID。
+         */customAlias: String?, endpointId: String, shortEndpointId: String, os: MobileDeviceOs, status: MobileDeviceStatus, discoverySource: MobileDiscoverySource, favorite: Bool, lanAddresses: [String], relayUrl: String?, hasWol: Bool, wolMac: String?, wolBroadcast: String?, wolPort: Int32?, sameAccountTrusted: Bool, lastSeenUnixSecs: Int64?) {
         self.deviceId = deviceId
         self.name = name
+        self.customAlias = customAlias
         self.endpointId = endpointId
         self.shortEndpointId = shortEndpointId
         self.os = os
@@ -4701,6 +4709,7 @@ public struct FfiConverterTypeMobileDeviceItem: FfiConverterRustBuffer {
             try MobileDeviceItem(
                 deviceId: FfiConverterString.read(from: &buf), 
                 name: FfiConverterString.read(from: &buf), 
+                customAlias: FfiConverterOptionString.read(from: &buf), 
                 endpointId: FfiConverterString.read(from: &buf), 
                 shortEndpointId: FfiConverterString.read(from: &buf), 
                 os: FfiConverterTypeMobileDeviceOs.read(from: &buf), 
@@ -4721,6 +4730,7 @@ public struct FfiConverterTypeMobileDeviceItem: FfiConverterRustBuffer {
     public static func write(_ value: MobileDeviceItem, into buf: inout [UInt8]) {
         FfiConverterString.write(value.deviceId, into: &buf)
         FfiConverterString.write(value.name, into: &buf)
+        FfiConverterOptionString.write(value.customAlias, into: &buf)
         FfiConverterString.write(value.endpointId, into: &buf)
         FfiConverterString.write(value.shortEndpointId, into: &buf)
         FfiConverterTypeMobileDeviceOs.write(value.os, into: &buf)

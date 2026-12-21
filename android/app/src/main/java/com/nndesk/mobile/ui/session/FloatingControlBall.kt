@@ -46,6 +46,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -75,9 +77,9 @@ enum class ControlBallDockEdge {
 }
 
 /**
- * 贴边半透明可吸附悬浮球与微胶囊（`FloatingControlBall`，复用 `nndesk-logo.svg`）：
- * - 内部采用 `Canvas` 1:1 矢量绘制 **2B 陶瓷白底·苹果蓝几何徽标 + 右上角灵动圆点**（观看模式切换为琥珀安全锁）；
- * - 活跃展开态一体化呈现 `[2B 徽标 · ● 4ms]` 信号微胶囊，闲置 `3000ms` 自动收拢为紧凑圆球、降透至 `0.48f` 并轻收 `10.dp`；
+ * 贴边半透明可吸附悬浮球与微胶囊（`FloatingControlBall`，复用桌面版 NN 图标）：
+ * - 内部采用 `Canvas` 1:1 矢量绘制 **NN 品牌徽标**（观看模式切换为琥珀安全锁）；
+ * - 活跃展开态一体化呈现 `[NN 徽标 · ● 4ms]` 信号微胶囊，闲置 `3000ms` 自动收拢为紧凑圆球、降透至 `0.48f` 并轻收 `10.dp`；
  * - 当 `ControlCenterSheet` 或外部工具抽屉打开（[hiddenByOverlay] 为 `true`）时自动平滑隐藏，彻底根除抽屉背景透底重影。
  */
 @Composable
@@ -311,7 +313,7 @@ fun FloatingControlBall(
 }
 
 /**
- * 使用 `Canvas` 1:1 复刻桌面端 `nndesk-logo.svg` 的 **2B 陶瓷白底·苹果蓝几何徽标 + 右上角小圆点**：
+ * 使用 `Canvas` 复刻桌面版 **NN 品牌图标**（几何量自 `nndesk-256.png`，128 坐标系）：
  * 零位图失真，零硬编码色值，全部取自 `NnDeskTheme.colors` 语义令牌。
  */
 @Composable
@@ -347,53 +349,24 @@ internal fun NnDesk2BGeometricBadge(
             style = Stroke(width = (1.8f * s).coerceAtLeast(1f)),
         )
 
-        drawRoundRect(
-            brush = Brush.horizontalGradient(
-                colors = listOf(
-                    colors.osWindows.copy(alpha = 0.56f),
-                    colors.accent.copy(alpha = 0.36f),
-                ),
-                startX = 28f * s,
-                endX = 94f * s,
-            ),
-            topLeft = Offset(28f * s, 80f * s),
-            size = Size(66f * s, 16f * s),
-            cornerRadius = CornerRadius(8f * s, 8f * s),
-        )
-
-        val twoPath = Path().apply {
-            moveTo(32f * s, 51f * s)
-            cubicTo(32f * s, 37.2f * s, 43.2f * s, 28f * s, 57.5f * s, 28f * s)
-            cubicTo(71.5f * s, 28f * s, 81f * s, 36.4f * s, 81f * s, 48.5f * s)
-            cubicTo(81f * s, 58.6f * s, 74.5f * s, 65.4f * s, 61.8f * s, 73.6f * s)
-            lineTo(46.4f * s, 83.4f * s)
-            cubicTo(41.8f * s, 86.3f * s, 36.2f * s, 85.4f * s, 33.4f * s, 81.2f * s)
-            cubicTo(30.8f * s, 77.2f * s, 31.9f * s, 71.9f * s, 35.9f * s, 69.2f * s)
-            lineTo(53.2f * s, 58f * s)
-            cubicTo(60.8f * s, 53f * s, 64f * s, 49.8f * s, 64f * s, 45.8f * s)
-            cubicTo(64f * s, 41.4f * s, 60.2f * s, 38.6f * s, 54.6f * s, 38.6f * s)
-            cubicTo(48.8f * s, 38.6f * s, 45f * s, 41.8f * s, 43.8f * s, 46.8f * s)
-            cubicTo(42.8f * s, 50.8f * s, 39f * s, 53.2f * s, 35.2f * s, 52.4f * s)
-            cubicTo(33.2f * s, 52f * s, 32f * s, 51.8f * s, 32f * s, 51f * s)
-            close()
+        val nnPath = Path().apply {
+            moveTo(27.8f * s, 84.5f * s)
+            lineTo(27.8f * s, 43f * s)
+            lineTo(57.5f * s, 84.5f * s)
+            lineTo(57.5f * s, 43f * s)
+            moveTo(70.5f * s, 84.5f * s)
+            lineTo(70.5f * s, 43f * s)
+            lineTo(100.3f * s, 84.5f * s)
+            lineTo(100.3f * s, 43f * s)
         }
         drawPath(
-            path = twoPath,
-            brush = Brush.linearGradient(
-                colors = listOf(colors.osWindows, colors.accent),
-                start = Offset(34f * s, 28f * s),
-                end = Offset(80f * s, 86f * s),
+            path = nnPath,
+            brush = Brush.horizontalGradient(
+                colors = listOf(colors.accent, colors.osWindows),
+                startX = 23f * s,
+                endX = 105f * s,
             ),
-        )
-
-        drawCircle(
-            brush = Brush.linearGradient(
-                colors = listOf(colors.osWindows, colors.accent),
-                start = Offset(82f * s, 28f * s),
-                end = Offset(100f * s, 46f * s),
-            ),
-            radius = 9.5f * s,
-            center = Offset(91f * s, 37f * s),
+            style = Stroke(width = 9.5f * s, cap = StrokeCap.Round, join = StrokeJoin.Round),
         )
     }
 }

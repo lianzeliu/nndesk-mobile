@@ -122,11 +122,19 @@ public struct DevicesTabView: View {
         if activeSession {
             return "远控会话进行中 · 点击管理或进入"
         }
+        let base: String
         if let firstAddr = device.lanAddresses.first, !firstAddr.isEmpty {
             let prefix = Self.isPrivateOrLocalAddress(firstAddr) ? "LAN" : "直连"
-            return "\(prefix) \(firstAddr)"
+            base = "\(prefix) \(firstAddr)"
+        } else {
+            base = device.shortEndpointId
         }
-        return device.shortEndpointId
+        // 自定义 ID 放在副标题最前面，电脑名下直接能看到 ID（如「ID 666 · LAN …」）。
+        if let alias = device.customAlias?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !alias.isEmpty {
+            return base.isEmpty ? "ID \(alias)" : "ID \(alias) · \(base)"
+        }
+        return base
     }
 
     /// 判断 `host:port`（含 `[ipv6]:port`）是否属于 RFC1918 / 回环 / 链路本地等内网地址。
