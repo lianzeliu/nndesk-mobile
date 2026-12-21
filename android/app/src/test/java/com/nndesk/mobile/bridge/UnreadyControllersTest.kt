@@ -20,7 +20,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockConstruction
 import org.mockito.Mockito.`when`
@@ -75,8 +74,11 @@ class UnreadyControllersTest {
         mockConstruction(RustMobileCoreBackend::class.java) { backend, construction ->
             `when`(backend.state).thenReturn(MutableStateFlow(ConsoleUiState()))
             if (construction.count == 1) {
-                doThrow(IllegalStateException("setup failed")).`when`(backend)
-                    .syncPreferences(org.mockito.ArgumentMatchers.any(MobilePreferencesUi::class.java))
+                // doThrow+any(Class) 在 Kotlin 非空参数上会留下未完成桩，
+                // 污染后续测试（UnfinishedStubbingException）；改 doAnswer+isA。
+                org.mockito.Mockito.doAnswer { throw IllegalStateException("setup failed") }
+                    .`when`(backend)
+                    .syncPreferences(org.mockito.ArgumentMatchers.isA(MobilePreferencesUi::class.java))
             }
         }.use { creations ->
             val bridge = coldBridge()

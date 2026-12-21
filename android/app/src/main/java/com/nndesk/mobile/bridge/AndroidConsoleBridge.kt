@@ -112,7 +112,20 @@ class AndroidConsoleBridge(
             afterReady?.invoke(ready)
             return
         }
-        if (!initializingBackend.compareAndSet(false, true)) return
+        if (!initializingBackend.compareAndSet(false, true)) {
+            // 已有初始化在途时也要把上次失败的错误横幅换成重试提示，
+            // 否则用户点了重试仍看到旧错误（且 bannerIsError 不清）。
+            if (lastInitFailure != null) {
+                _state.update {
+                    it.copy(
+                        bannerMessage = "正在重试初始化远控内核…",
+                        bannerIsError = false,
+                        bannerFromInitialization = true,
+                    )
+                }
+            }
+            return
+        }
         _state.update {
             it.copy(
                 refreshingDevices = true,
