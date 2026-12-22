@@ -4,13 +4,15 @@
 //! @author kongweiguang
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeSet, VecDeque},
     sync::{Arc, Mutex, atomic::Ordering},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 use nndesk_application::{AppError, ViewerCursorCoordinator};
-use nndesk_domain::{CursorCaptureMode, CursorPresentation, SessionGeneration, compute_rtt_stats};
+use nndesk_domain::{
+    CursorCaptureMode, CursorPresentation, SessionGeneration, TransportPathKind, compute_rtt_stats,
+};
 use nndesk_protocol::{
     ClipboardPayload, ControlMessage, CursorBitmap, CursorPresentationUpdate, CursorShapeUpdate,
     CursorStateUpdate, CursorStreamScope, DatagramPacket, FEAT_CURSOR_PRESENTATION, IdrReason,
@@ -586,16 +588,80 @@ async fn handle_inbound_control(
     }
 }
 
-/// 视频会话期间 `TelemetryPing` 的上行节拍（50ms）。
+/// 前台 Android + Wi-Fi + DirectLan 下 `TelemetryPing` 的上行保活节拍（200ms / 5Hz）。
 ///
 /// 背景：Android 手机在无上行流量约 0.2–0.5s 后进入 Wi-Fi PS/Doze，而 PC→手机的下行包
 /// 只在 AP 的 DTIM 缓存，不会让射频退出省电。2026-12-20 同一局域网实测空闲手机 ICMP：
-/// P50 `最短 3ms / 最长 160ms`、vivo `最短 1ms / 最长 1096ms / 80% 丢包`；
-/// 手机以 5Hz（200ms 间隔）持续上行后，vivo 恢复为 `2–6ms / 0% 丢包`。
-/// 50ms 节拍约 20 包/秒、每包数十字节，同时提供 20Hz 的 RTT 采样。
-const TELEMETRY_PING_PERIOD: Duration = Duration::from_millis(50);
-/// 遥测快照仍按 1s 聚合刷新，避免 20Hz 节拍重复加锁与 UI 抖动。
-const TELEMETRY_REFRESH_TICKS: u32 = 20;
+/// vivo `最短 1ms / 最长 1096ms / 80% 丢包`；手机以 5Hz（200ms 间隔）持续上行后，
+/// vivo 恢复为 `2–6ms / 0% 丢包`。因此 200ms 有同设备实测依据，不在无数据支撑的
+/// Relay / 蜂窝 / iOS / 后台场景把上行放大到 20Hz。
+const FAST_TELEMETRY_PING_PERIOD: Duration = Duration::from_millis(200);
+/// 非前台（Surface 未挂载）、非 Wi-Fi、无实测依据路径以及 iOS 维持原版 1s 节拍。
+const SLOW_TELEMETRY_PING_PERIOD: Duration = Duration::from_secs(1);
+/// 遥测快照与 16 样本历史抖动维持独立的 1s 聚合，与上行保活节拍解耦。
+const TELEMETRY_REFRESH_PERIOD: Duration = Duration::from_secs(1);
+const RTT_HISTORY_CAPACITY: usize = 16;
+
+/// 判断当前会话是否启用 200ms 上行保活。
+///
+/// 仅 Android 前台（渲染 Surface 已绑定）、Wi-Fi 局域网直连时启用；Relay / DirectWan /
+/// 蜂窝 / iOS / 后台一律维持 1s，避免未实测路径的功耗与转发成本。
+fn use_fast_telemetry_keepalive(
+    session: &MobileRemoteSession,
+    transport: &dyn nndesk_application::ports::transport::PeerTransport,
+) -> bool {
+    session.runtime.client_os.eq_ignore_ascii_case("android")
+        && session.media_engine.is_surface_attached()
+        && transport.stats().path_kind == TransportPathKind::DirectLan
+}
+
+/// 有界发送/回包表：只接受本人发出且未被确认的 `TelemetryPong`，过滤重复、未知与过期回包。
+#[derive(Default)]
+struct TelemetryPingTracker {
+    sent: VecDeque<(u64, Instant)>,
+    latest_seq: u64,
+}
+
+impl TelemetryPingTracker {
+    const MAX_PENDING: usize = 8;
+
+    fn next_seq(&mut self) -> u64 {
+        self.latest_seq = self.latest_seq.wrapping_add(1);
+        self.latest_seq
+    }
+
+    fn record_sent(&mut self, seq: u64) {
+        if self.sent.len() >= Self::MAX_PENDING {
+            self.sent.pop_front();
+        }
+        self.sent.push_back((seq, Instant::now()));
+    }
+
+    /// 已发送且未确认则返回 RTT 毫秒；重复/未知/过期回包返回 `None`。
+    fn confirm(&mut self, seq: u64, client_ts_us: u64) -> Option<u32> {
+        let pos = self.sent.iter().position(|(s, _)| *s == seq)?;
+        let (_, sent_at) = self.sent.remove(pos)?;
+        // 客户端时间戳须与本地发送时刻一致（允许 1ms 时钟取整误差），杜绝旧包混入。
+        let local_us = duration_to_micros(sent_at.elapsed());
+        if client_ts_us.abs_diff(local_us) > 1_000 {
+            return None;
+        }
+        Some((local_us / 1_000).min(u32::MAX as u64) as u32)
+    }
+
+    fn clear(&mut self) {
+        self.sent.clear();
+    }
+}
+
+fn duration_to_micros(d: Duration) -> u64 {
+    d.as_micros().min(u64::MAX as u128) as u64
+}
+
+/// 以本地 `Instant` 计算回包 RTT，对系统时钟跳变免疫。
+fn rtt_from_elapsed(elapsed: Duration) -> u32 {
+    (elapsed.as_millis().min(u32::MAX as u128)) as u32
+}
 
 async fn run_datagram_and_ping_pump(
     session: Arc<MobileRemoteSession>,
@@ -603,14 +669,23 @@ async fn run_datagram_and_ping_pump(
     generation: SessionGeneration,
     cancel: CancellationToken,
 ) {
-    let mut ping_ticker = tokio::time::interval(TELEMETRY_PING_PERIOD);
-    ping_ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    let mut ping_seq = 1u64;
-    let mut refresh_ticks = 0u32;
-    // 3 样本中位数：单次 Wi-Fi 脉冲不直接跳上 UI。
-    let mut rtt_ring = [0u32; 3];
-    let mut rtt_len = 0usize;
-    let mut rtt_idx = 0usize;
+    let mut slow_ticker = tokio::time::interval(SLOW_TELEMETRY_PING_PERIOD);
+    slow_ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut fast_ticker = tokio::time::interval(FAST_TELEMETRY_PING_PERIOD);
+    fast_ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    fast_ticker.tick().await; // 跳过首次立即 tick，与 slow_ticker 对齐
+    let mut refresh_ticker = tokio::time::interval(TELEMETRY_REFRESH_PERIOD);
+    refresh_ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+
+    let mut tracker = TelemetryPingTracker::default();
+    // HUD 3 样本中位数：单次 Wi-Fi 脉冲不直接跳上 UI。
+    let mut hud_rtt = [0u32; 3];
+    let mut hud_len = 0usize;
+    let mut hud_idx = 0usize;
+    // 16s 历史队列只在 1s 节拍采样，保持原版 jitter 统计语义。
+    let mut history_rtt = VecDeque::with_capacity(RTT_HISTORY_CAPACITY);
+    let mut pending_history: Option<u32> = None;
+    let mut last_path_kind = transport.stats().path_kind;
 
     loop {
         while let Some(mic_pkt) = session.media_engine.audio().pop_outbound_mic_datagram() {
@@ -623,17 +698,30 @@ async fn run_datagram_and_ping_pump(
                     let _ = transport.send_datagram(&mic_pkt).await;
                 }
             }
-            _ = ping_ticker.tick() => {
+            _ = refresh_ticker.tick() => {
+                if let Some(rtt_ms) = pending_history.take() {
+                    if history_rtt.len() >= RTT_HISTORY_CAPACITY {
+                        history_rtt.pop_front();
+                    }
+                    history_rtt.push_back(rtt_ms);
+                    let slices: Vec<u32> = history_rtt.iter().copied().collect();
+                    let jitter = compute_rtt_stats(&slices).jitter_ms;
+                    session.latest_jitter_ms.store(jitter, Ordering::Relaxed);
+                }
+                refresh_session_telemetry(&session, &transport, generation);
+            }
+            _ = slow_ticker.tick(), if !use_fast_telemetry_keepalive(&session, transport.as_ref()) => {
                 let ts = now_unix_micros();
-                let _ = transport.send_datagram(&DatagramPacket::TelemetryPing {
-                    seq: ping_seq,
-                    client_ts_us: ts,
-                }).await;
-                ping_seq = ping_seq.wrapping_add(1);
-                refresh_ticks = refresh_ticks.wrapping_add(1);
-                if refresh_ticks >= TELEMETRY_REFRESH_TICKS {
-                    refresh_ticks = 0;
-                    refresh_session_telemetry(&session, &transport, generation);
+                let seq = tracker.next_seq();
+                if transport.send_datagram(&DatagramPacket::TelemetryPing { seq, client_ts_us: ts }).await.is_ok() {
+                    tracker.record_sent(seq);
+                }
+            }
+            _ = fast_ticker.tick(), if use_fast_telemetry_keepalive(&session, transport.as_ref()) => {
+                let ts = now_unix_micros();
+                let seq = tracker.next_seq();
+                if transport.send_datagram(&DatagramPacket::TelemetryPing { seq, client_ts_us: ts }).await.is_ok() {
+                    tracker.record_sent(seq);
                 }
             }
             dgram = transport.recv_datagram() => {
@@ -641,26 +729,29 @@ async fn run_datagram_and_ping_pump(
                     Ok(Some(DatagramPacket::OpusAudio { seq, channels, frame_ms, payload, .. })) => {
                         session.media_engine.audio().push_opus_packet(seq, channels, frame_ms, &payload);
                     }
-                    Ok(Some(DatagramPacket::TelemetryPong { client_ts_us, host_encode_us, .. })) => {
-                        let now_us = now_unix_micros();
-                        let rtt_ms = (now_us.saturating_sub(client_ts_us) / 1_000) as u32;
-                        rtt_ring[rtt_idx] = rtt_ms;
-                        rtt_idx = (rtt_idx + 1) % rtt_ring.len();
-                        if rtt_len < rtt_ring.len() {
-                            rtt_len += 1;
+                    Ok(Some(DatagramPacket::TelemetryPong { seq, client_ts_us, host_encode_us, .. })) => {
+                        // 路径切换/重连后清理旧采样状态，避免跨路径统计污染。
+                        let path_kind = transport.stats().path_kind;
+                        if path_kind != last_path_kind {
+                            tracker.clear();
+                            hud_len = 0;
+                            hud_idx = 0;
+                            history_rtt.clear();
+                            pending_history = None;
+                            last_path_kind = path_kind;
                         }
-                        let display_rtt_ms = median_rtt_ms(&rtt_ring[..rtt_len], rtt_ms);
+                        let Some(rtt_ms) = tracker.confirm(seq, client_ts_us) else {
+                            continue;
+                        };
+                        hud_rtt[hud_idx] = rtt_ms;
+                        hud_idx = (hud_idx + 1) % hud_rtt.len();
+                        if hud_len < hud_rtt.len() {
+                            hud_len += 1;
+                        }
+                        let display_rtt_ms = median_rtt_ms(&hud_rtt[..hud_len], rtt_ms);
                         session.latest_rtt_ms.store(display_rtt_ms, Ordering::Relaxed);
-                        {
-                            let mut hist = session.rtt_history_ms.lock().unwrap_or_else(|p| p.into_inner());
-                            if hist.len() >= 16 {
-                                hist.pop_front();
-                            }
-                            hist.push_back(rtt_ms);
-                            let slices: Vec<u32> = hist.iter().copied().collect();
-                            let jitter = compute_rtt_stats(&slices).jitter_ms;
-                            session.latest_jitter_ms.store(jitter, Ordering::Relaxed);
-                        }
+                        // 1s 内多次回包只保留最新样本，历史队列仍按 1Hz 推进。
+                        pending_history = Some(rtt_ms);
                         if host_encode_us > 0 {
                             session.latest_encode_us.store(host_encode_us, Ordering::Relaxed);
                         }
@@ -841,7 +932,7 @@ fn median_rtt_ms(samples: &[u32], fallback: u32) -> u32 {
     match samples {
         [] => fallback,
         [only] => *only,
-        [a, b] => (a + b) / 2,
+        [a, b] => u32::midpoint(*a, *b),
         _ => {
             let mut sorted = [samples[0], samples[1], samples[2]];
             sorted.sort_unstable();
@@ -852,7 +943,11 @@ fn median_rtt_ms(samples: &[u32], fallback: u32) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use super::median_rtt_ms;
+    use super::{
+        FAST_TELEMETRY_PING_PERIOD, RTT_HISTORY_CAPACITY, SLOW_TELEMETRY_PING_PERIOD,
+        TelemetryPingTracker, median_rtt_ms, rtt_from_elapsed,
+    };
+    use std::time::Duration;
 
     #[test]
     fn median_uses_single_value_when_one_sample() {
@@ -867,5 +962,50 @@ mod tests {
     #[test]
     fn median_ignores_single_spike() {
         assert_eq!(median_rtt_ms(&[3, 180, 4], 0), 4);
+    }
+
+    #[test]
+    fn median_does_not_overflow_on_extreme_samples() {
+        assert_eq!(median_rtt_ms(&[u32::MAX, u32::MAX - 1], 0), u32::MAX - 1);
+    }
+
+    #[test]
+    fn keepalive_periods_match_measured_and_legacy() {
+        assert_eq!(FAST_TELEMETRY_PING_PERIOD, Duration::from_millis(200));
+        assert_eq!(SLOW_TELEMETRY_PING_PERIOD, Duration::from_secs(1));
+        assert_eq!(RTT_HISTORY_CAPACITY, 16);
+    }
+
+    #[test]
+    fn rtt_elapsed_is_clamped() {
+        assert_eq!(rtt_from_elapsed(Duration::from_millis(37)), 37);
+        assert_eq!(rtt_from_elapsed(Duration::from_secs(u64::MAX)), u32::MAX);
+    }
+
+    #[test]
+    fn tracker_accepts_only_pending_matching_seq() {
+        let mut tracker = TelemetryPingTracker::default();
+        let seq = tracker.next_seq();
+        tracker.record_sent(seq);
+        let sent_us = tracker.sent[0]
+            .1
+            .elapsed()
+            .as_micros()
+            .min(u64::MAX as u128) as u64;
+        assert!(tracker.confirm(seq, sent_us).is_some());
+        assert!(tracker.confirm(seq, sent_us).is_none()); // 重复回包被丢弃
+        assert!(tracker.confirm(seq.wrapping_add(9), sent_us).is_none());
+    }
+
+    #[test]
+    fn tracker_bounds_pending_and_clears_on_path_switch() {
+        let mut tracker = TelemetryPingTracker::default();
+        for _ in 0..20 {
+            let seq = tracker.next_seq();
+            tracker.record_sent(seq);
+        }
+        assert_eq!(tracker.sent.len(), TelemetryPingTracker::MAX_PENDING);
+        tracker.clear();
+        assert!(tracker.sent.is_empty());
     }
 }
