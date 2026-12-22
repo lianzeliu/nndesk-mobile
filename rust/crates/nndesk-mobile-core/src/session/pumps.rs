@@ -518,6 +518,7 @@ async fn handle_inbound_control(
             hw_encode,
             capture_backend,
         } => {
+            transport.configure_p2p_upgrade(feature_bits);
             let first_time = session.rpc_hub.remote_capabilities_ext().is_none();
             let ext = PeerCapabilitiesExtInfo {
                 feature_bits,

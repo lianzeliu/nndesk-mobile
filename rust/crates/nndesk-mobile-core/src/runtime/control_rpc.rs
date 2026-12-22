@@ -13,14 +13,16 @@ use std::{
 };
 
 use nndesk_protocol::{
-    FEAT_CURSOR_PRESENTATION, FEAT_MOBILE_VIEWPORT_FIT, PeerCapabilitiesExtInfo,
+    FEAT_CURSOR_PRESENTATION, FEAT_MOBILE_VIEWPORT_FIT, FEAT_OOB_P2P_UPGRADE, FEAT_TRAVERSAL_V2,
+    PeerCapabilitiesExtInfo,
 };
 use tokio::sync::Notify;
 
 /// 返回移动端主控节点对外宣告的扩展能力集合（仅连接必需的视口自适应与光标呈现）。
 pub fn mobile_viewer_capabilities_ext() -> PeerCapabilitiesExtInfo {
     PeerCapabilitiesExtInfo {
-        feature_bits: FEAT_MOBILE_VIEWPORT_FIT | FEAT_CURSOR_PRESENTATION,
+        feature_bits: FEAT_MOBILE_VIEWPORT_FIT | FEAT_CURSOR_PRESENTATION | FEAT_OOB_P2P_UPGRADE
+            | FEAT_TRAVERSAL_V2,
         hw_encode: false,
         capture_backend: String::new(),
     }

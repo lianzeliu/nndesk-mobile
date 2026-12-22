@@ -112,6 +112,7 @@ pub(crate) fn spawn_lightweight_control_pump(
                             hw_encode,
                             capture_backend,
                         })) => {
+                            transport.configure_p2p_upgrade(feature_bits);
                             let ext = PeerCapabilitiesExtInfo {
                                 feature_bits,
                                 hw_encode,
