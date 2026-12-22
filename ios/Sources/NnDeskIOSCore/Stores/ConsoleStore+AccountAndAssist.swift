@@ -184,10 +184,15 @@ extension ConsoleStore {
     public func updateSettings(_ mutate: (inout AppPreferences) -> Void) {
         var draft = settings
         mutate(&draft)
-        if let backend, let saved = try? backend.saveSettings(draft) {
-            settings = saved
-        } else {
+        guard let backend else {
             settings = draft
+            return
+        }
+        do {
+            settings = try backend.saveSettings(draft)
+        } catch {
+            // 保存失败不应用草稿，避免界面与落盘不一致；明确提示。
+            onToast?("设置保存失败：\(LiveRustTypeMappers.describeError(error))", .error)
         }
     }
 

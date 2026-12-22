@@ -51,7 +51,10 @@ struct ControlCenterSectionsView: View {
 
     private var displayManagementSection: some View {
         let caps = store.snapshot.capabilities
-        let canAddVirtual = caps.supportsVirtualDisplay && store.snapshot.displays.count < 5
+        let canMutate = store.snapshot.grantedFullControl
+            && store.snapshot.interactionMode != .viewOnly
+        let canAddVirtual = caps.supportsVirtualDisplay && canMutate
+            && store.snapshot.displays.count < 5
         let addShape = RoundedRectangle(cornerRadius: CGFloat(metrics.radiusCtrl), style: .continuous)
 
         return VStack(alignment: .leading, spacing: 8) {
@@ -90,7 +93,9 @@ struct ControlCenterSectionsView: View {
                 title: "自适应手机屏幕比例",
                 subtitle: "自动创建匹配当前设备长宽比的无黑边虚拟桌面",
                 isOn: store.snapshot.adaptiveDisplayEnabled,
+                // 开启须可操控；已开启时观看模式下也必须能关掉。
                 isEnabled: caps.supportsVirtualDisplay
+                    && (canMutate || store.snapshot.adaptiveDisplayEnabled)
             ) { wantEnable in
                 // 按容器实际方向传像素宽高：竖屏就传竖屏，绝不能用 max/min 把长边塞进宽度强制横屏，
                 // 也不能用 1280/720 下限单独钳宽高扭曲长宽比；等比钳制与 8 对齐由

@@ -75,10 +75,7 @@ impl MobileCoreRuntime {
         let identity_store = NodeIdentityStore::new(vault.clone());
         let settings_store = Arc::new(TomlSettingsStore::from_layout(&layout));
         let device_repo = Arc::new(SqliteDeviceRepository::open(layout.devices_db_path())?);
-        let directory = Arc::new(DeviceDirectoryService::new(
-            device_repo.clone(),
-            None,
-        ));
+        let directory = Arc::new(DeviceDirectoryService::new(device_repo.clone(), None));
         let recent_peers = Arc::new(RecentPeersStore::open(layout.root()));
         let extra_prefs = MobileExtraPrefs::load(layout.root());
 
@@ -125,7 +122,6 @@ impl MobileCoreRuntime {
             Ok::<_, MobileError>((settings, hub, acct))
         })?;
 
-
         let runtime = Arc::new(Self {
             tokio_rt: Arc::clone(&tokio_rt),
             layout,
@@ -141,6 +137,7 @@ impl MobileCoreRuntime {
             account: Arc::clone(&account),
             lightweight_pool: Arc::new(LightweightTransportPool::new()),
             active_sessions: Mutex::new(BTreeMap::new()),
+            network_rebind_state: std::sync::atomic::AtomicU8::new(0),
         });
 
         let bg_rt = Arc::clone(&runtime);
@@ -154,8 +151,7 @@ impl MobileCoreRuntime {
                     .sync_devices_internal(&dev_name, &local_addr)
                     .await
                     .is_ok()
-                {
-                }
+                {}
             }
         });
 

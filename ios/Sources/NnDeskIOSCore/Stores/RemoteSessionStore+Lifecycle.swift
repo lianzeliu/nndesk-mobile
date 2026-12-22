@@ -132,11 +132,14 @@ extension RemoteSessionStore {
         case "MobileViewportFit":
             if let nonEmptyDetail {
                 onToast?(nonEmptyDetail, accepted ? .info : .warning)
+            } else if !accepted {
+                onToast?("单窗就地自适应未生效，被控端未给出原因", .warning)
             }
 
         default:
-            if !accepted, let nonEmptyDetail {
-                onToast?(nonEmptyDetail, .warning)
+            // 含 Ctrl+Alt+Del 等系统指令：拒绝且无 detail 时也不能静默。
+            if !accepted {
+                onToast?(nonEmptyDetail ?? "远端操作失败，被控端未给出原因", .warning)
             }
         }
     }

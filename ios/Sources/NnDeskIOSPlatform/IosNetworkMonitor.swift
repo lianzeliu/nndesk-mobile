@@ -15,6 +15,7 @@ public final class IosNetworkPathObserver: NetworkPathObserverProtocol, @uncheck
     private let lock = NSLock()
     private var hasReceivedInitialSnapshot: Bool = false
     private var lastSignature: String = ""
+    private var pendingDispatch: DispatchWorkItem?
 
     #if canImport(Network)
     private var monitor: NWPathMonitor?
@@ -47,7 +48,13 @@ public final class IosNetworkPathObserver: NetworkPathObserverProtocol, @uncheck
             self.lock.unlock()
 
             if shouldFire {
-                onPathChanged()
+                // 防抖合并：切网连发多次 path 更新只通知内核一轮。
+                self.lock.lock()
+                self.pendingDispatch?.cancel()
+                let work = DispatchWorkItem { onPathChanged() }
+                self.pendingDispatch = work
+                self.lock.unlock()
+                self.queue.asyncAfter(deadline: .now() + 0.8, execute: work)
             }
         }
         lock.lock()
@@ -59,6 +66,10 @@ public final class IosNetworkPathObserver: NetworkPathObserverProtocol, @uncheck
     }
 
     public func stopObserving() {
+        lock.lock()
+        pendingDispatch?.cancel()
+        pendingDispatch = nil
+        lock.unlock()
         #if canImport(Network)
         lock.lock()
         let active = monitor
@@ -84,7 +95,7 @@ public final class IosNetworkPathObserver: NetworkPathObserverProtocol, @uncheck
         // 「没变化」而不重绑，旧 UDP 套接字绑在旧地址上连不上同内网机器。
         // 签名必须带网关与本机地址，地址一变就触发核心重绑。
         let gateways = path.gateways.map { "\($0)" }.joined(separator: ",")
-        return "\(statusText):\(interfaces):gw=\(gateways):addrs=\(localAddressSignature()):exp=\(path.isExpensive)"
+        return "\(statusText):\(interfaces):gw=\(gateways):addrs=\(localAddressSignature())"
     }
 
     /// 枚举本机非回环接口地址（IPv4/IPv6）拼签名，DHCP 换址即可被发现。
@@ -98,13 +109,13 @@ public final class IosNetworkPathObserver: NetworkPathObserverProtocol, @uncheck
             defer { cursor = entry.pointee.ifa_next }
             guard let addr = entry.pointee.ifa_addr else { continue }
             let family = addr.pointee.sa_family
-            guard family == sa_family_t(AF_INET) || family == sa_family_t(AF_INET6) else { continue }
+            // 只取 IPv4 主地址：IPv6 临时地址轮换频繁，进签名会误触发重绑；
+            // isExpensive 同理易变，已从签名移除，保留网关/主地址。
+            guard family == sa_family_t(AF_INET) else { continue }
             let flags = Int32(entry.pointee.ifa_flags)
             guard flags & IFF_UP != 0, flags & IFF_LOOPBACK == 0 else { continue }
             var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-            let len = socklen_t(family == sa_family_t(AF_INET)
-                ? MemoryLayout<sockaddr_in>.size
-                : MemoryLayout<sockaddr_in6>.size)
+            let len = socklen_t(MemoryLayout<sockaddr_in>.size)
             guard getnameinfo(addr, len, &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0
             else { continue }
             let name = String(cString: entry.pointee.ifa_name)

@@ -13,9 +13,7 @@ use nndesk_application::{
     AppError, ViewerCursorCoordinator,
     ports::transport::{PeerConnectionStats, PeerPathIdentity, PeerTransport},
 };
-use nndesk_domain::{
-    CursorCaptureMode, CursorPresentation, SessionGeneration, TransportPathKind,
-};
+use nndesk_domain::{CursorCaptureMode, CursorPresentation, SessionGeneration, TransportPathKind};
 use nndesk_protocol::{
     ClipboardPayload, ControlMessage, CursorBitmap, CursorPresentationUpdate, CursorShapeUpdate,
     CursorStateUpdate, CursorStreamScope, DatagramPacket, FEAT_CURSOR_PRESENTATION, IdrReason,
@@ -555,16 +553,26 @@ async fn handle_inbound_control(
             user_overridden,
             detail,
         } => {
-            session.on_mobile_viewport_fit_ack(active, user_overridden, detail.clone());
-            // 用户主动关闭自适应或一键还原全部窗口时，被控端返回 `active=false, user_overridden=false`，
-            // 属于正常成功回执，不应伪装为失败告警弹红框。
-            let fit_enabled = session
+            // 先抓开启态再吸收 ack：拒绝回滚会把 enabled 清掉，事后读会误判成功。
+            let was_enabled = session
                 .mirror
                 .lock()
                 .unwrap_or_else(|p| p.into_inner())
                 .window_fit
                 .enabled;
-            let accepted = !user_overridden && (active || !fit_enabled);
+            session.on_mobile_viewport_fit_ack(active, user_overridden, detail.clone());
+            // 用户主动关闭/还原时 `active=false` 是正常成功回执，不弹失败告警；
+            // 开启被拒（was_enabled && !active）则回滚已发生，必须提示。
+            let accepted = !user_overridden && (active || !was_enabled);
+            let detail = detail.filter(|d| !d.trim().is_empty()).or_else(|| {
+                session
+                    .mirror
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .window_fit
+                    .detail
+                    .clone()
+            });
             session.listener.on_system_control_ack(
                 "MobileViewportFit".to_owned(),
                 accepted,
@@ -997,7 +1005,17 @@ async fn run_datagram_and_ping_pump_core(
             dgram = transport.recv_datagram() => {
                 match dgram {
                     Ok(Some(DatagramPacket::OpusAudio { seq, channels, frame_ms, payload, .. })) => {
-                        audio.push_opus_packet(seq, channels, frame_ms, &payload);
+                        // 与 Pong 分支同门禁：旧代次泵的迟到音频不得污染新会话播放管线。
+                        if cancel.is_cancelled() {
+                            break;
+                        }
+                        if telemetry_rtt
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner())
+                            .is_current_generation(generation)
+                        {
+                            audio.push_opus_packet(seq, channels, frame_ms, &payload);
+                        }
                     }
                     Ok(Some(DatagramPacket::TelemetryPong { seq, client_ts_us, host_encode_us, .. })) => {
                         if cancel.is_cancelled() {
@@ -1230,9 +1248,8 @@ mod tests {
             BulkStream, IncomingVideoFrame, PeerConnectionStats, PeerPathIdentity, PeerTransport,
         },
     };
-    use nndesk_domain::{
-        EndpointIdentity, SessionGeneration, TransportPathKind, compute_rtt_stats,
-    };
+    use nndesk_domain::compute_rtt_stats;
+    use nndesk_domain::{EndpointIdentity, SessionGeneration, TransportPathKind};
     use nndesk_protocol::{DatagramPacket, VideoFrameHeader};
     use std::{
         sync::{
@@ -1701,12 +1718,11 @@ mod tests {
             assert_eq!(guard.snapshot_rtt(g1, p1), (0, 0));
             assert!(guard.history_vec(g1, p1).is_empty());
 
-            // G1 迟到恢复后全部写入/同步/清空/重新接管均必须被拒绝。
+            // G1 迟到恢复后全部写入/同步/重新接管均必须被拒绝。
             assert!(!guard.claim_generation(g1));
             assert_eq!(guard.sync_path(g1, p1), PathSyncOutcome::StaleGeneration);
             assert!(!guard.set_latest_rtt(g1, p1, 999));
             assert!(!guard.record_history_sample(g1, p1, 999));
-            assert!(!guard.clear_for_generation(g1));
 
             // G2 写入不受影响；同代次重复接管保持幂等且不清空已采样本。
             assert!(guard.set_latest_rtt(g2, p1, 4));

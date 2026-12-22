@@ -7,9 +7,7 @@ use nndesk_application::ports::{
     storage::{DeviceRepository, SecretVault},
     transport::PeerAddress,
 };
-use nndesk_domain::{
-    Device, DeviceDiscoverySource, DeviceOs, DeviceStatus, EndpointIdentity,
-};
+use nndesk_domain::{Device, DeviceDiscoverySource, DeviceOs, DeviceStatus, EndpointIdentity};
 
 use super::{MOBILE_ACCOUNT_VAULT_KEY, MobileAccountManager, StoredMobileAccount};
 use crate::{
@@ -79,8 +77,6 @@ impl MobileAccountManager {
         }
 
         let legacy_mode = outcome == ControllerRegisterOutcome::LegacyServerFallback;
-        if legacy_mode {
-        }
 
         let now_secs = Utc::now().timestamp();
         let synced_count = synced_hosts.len();
@@ -124,8 +120,7 @@ impl MobileAccountManager {
                 .vault
                 .store_secret(MOBILE_ACCOUNT_VAULT_KEY, &encoded)
                 .await
-        {
-        }
+        {}
         Ok(())
     }
 
@@ -316,8 +311,7 @@ impl MobileAccountManager {
                 .vault
                 .store_secret(MOBILE_ACCOUNT_VAULT_KEY, &encoded)
                 .await
-        {
-        }
+        {}
     }
 
     pub(super) fn client_for_current_certs(&self) -> MobileServerClient {

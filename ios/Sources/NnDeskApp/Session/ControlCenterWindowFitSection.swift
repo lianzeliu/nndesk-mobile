@@ -59,7 +59,9 @@ struct ControlCenterWindowFitSection: View {
                 title: "单窗就地自适应",
                 subtitle: windowFitSubtitle,
                 isOn: hostSupportsViewportFit && store.snapshot.mobileWindowFitEnabled,
-                isEnabled: canControlWindow
+                // 已开启时观看模式下也必须能关掉；未开启则禁止开启。
+                isEnabled: hostSupportsViewportFit
+                    && (canControlWindow || store.snapshot.mobileWindowFitEnabled)
             ) { wantEnable in
                 applyWindowFit(enabled: wantEnable)
             }
@@ -215,7 +217,8 @@ struct ControlCenterWindowFitSection: View {
             .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .disabled(!canControlWindow)
+        // 还原是关闭动作：观看模式下也放行（按钮仅在有待还原项时出现）。
+        .disabled(!hostSupportsViewportFit)
     }
 }
 #endif

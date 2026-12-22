@@ -35,7 +35,7 @@ use crate::{
     },
     types::{
         MobileConnectRequest, MobileDeviceOs, MobileInteractionMode, MobileMouseButton,
-        MobilePowerAction, MobileQualityPreset, MobileSessionListener, alternate_auth_kind,
+        MobilePowerAction, MobileQualityPreset, MobileSessionListener, alternate_auth_kind_once,
         resolve_auth_wire_credential,
     },
 };
@@ -123,6 +123,7 @@ impl MobileRemoteSession {
         caps.max_fps = req.max_screen_fps.clamp(30, 120) as u16;
 
         let mut auth_kind = req.auth_kind;
+        let mut tried_alternate = false;
         let (orchestrator, viewer_req, snap) = loop {
             let viewer_req = ViewerConnectRequest {
                 target: target.clone(),
@@ -149,7 +150,8 @@ impl MobileRemoteSession {
                     // 6 位纯数字凭据可能是临时 PIN 也可能是无人值守密码，UI 启发式
                     // 判定可能误判；鉴权失败时换另一种类型自动重试一次。
                     let mobile_err = MobileError::from(err);
-                    match alternate_auth_kind(auth_kind, &req.credential) {
+                    match alternate_auth_kind_once(auth_kind, &req.credential, &mut tried_alternate)
+                    {
                         Some(alt) if matches!(mobile_err, MobileError::AuthFailed { .. }) => {
                             auth_kind = alt;
                         }

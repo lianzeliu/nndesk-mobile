@@ -37,23 +37,61 @@ impl MobileCoreRuntime {
 
     /// 后台执行 Wi-Fi ↔ 5G 切网端点重绑与活跃远控会话平滑重连。
     pub(crate) fn handle_network_changed_bg(self: Arc<Self>) {
+        use std::sync::atomic::Ordering;
+        // 合并突发回调（切网时系统常连发多次）：0=空闲 1=已排期/执行中
+        // 2=执行中又有新变化。已排期时只置 2，当前轮结束后补跑一轮。
+        loop {
+            match self.network_rebind_state.load(Ordering::Acquire) {
+                0 => {
+                    if self
+                        .network_rebind_state
+                        .compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire)
+                        .is_ok()
+                    {
+                        break;
+                    }
+                }
+                _ => {
+                    self.network_rebind_state.store(2, Ordering::Release);
+                    return;
+                }
+            }
+        }
         let rt_clone = Arc::clone(&self);
         self.tokio_rt.spawn(async move {
-            rt_clone.lightweight_pool.clear_all().await;
-            let (policy, hint) = rt_clone.effective_relay_policy_and_hint();
-            let _ = rt_clone.transport_hub.force_rebind(policy, hint).await;
-            // 重绑后本机直连地址已变：已登录则立即同步一次，把新地址上报
-            // 服务端并刷新主机列表，否则对端仍按旧地址找本机。
-            if rt_clone.account.snapshot().signed_in {
-                let dev_name = rt_clone.current_device_name();
-                let local_addr = rt_clone.transport_hub.local_peer_address();
-                let _ = rt_clone
-                    .account
-                    .sync_devices_internal(&dev_name, &local_addr)
-                    .await;
-            }
-            for sess in rt_clone.live_sessions() {
-                let _ = sess.trigger_network_reconnect().await;
+            loop {
+                // 防抖：等突发回调收敛后再重绑，避免绑到中间态地址。
+                tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+                rt_clone.lightweight_pool.clear_all().await;
+                let (policy, hint) = rt_clone.effective_relay_policy_and_hint();
+                let _ = rt_clone.transport_hub.force_rebind(policy, hint).await;
+                // 重绑后本机直连地址已变：已登录则立即同步一次，把新地址上报
+                // 服务端并刷新主机列表，否则对端仍按旧地址找本机。
+                if rt_clone.account.snapshot().signed_in {
+                    let dev_name = rt_clone.current_device_name();
+                    let local_addr = rt_clone.transport_hub.local_peer_address();
+                    let _ = rt_clone
+                        .account
+                        .sync_devices_internal(&dev_name, &local_addr)
+                        .await;
+                }
+                for sess in rt_clone.live_sessions() {
+                    let _ = sess.trigger_network_reconnect().await;
+                }
+                // 轮内无新变化才收工；有则降回 1 再跑一轮。
+                if rt_clone
+                    .network_rebind_state
+                    .compare_exchange(1, 0, Ordering::AcqRel, Ordering::Acquire)
+                    .is_ok()
+                {
+                    break;
+                }
+                let _ = rt_clone.network_rebind_state.compare_exchange(
+                    2,
+                    1,
+                    Ordering::AcqRel,
+                    Ordering::Acquire,
+                );
             }
         });
     }
@@ -203,15 +241,11 @@ impl MobileCoreRuntime {
         next_extra.auto_read_clipboard_assist = settings.auto_read_clipboard_assist;
         next_extra.custom_relay_urls = settings.custom_relay_urls.clone();
         next_extra.access_key = settings.access_key.trim().to_owned();
-        self.account
-            .api
-            .set_access_key(Some(next_extra.access_key.clone()));
+        // 先两处落盘都成功，再应用到内存/API/中继：任一保存失败时
+        // 运行态保持旧值，不出现「界面报错但一半已生效」。
         next_extra.save(self.layout.root())?;
-        let relay_token = next_extra.access_key.clone();
-        *self.extra_prefs.lock().unwrap_or_else(|p| p.into_inner()) = next_extra;
-
         let rt = Arc::clone(&self);
-        self.tokio_rt.block_on(async move {
+        let saved = self.tokio_rt.block_on(async move {
             let mut current = rt.settings_store.load().await.unwrap_or_else(|_| {
                 rt.cached_settings
                     .lock()
@@ -220,11 +254,21 @@ impl MobileCoreRuntime {
             });
             let expected_rev = current.revision;
             settings.apply_to_app_settings(&mut current, &rt.client_os);
-            let saved = rt
-                .settings_store
+            rt.settings_store
                 .save_if_revision_matches(&current, expected_rev)
-                .await?;
-            *rt.cached_settings.lock().unwrap_or_else(|p| p.into_inner()) = saved;
+                .await
+        })?;
+        self.account
+            .api
+            .set_access_key(Some(next_extra.access_key.clone()));
+        let relay_token = next_extra.access_key.clone();
+        *self.extra_prefs.lock().unwrap_or_else(|p| p.into_inner()) = next_extra;
+        *self
+            .cached_settings
+            .lock()
+            .unwrap_or_else(|p| p.into_inner()) = saved;
+        let rt = Arc::clone(&self);
+        self.tokio_rt.block_on(async move {
             let (policy, hint) = rt.effective_relay_policy_and_hint();
             let _ = rt
                 .transport_hub
@@ -237,8 +281,7 @@ impl MobileCoreRuntime {
                 .transport_hub
                 .set_relay_auth_token(Some(relay_token))
                 .await;
-            Ok::<_, MobileError>(())
-        })?;
+        });
         Ok(self.load_settings())
     }
 

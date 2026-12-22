@@ -6,6 +6,9 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.Handler
+import android.os.Looper
+import java.net.Inet4Address
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,6 +35,15 @@ class NetworkChangeMonitor(
     @Volatile
     private var lastSignature: String = ""
 
+    // 切网时系统连发多次回调：防抖合并，突发只通知内核一轮。
+    private val debounceHandler = Handler(Looper.getMainLooper())
+    private val dispatchRunnable = Runnable { onNetworkTopologyChanged() }
+
+    private fun scheduleDispatch() {
+        debounceHandler.removeCallbacks(dispatchRunnable)
+        debounceHandler.postDelayed(dispatchRunnable, 800L)
+    }
+
     private val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             dispatchIfChanged(network, connectivityManager?.getNetworkCapabilities(network), null)
@@ -55,7 +67,7 @@ class NetworkChangeMonitor(
         override fun onLost(network: Network) {
             _wifiConnected.value = queryWifiConnected()
             lastSignature = "lost:${network.networkHandle}"
-            onNetworkTopologyChanged()
+            scheduleDispatch()
         }
     }
 
@@ -82,6 +94,7 @@ class NetworkChangeMonitor(
             cm.unregisterNetworkCallback(callback)
         }
         registered = false
+        debounceHandler.removeCallbacks(dispatchRunnable)
     }
 
     private fun dispatchIfChanged(
@@ -97,7 +110,10 @@ class NetworkChangeMonitor(
         // 同一 Wi-Fi 重连换 IP 这类 networkHandle 不变的切换。
         val props = linkProps ?: connectivityManager?.getLinkProperties(network)
         val iface = props?.interfaceName.orEmpty()
-        val addrs = props?.linkAddresses?.map { it.toString() }?.sorted()?.joinToString(",").orEmpty()
+        // 只取 IPv4 主地址：IPv6 临时地址轮换频繁，进签名会误触发重绑。
+        val addrs = props?.linkAddresses
+            ?.filter { it.address is Inet4Address }
+            ?.map { it.toString() }?.sorted()?.joinToString(",").orEmpty()
         val gateways = props?.routes?.mapNotNull { it.gateway?.hostAddress }?.sorted()
             ?.joinToString(",").orEmpty()
         _wifiConnected.value = hasWifi
@@ -107,7 +123,7 @@ class NetworkChangeMonitor(
         val previous = lastSignature
         lastSignature = signature
         if (previous.isNotEmpty() && previous != signature) {
-            onNetworkTopologyChanged()
+            scheduleDispatch()
         }
     }
 

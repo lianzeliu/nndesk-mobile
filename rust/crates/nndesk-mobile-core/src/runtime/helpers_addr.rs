@@ -19,7 +19,7 @@ use crate::{
     assist_parser::normalize_custom_alias,
     error::MobileError,
     runtime::MobileCoreRuntime,
-    types::{MobileToolTarget, alternate_auth_kind, resolve_auth_wire_credential},
+    types::{MobileToolTarget, alternate_auth_kind_once, resolve_auth_wire_credential},
 };
 
 impl MobileCoreRuntime {
@@ -58,6 +58,7 @@ impl MobileCoreRuntime {
         // 与远控会话一致：6 位纯数字凭据鉴权失败时换另一种类型重试一次
         // （临时 PIN 与 6 位数字无人值守密码外观不可区分）。
         let mut auth_kind = target.auth_kind;
+        let mut tried_alternate = false;
         loop {
             match self
                 .lightweight_pool
@@ -74,7 +75,11 @@ impl MobileCoreRuntime {
                 Ok(transport) => return Ok(transport),
                 Err(err) => {
                     let mobile_err = MobileError::from(err);
-                    match alternate_auth_kind(auth_kind, &target.credential) {
+                    match alternate_auth_kind_once(
+                        auth_kind,
+                        &target.credential,
+                        &mut tried_alternate,
+                    ) {
                         Some(alt) if matches!(mobile_err, MobileError::AuthFailed { .. }) => {
                             auth_kind = alt;
                         }

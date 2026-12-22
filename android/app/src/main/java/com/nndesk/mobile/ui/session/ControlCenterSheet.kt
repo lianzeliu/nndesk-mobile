@@ -194,7 +194,7 @@ fun ControlCenterSheet(
                         onVirtualKeyboard = { onDismiss(); onOpenVirtualKeyboard() },
                         onSyncClipboard = { controller.syncClipboardToRemote(); onDismiss() },
                         onOpenFileTransfer = { onDismiss(); onOpenFileTransfer() },
-                        onToggleOrientation = { controller.setLandscapeLocked(!uiState.landscapeLocked) },
+                        onToggleOrientation = { onDismiss(); controller.setLandscapeLocked(!uiState.landscapeLocked) },
                         onRefreshIdr = { controller.requestIdr(); onDismiss() },
                         onResetZoom = { onResetCanvasZoom(); onDismiss() },
                         onReturnToView = onDismiss,

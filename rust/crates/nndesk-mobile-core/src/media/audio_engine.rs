@@ -165,7 +165,12 @@ impl MobileAudioEngine {
         // 以当前包重新锚定（等同桌面端新 generation），小丢包仍走 PLC/FEC。
         if let Some(last) = pipe.last_seq {
             let delta = seq.wrapping_sub(last) as i32;
-            if delta != 1 && delta.unsigned_abs() > 64 {
+            // 迟到/重排旧包只丢弃：绝不重置缓冲、绝不把 last_seq 拉回，
+            // 否则紧随其后的正常包又被判大幅跳变二次重置，声音反复断续。
+            if delta <= 0 {
+                return;
+            }
+            if delta > 64 {
                 pipe.jitter_stereo = AdaptiveJitterBuffer::new(STREAM_AUDIO_SAMPLE_RATE, 2);
                 pipe.jitter_mono = AdaptiveJitterBuffer::new(STREAM_AUDIO_SAMPLE_RATE, 1);
                 self.playback_ring.clear();

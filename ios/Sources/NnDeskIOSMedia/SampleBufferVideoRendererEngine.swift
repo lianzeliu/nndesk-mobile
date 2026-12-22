@@ -51,6 +51,9 @@ public final class SampleBufferVideoRendererEngine: VideoRendererEngineProtocol,
     private var lastReportedDimensions: (width: Int32, height: Int32) = (0, 0)
     private var lastKeyframeRequestUptime: TimeInterval = 0
     private static let keyframeRequestThrottleSec: TimeInterval = 0.35
+    /// 等关键帧期间的周期重发排期（代次防 reset/detach 后旧定时器误发）。
+    private var keyframeRetryScheduled: Bool = false
+    private var keyframeRetryGeneration: UInt64 = 0
 
     #if DEBUG
     /// 最近一次在任意平台（含 Linux 测试）成功转换出的 AVCC/HVCC 结果摘要，仅在 Debug 构建下保留，避免 Release 长期滞留整帧视频载荷。
@@ -87,6 +90,42 @@ public final class SampleBufferVideoRendererEngine: VideoRendererEngineProtocol,
     public func setKeyframeRequestHandler(_ handler: (@Sendable () -> Void)?) {
         stateLock.lock()
         keyframeRequestHandler = handler
+        stateLock.unlock()
+        if handler != nil {
+            scheduleKeyframeRetryIfNeeded()
+        }
+    }
+
+    /// awaitingKeyframe 期间周期重发 IDR 请求，直到关键帧真正受理；
+    /// 单次请求丢失/被节流时不再永久冻屏等下一帧触发。
+    private func scheduleKeyframeRetryIfNeeded() {
+        stateLock.lock()
+        guard awaitingKeyframe, !isSuspended, keyframeRequestHandler != nil,
+              !keyframeRetryScheduled
+        else {
+            stateLock.unlock()
+            return
+        }
+        keyframeRetryScheduled = true
+        let generation = keyframeRetryGeneration
+        stateLock.unlock()
+        decodeQueue.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            guard let self else { return }
+            self.stateLock.lock()
+            self.keyframeRetryScheduled = false
+            let stillWaiting = self.awaitingKeyframe && !self.isSuspended
+                && generation == self.keyframeRetryGeneration
+            self.stateLock.unlock()
+            guard stillWaiting else { return }
+            self.notifyKeyframeNeeded()
+            self.scheduleKeyframeRetryIfNeeded()
+        }
+    }
+
+    private func cancelKeyframeRetry() {
+        stateLock.lock()
+        keyframeRetryGeneration &+= 1
+        keyframeRetryScheduled = false
         stateLock.unlock()
     }
 
@@ -142,6 +181,7 @@ public final class SampleBufferVideoRendererEngine: VideoRendererEngineProtocol,
         }
         stateLock.unlock()
         handler?()
+        scheduleKeyframeRetryIfNeeded()
     }
 
     #if canImport(AVFoundation) && canImport(VideoToolbox) && canImport(CoreMedia)
@@ -187,6 +227,8 @@ public final class SampleBufferVideoRendererEngine: VideoRendererEngineProtocol,
             return
         }
         let oldRenderer = videoRenderer
+        keyframeRetryGeneration &+= 1
+        keyframeRetryScheduled = false
         boundLayer = nil
         videoRenderer = nil
         pendingFrames.removeAll(keepingCapacity: true)
@@ -228,7 +270,9 @@ public final class SampleBufferVideoRendererEngine: VideoRendererEngineProtocol,
         }
 
         pendingFrames.append(frame)
-        if !drainScheduled {
+        // 背压 8ms 退避期间新帧不得立即排 drain 绕过退避；
+        // 退避定时器到期会统一 drain 队首。
+        if !drainScheduled && !backpressureRetryScheduled {
             drainScheduled = true
             shouldSchedule = true
         }
@@ -246,6 +290,7 @@ public final class SampleBufferVideoRendererEngine: VideoRendererEngineProtocol,
 
     /// 退至后台时清空积压并暂停接收，避免后台触发 `kVTInvalidSessionErr (-12903)`。
     public func suspendForBackground() {
+        cancelKeyframeRetry()
         stateLock.lock()
         isSuspended = true
         presentationCallbacksEnabled = false
@@ -307,12 +352,14 @@ public final class SampleBufferVideoRendererEngine: VideoRendererEngineProtocol,
             stateLock.lock()
             awaitingKeyframe = true
             stateLock.unlock()
+            scheduleKeyframeRetryIfNeeded()
         }
         return needsKeyframe
     }
 
     /// 会话断开或切换设备时重置全部解码上下文与参数集缓存。
     public func reset() {
+        cancelKeyframeRetry()
         stateLock.lock()
         isSuspended = false
         presentationCallbacksEnabled = false
@@ -364,6 +411,7 @@ public final class SampleBufferVideoRendererEngine: VideoRendererEngineProtocol,
             stateLock.unlock()
 
             if mustBeKeyframe && !frame.isKeyframe {
+                notifyKeyframeNeeded()
                 continue
             }
 
@@ -413,7 +461,11 @@ public final class SampleBufferVideoRendererEngine: VideoRendererEngineProtocol,
             #endif
             presentationSubmissionInFlight = false
             if submission.accepted {
-                awaitingKeyframe = false
+                // 只有关键帧受理才能清等待态：背压/积压期间 awaiting 被
+                // 置位后，旧 P 帧受理不得误清（参考链已断，仍须等 IDR）。
+                if frame.isKeyframe || converted.containsKeyframeNal {
+                    awaitingKeyframe = false
+                }
                 countRendered += 1
                 // enqueue 只暂存身份；detach/flush 已换代时连暂存都不允许。
                 if submission.enqueued,

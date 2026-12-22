@@ -5,7 +5,7 @@
 //!
 //! @author kongweiguang
 
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use nndesk_protocol::{FEAT_MOBILE_VIEWPORT_FIT, MobileViewportFitParams, PeerCapabilitiesExtInfo};
 
@@ -45,6 +45,9 @@ pub struct MobileWindowFitState {
     pub device_pixel_ratio_x100: u16,
     pub is_tablet: bool,
     pub font_zoom_steps: i32,
+    /// 开启请求序号与是否在等 ack：拒绝/超时只回滚自己那一次开启。
+    pub ack_seq: u64,
+    pub awaiting_ack: bool,
 }
 
 impl Default for MobileWindowFitState {
@@ -59,6 +62,8 @@ impl Default for MobileWindowFitState {
             device_pixel_ratio_x100: 200,
             is_tablet: false,
             font_zoom_steps: 0,
+            ack_seq: 0,
+            awaiting_ack: false,
         }
     }
 }
@@ -81,8 +86,11 @@ impl MobileWindowFitState {
         if enabled {
             self.user_overridden = false;
             self.detail = None;
+            self.ack_seq = self.ack_seq.wrapping_add(1);
+            self.awaiting_ack = true;
         } else {
             self.active = false;
+            self.awaiting_ack = false;
         }
         MobileViewportFitParams {
             enabled,
@@ -128,6 +136,7 @@ impl MobileWindowFitState {
         self.user_overridden = false;
         self.detail = None;
         self.font_zoom_steps = 0;
+        self.awaiting_ack = false;
         MobileViewportFitParams {
             enabled: false,
             canvas_width_pt: self.canvas_width_pt,
@@ -140,10 +149,32 @@ impl MobileWindowFitState {
     }
 
     /// 吸收被控端回传的 `MobileViewportFitAck`（若宿主机前有人手动拖拽窗口则标记 `user_overridden = true`）。
-    pub fn on_ack(&mut self, active: bool, user_overridden: bool, detail: Option<String>) {
+    /// 返回是否发生了拒绝回滚（开启被拒：`active=false` 且非手动覆盖）。
+    pub fn on_ack(&mut self, active: bool, user_overridden: bool, detail: Option<String>) -> bool {
+        self.awaiting_ack = false;
         self.active = active;
         self.user_overridden = user_overridden;
         self.detail = detail;
+        if self.enabled && !active && !user_overridden {
+            self.enabled = false;
+            if self.detail.as_deref().is_none_or(|d| d.trim().is_empty()) {
+                self.detail = Some("单窗就地自适应开启失败，被控端未确认".to_owned());
+            }
+            return true;
+        }
+        false
+    }
+
+    /// ack 超时回滚：仅认领仍在等待的同一次开启。
+    pub fn on_ack_timeout(&mut self, seq: u64) -> bool {
+        if !self.awaiting_ack || self.ack_seq != seq || !self.enabled {
+            return false;
+        }
+        self.awaiting_ack = false;
+        self.enabled = false;
+        self.active = false;
+        self.detail = Some("单窗就地自适应开启超时，未收到被控端确认".to_owned());
+        true
     }
 
     /// 重连或服务接管恢复后：若处于开启态且未被宿主机手动覆盖，生成零字号增量的重同步参数。
@@ -185,7 +216,7 @@ impl MobileRemoteSession {
     /// 约束：开启或同步新视口尺寸（`enabled == true`）要求当前不处于「观看模式」（防止观看模式下转屏改动远端窗口）；
     /// 关闭还原（`enabled == false`）只要拥有 `full_control` 即可放行，避免切入观看模式后无法还原已调整的窗口。
     pub(crate) async fn set_mobile_window_fit_inner(
-        &self,
+        self: &Arc<Self>,
         enabled: bool,
         canvas_width_pt: i32,
         canvas_height_pt: i32,
@@ -214,6 +245,35 @@ impl MobileRemoteSession {
                 .unwrap_or_else(|p| p.into_inner())
                 .window_fit = prev_state;
             return Err(err.into());
+        }
+        if enabled {
+            let seq = self
+                .mirror
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .window_fit
+                .ack_seq;
+            let weak = Arc::downgrade(self);
+            self.runtime.tokio_rt.handle().spawn(async move {
+                tokio::time::sleep(Duration::from_secs(15)).await;
+                let Some(session) = weak.upgrade() else {
+                    return;
+                };
+                let rolled = session
+                    .mirror
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .window_fit
+                    .on_ack_timeout(seq);
+                if rolled {
+                    session.emit_snapshot_changed();
+                    session.listener.on_system_control_ack(
+                        "MobileViewportFit".to_owned(),
+                        false,
+                        Some("单窗就地自适应开启超时，未收到被控端确认".to_owned()),
+                    );
+                }
+            });
         }
         self.emit_snapshot_changed();
         Ok(())

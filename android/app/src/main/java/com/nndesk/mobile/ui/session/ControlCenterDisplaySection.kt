@@ -175,7 +175,8 @@ internal fun DisplayManagementSection(
                 else -> "跨平台在原物理屏就地缩放活动窗口，无需安装虚拟屏驱动"
             },
             checked = supportsWindowFit && uiState.mobileWindowFitEnabled,
-            enabled = canWindowFit,
+            // 已开启时观看模式下也必须能关掉；未开启则禁止开启。
+            enabled = supportsWindowFit && (canMutate || uiState.mobileWindowFitEnabled),
             onCheckedChange = invokeWindowFit,
         )
 
@@ -228,7 +229,8 @@ internal fun DisplayManagementSection(
             SelectableChipButton(
                 text = "还原全部远端窗口与字号",
                 selected = false,
-                enabled = canWindowFit,
+                // 还原是关闭动作，观看模式下也放行。
+                enabled = supportsWindowFit,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = { controller.restoreAllRemoteWindows() },
             )
@@ -238,12 +240,16 @@ internal fun DisplayManagementSection(
             title = "自适应手机屏幕比例",
             subtitle = "自动创建贴合本机全面屏比例的无黑边专属桌面",
             checked = uiState.phoneAspectVirtualDisplayEnabled,
-            enabled = uiState.capabilities.supportsVirtualDisplay && canMutate,
+            enabled = uiState.capabilities.supportsVirtualDisplay &&
+                (canMutate || uiState.phoneAspectVirtualDisplayEnabled),
             onCheckedChange = { enable ->
+                // 按容器实际宽高与方向传参：分别钳下限会扭曲长宽比，
+                // landscapeLocked 也可能与当前容器方向不一致；等比钳制
+                // 与 8 对齐由 computeAdaptiveMobileResolution 统一处理。
                 val (targetW, targetH) = SessionViewportGeometry.computeAdaptiveMobileResolution(
-                    screenWidthPx = containerWidthPx.roundToInt().coerceAtLeast(1280),
-                    screenHeightPx = containerHeightPx.roundToInt().coerceAtLeast(720),
-                    isLandscape = uiState.landscapeLocked,
+                    screenWidthPx = containerWidthPx.roundToInt().coerceAtLeast(1),
+                    screenHeightPx = containerHeightPx.roundToInt().coerceAtLeast(1),
+                    isLandscape = containerWidthPx >= containerHeightPx,
                 )
                 val targetHz = deviceMaxRefreshHz.roundToInt().coerceIn(30, 120)
                 controller.setPhoneAspectVirtualDisplay(

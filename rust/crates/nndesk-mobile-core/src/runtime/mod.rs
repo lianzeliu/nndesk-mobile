@@ -30,8 +30,9 @@ use crate::{
     tools::MobileFileTransferClient,
     types::{
         MobileAccountSnapshot, MobileConnectRequest, MobileDeviceItem, MobileDeviceOs,
-        MobileMasterKeyProvider, MobileParsedAssistInput, MobileRecentPeer, MobileRuntimeConfig, MobileServerProbe,
-        MobileSessionListener, MobileSettings, MobileToolTarget, MobileTransferListener,
+        MobileMasterKeyProvider, MobileParsedAssistInput, MobileRecentPeer, MobileRuntimeConfig,
+        MobileServerProbe, MobileSessionListener, MobileSettings, MobileToolTarget,
+        MobileTransferListener,
     },
 };
 
@@ -52,6 +53,8 @@ pub struct MobileCoreRuntime {
     pub(crate) account: Arc<MobileAccountManager>,
     pub(crate) lightweight_pool: Arc<LightweightTransportPool>,
     pub(crate) active_sessions: Mutex<BTreeMap<i64, Weak<MobileRemoteSession>>>,
+    /// 切网重绑合并标志：突发回调只跑一轮，轮内新变化补跑一轮。
+    pub(crate) network_rebind_state: std::sync::atomic::AtomicU8,
 }
 
 #[uniffi::export]
@@ -261,7 +264,6 @@ impl MobileCoreRuntime {
             .await;
     }
 
-
     /// 打开流式双向文件浏览与传输客户端。
     pub async fn open_file_transfer_client(
         self: Arc<Self>,
@@ -274,5 +276,4 @@ impl MobileCoreRuntime {
         )
         .await
     }
-
 }

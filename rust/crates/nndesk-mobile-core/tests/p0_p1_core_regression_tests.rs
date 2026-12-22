@@ -390,3 +390,58 @@ fn jni_audio_pull_returns_zero_when_muted_or_handle_invalid() {
     unregister_session_media_engine(handle);
     assert_eq!(pull_session_playback_pcm16_or_idle(handle, &mut pcm), 0);
 }
+
+#[test]
+fn adaptive_cancelled_attach_orphan_detached_and_steady_state_never_claims_manual() {
+    let req = AdaptiveDisplayRequest {
+        width: 1080,
+        height: 2400,
+        refresh_hz: 60,
+    };
+    let mut orphan = make_display(5, true);
+    orphan.width = req.width;
+    orphan.height = req.height;
+    let base = vec![make_display(0, false), make_display(2, true)];
+
+    // pending 时关闭：迟到出现尺寸吻合的新虚拟屏必须认领拔除，手动屏（尺寸不符）不动。
+    let mut state = AdaptiveDisplayState::with_previous_display(Some(0));
+    state.begin_request(req, Some(0), &base);
+    state.disable();
+    let manual_only = vec![
+        make_display(0, false),
+        make_display(2, true),
+        make_display(4, true),
+    ];
+    assert_eq!(
+        state.on_topology(&manual_only),
+        AdaptiveTopologyAction::None
+    );
+    let with_orphan = vec![
+        make_display(0, false),
+        make_display(2, true),
+        orphan.clone(),
+    ];
+    assert_eq!(
+        state.on_topology(&with_orphan),
+        AdaptiveTopologyAction::DetachOrphan(5)
+    );
+    assert_eq!(
+        state.on_topology(&with_orphan),
+        AdaptiveTopologyAction::None
+    );
+
+    // 稳态自适应屏消失：重挂而非认领现存手动屏。
+    let mut state = AdaptiveDisplayState::with_previous_display(Some(0));
+    state.begin_request(req, Some(0), &base);
+    assert_eq!(
+        state.on_topology(&with_orphan),
+        AdaptiveTopologyAction::SwitchTo(5)
+    );
+    let manual_only = vec![make_display(0, false), make_display(2, true)];
+    match state.on_topology(&manual_only) {
+        AdaptiveTopologyAction::Reattach { request, .. } => assert_eq!(request, req),
+        other => panic!("expected reattach, got {other:?}"),
+    }
+    assert_eq!(state.virtual_display_id, None);
+    assert!(state.pending_attach);
+}

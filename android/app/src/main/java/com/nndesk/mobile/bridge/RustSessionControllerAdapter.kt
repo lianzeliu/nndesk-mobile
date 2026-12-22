@@ -275,8 +275,11 @@ internal class RustSessionControllerAdapter(
     override fun switchDisplay(displayId: Int) = launchControl { it.switchDisplay(displayId) }
     override fun attachVirtualDisplay(width: Int, height: Int, refreshHz: Int) = launchMutation { it.createVirtualDisplay(width, height, refreshHz) }
     override fun detachVirtualDisplay(displayId: Int) = launchMutation { it.removeVirtualDisplay(displayId) }
-    override fun setPhoneAspectVirtualDisplay(enabled: Boolean, widthPx: Int, heightPx: Int, refreshHz: Int) =
-        launchMutation { it.setAdaptiveMobileDisplay(enabled, widthPx, heightPx, refreshHz) }
+    override fun setPhoneAspectVirtualDisplay(enabled: Boolean, widthPx: Int, heightPx: Int, refreshHz: Int) {
+        // 开启须可操控；关闭在观看模式下也放行。
+        if (enabled && !_state.value.canMutateRemote) return
+        launchControl { it.setAdaptiveMobileDisplay(enabled, widthPx, heightPx, refreshHz) }
+    }
     override fun setDisplayDpiScale(displayId: Int, scalePercent: Int) = launchMutation { it.setDisplayDpiScale(displayId, scalePercent) }
     override fun setStreamQuality(tier: StreamQualityTier, targetFps: Int) = launchControl { it.setStreamQuality(tier.toCorePreset(), targetFps) }
     override fun setForceRelay(enabled: Boolean) = launchControl { it.setForceRelay(enabled) }
@@ -340,7 +343,8 @@ internal class RustSessionControllerAdapter(
     }
 
     override fun setMobileWindowFit(enabled: Boolean, canvasWidthPt: Int, canvasHeightPt: Int, devicePixelRatioX100: Int, isTablet: Boolean) {
-        if (!_state.value.canMutateRemote) return
+        // 开启须可操控；关闭在观看模式下也放行。
+        if (enabled && !_state.value.canMutateRemote) return
         if (!_state.value.capabilities.supportsMobileViewportFit) {
             _state.update { it.copy(bannerMessage = "远端电脑版本暂不支持单窗就地自适应，请升级至新版") }
             return
@@ -356,7 +360,8 @@ internal class RustSessionControllerAdapter(
     }
 
     override fun restoreAllRemoteWindows() {
-        if (!_state.value.canMutateRemote || !_state.value.capabilities.supportsMobileViewportFit) return
+        // 还原是关闭动作，观看模式下也放行。
+        if (!_state.value.capabilities.supportsMobileViewportFit) return
         launchControl {
             it.restoreAllRemoteWindows()
             _state.update { cur -> cur.copy(bannerMessage = "已请求还原被控端全部窗口几何与字号") }
@@ -465,7 +470,13 @@ internal class RustSessionControllerAdapter(
 
         override fun onSystemControlAck(action: String, accepted: Boolean, detail: String?) {
             if (!live() || elevation.onAck(action, accepted, detail)) return
-            if (!accepted && !detail.isNullOrBlank()) _state.update { it.copy(bannerMessage = detail) }
+            // 含 Ctrl+Alt+Del：拒绝且无 detail 时也不能静默。
+            if (!accepted) {
+                _state.update {
+                    it.copy(bannerMessage = detail?.takeIf { d -> d.isNotBlank() }
+                        ?: "远端操作失败，被控端未给出原因")
+                }
+            }
         }
 
         override fun onSessionError(message: String) {

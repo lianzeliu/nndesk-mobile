@@ -4,6 +4,7 @@
 
 use std::collections::VecDeque;
 use std::sync::{Arc, atomic::Ordering};
+use std::time::{Duration, Instant};
 
 use nndesk_application::ports::transport::{
     PeerConnectionStats, PeerPathIdentity, PeerTransport, TransportEndpoint,
@@ -31,6 +32,7 @@ pub(crate) struct SharedTelemetryRttState {
     owner_generation: Option<SessionGeneration>,
     owner_path: Option<PeerPathIdentity>,
     latest_rtt_ms: u32,
+    latest_rtt_at: Option<Instant>,
     latest_jitter_ms: u32,
     history: VecDeque<u32>,
 }
@@ -48,6 +50,7 @@ impl SharedTelemetryRttState {
             owner_generation: None,
             owner_path: None,
             latest_rtt_ms: 0,
+            latest_rtt_at: None,
             latest_jitter_ms: 0,
             history: VecDeque::with_capacity(RTT_HISTORY_CAPACITY),
         }
@@ -66,9 +69,7 @@ impl SharedTelemetryRttState {
         }
         self.owner_generation = Some(generation);
         self.owner_path = None;
-        self.latest_rtt_ms = 0;
-        self.latest_jitter_ms = 0;
-        self.history.clear();
+        self.clear_samples();
         true
     }
 
@@ -91,18 +92,6 @@ impl SharedTelemetryRttState {
         PathSyncOutcome::Unchanged
     }
 
-    /// 同锁校验当前所有者代次后清零共享 RTT、抖动与历史窗口。
-    #[allow(dead_code)]
-    pub(crate) fn clear_for_generation(&mut self, generation: SessionGeneration) -> bool {
-        if self.owner_generation != Some(generation) {
-            return false;
-        }
-        self.latest_rtt_ms = 0;
-        self.latest_jitter_ms = 0;
-        self.history.clear();
-        true
-    }
-
     /// 同锁校验代次与路径身份后更新最新 HUD 中位 RTT。
     pub(crate) fn set_latest_rtt(
         &mut self,
@@ -114,6 +103,7 @@ impl SharedTelemetryRttState {
             return false;
         }
         self.latest_rtt_ms = rtt_ms;
+        self.latest_rtt_at = Some(Instant::now());
         true
     }
 
@@ -131,8 +121,20 @@ impl SharedTelemetryRttState {
             self.history.pop_front();
         }
         self.history.push_back(rtt_ms);
+        self.latest_rtt_at = Some(Instant::now());
         self.latest_jitter_ms = compute_rtt_stats(self.history.make_contiguous()).jitter_ms;
         true
+    }
+
+    fn clear_samples(&mut self) {
+        self.latest_rtt_ms = 0;
+        self.latest_rtt_at = None;
+        self.latest_jitter_ms = 0;
+        self.history.clear();
+    }
+
+    pub(crate) fn is_current_generation(&self, generation: SessionGeneration) -> bool {
+        self.owner_generation == Some(generation)
     }
 
     /// 按代次与路径身份校验读取 `(latest_rtt_ms, latest_jitter_ms)`；任一不匹配时返回 `(0, 0)`。
@@ -144,10 +146,20 @@ impl SharedTelemetryRttState {
         if self.owner_generation != Some(generation) || self.owner_path != Some(path) {
             return (0, 0);
         }
-        (self.latest_rtt_ms, self.latest_jitter_ms)
+        // 卡顿时 Pong 不再回来，旧低 RTT 不能一直挂在 HUD 上误导：
+        // 超过 3 个慢速 Ping 周期未更新即失效（显示未知而非旧值）。
+        let fresh = self
+            .latest_rtt_at
+            .is_some_and(|at| at.elapsed() <= Duration::from_secs(3));
+        if fresh {
+            (self.latest_rtt_ms, self.latest_jitter_ms)
+        } else {
+            (0, 0)
+        }
     }
 
     /// 按代次与路径身份校验导出当前 RTT 历史样本副本；任一不匹配时返回空集合。
+    #[cfg(test)]
     pub(crate) fn history_vec(
         &self,
         generation: SessionGeneration,

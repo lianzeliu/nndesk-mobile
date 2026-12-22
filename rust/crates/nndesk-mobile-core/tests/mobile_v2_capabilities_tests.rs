@@ -89,3 +89,26 @@ fn mobile_window_fit_state_handles_font_zoom_reset_override_and_teardown() {
     assert!(!state.enabled && !state.active && state.font_zoom_steps == 0);
     assert!(state.take_teardown_restore_params().is_none());
 }
+
+#[test]
+fn window_fit_ack_rejection_and_timeout_roll_back_enabled() {
+    let mut state = MobileWindowFitState::default();
+    state.apply_toggle(true, 844, 390, 200, false);
+    assert!(state.enabled && state.awaiting_ack);
+    // 拒绝 ack（active=false、非手动覆盖、无 detail）：回滚并给默认提示。
+    assert!(state.on_ack(false, false, None));
+    assert!(!state.enabled && !state.active);
+    assert!(state.detail.as_deref().is_some_and(|d| !d.is_empty()));
+
+    state.apply_toggle(true, 844, 390, 200, false);
+    let seq = state.ack_seq;
+    assert!(!state.on_ack_timeout(seq.wrapping_add(1)));
+    assert!(state.enabled);
+    assert!(state.on_ack_timeout(seq));
+    assert!(!state.enabled && !state.awaiting_ack);
+
+    // 手动覆盖不回滚开关。
+    state.apply_toggle(true, 844, 390, 200, false);
+    assert!(!state.on_ack(false, true, None));
+    assert!(state.enabled && state.user_overridden);
+}

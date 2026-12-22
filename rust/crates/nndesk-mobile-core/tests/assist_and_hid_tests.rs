@@ -10,10 +10,9 @@ use nndesk_application::{
 };
 use nndesk_domain::{DeviceOs, EndpointIdentity, TemporaryPin};
 use nndesk_mobile_core::{
-    MobileAuthKind, MobileDeviceOs, ascii_char_to_hid_combo,
+    MobileAuthKind, MobileDeviceOs, alternate_auth_kind_once, ascii_char_to_hid_combo,
     assist_parser::RecentPeersStore,
-    alternate_auth_kind, lookup_hid_usage_by_name, parse_assist_input_standalone,
-    resolve_auth_wire_credential,
+    lookup_hid_usage_by_name, parse_assist_input_standalone, resolve_auth_wire_credential,
     session::controls::{
         build_hid_key_event, compute_adaptive_mobile_virtual_resolution, expand_key_combo_events,
     },
@@ -266,17 +265,34 @@ fn custom_alias_input_is_valid_assist_target() {
 #[test]
 fn six_digit_unattended_password_retries_as_unattended_after_pin_misjudge() {
     // UI 把 6 位纯数字判为临时 PIN；无人值守密码恰为 6 位数字时必须能换类型重试
+    let mut tried = false;
     assert_eq!(
-        alternate_auth_kind(MobileAuthKind::TemporaryPin, "654321"),
+        alternate_auth_kind_once(MobileAuthKind::TemporaryPin, "654321", &mut tried),
         Some(MobileAuthKind::UnattendedPassword)
     );
+    // 第二次失败不得再换回原类型（防互备无限循环）。
     assert_eq!(
-        alternate_auth_kind(MobileAuthKind::UnattendedPassword, "654 321"),
+        alternate_auth_kind_once(MobileAuthKind::UnattendedPassword, "654321", &mut tried),
+        None
+    );
+    let mut tried = false;
+    assert_eq!(
+        alternate_auth_kind_once(MobileAuthKind::UnattendedPassword, "654 321", &mut tried),
         Some(MobileAuthKind::TemporaryPin)
     );
-    assert_eq!(alternate_auth_kind(MobileAuthKind::TemporaryPin, "abc123"), None);
-    assert_eq!(alternate_auth_kind(MobileAuthKind::TemporaryPin, "12345"), None);
-    assert_eq!(alternate_auth_kind(MobileAuthKind::TrustedPeer, "654321"), None);
+    let mut tried = false;
+    assert_eq!(
+        alternate_auth_kind_once(MobileAuthKind::TemporaryPin, "abc123", &mut tried),
+        None
+    );
+    assert_eq!(
+        alternate_auth_kind_once(MobileAuthKind::TemporaryPin, "12345", &mut tried),
+        None
+    );
+    assert_eq!(
+        alternate_auth_kind_once(MobileAuthKind::TrustedPeer, "654321", &mut tried),
+        None
+    );
 
     // 被控端按临时 PIN 核验 6 位数字无人值守密码必然失败，换无人值守类型才通过
     let verifier = DefaultHostAuthVerifier;

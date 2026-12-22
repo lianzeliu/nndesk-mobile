@@ -34,6 +34,8 @@ pub enum AdaptiveTopologyAction {
         request: AdaptiveDisplayRequest,
         seq: u64,
     },
+    /// 关闭/超时后迟到的在途挂载终于出现：认领并拔除，杜绝孤儿虚拟屏。
+    DetachOrphan(u16),
 }
 
 /// 自适应虚拟屏纯状态机。
@@ -50,6 +52,9 @@ pub struct AdaptiveDisplayState {
     /// 挂载尝试单调序号：每次发起挂载/重挂递增，超时回滚只认领自己那一次尝试，
     /// 避免旧尝试的超时定时器误杀用户关开后新发起的同参数挂载。
     pub attach_seq: u64,
+    /// 关闭/超时时在途挂载的认领凭据 `(发起时已知虚拟屏, 请求尺寸)`；
+    /// 迟到拓扑中尺寸吻合的新虚拟屏即孤儿，拔除后清空。
+    pub cancelled_attach: Option<(Vec<u16>, AdaptiveDisplayRequest)>,
 }
 
 /// 自适应虚拟屏挂载等待上限。被控端挂载本身有界（OS 操作 6s 超时 + DXGI 轮询约 1.5s×2），
@@ -86,6 +91,7 @@ impl AdaptiveDisplayState {
             .filter(|d| d.is_virtual)
             .map(|d| d.id)
             .collect();
+        self.cancelled_attach = None;
         self.attach_seq = self.attach_seq.wrapping_add(1);
         self.attach_seq
     }
@@ -96,6 +102,22 @@ impl AdaptiveDisplayState {
     /// 重连后若原虚拟屏仍在则重新切过去同步视口，消失则按原参数重挂；稳态下虚拟屏被远端拔掉时清空 ID。
     pub fn on_topology(&mut self, displays: &[DisplayDescriptor]) -> AdaptiveTopologyAction {
         if !self.enabled {
+            if let Some((known, request)) = &self.cancelled_attach {
+                let orphan = displays
+                    .iter()
+                    .rev()
+                    .find(|d| {
+                        d.is_virtual
+                            && !known.contains(&d.id)
+                            && d.width == request.width
+                            && d.height == request.height
+                    })
+                    .map(|d| d.id);
+                if let Some(id) = orphan {
+                    self.cancelled_attach = None;
+                    return AdaptiveTopologyAction::DetachOrphan(id);
+                }
+            }
             return AdaptiveTopologyAction::None;
         }
         let virtual_ids: Vec<u16> = displays
@@ -145,10 +167,22 @@ impl AdaptiveDisplayState {
                 }
             };
         }
-        match self.virtual_display_id {
-            Some(vid) if !virtual_ids.contains(&vid) => self.virtual_display_id = None,
-            None => self.virtual_display_id = virtual_ids.last().copied(),
-            Some(_) => {}
+        // 稳态绝不认领现存虚拟屏（那多半是手动建的）：只在自适应屏
+        // 消失时按原参数重挂，新屏仍走 pending 的「新出现」认领。
+        if let Some(vid) = self.virtual_display_id
+            && !virtual_ids.contains(&vid)
+        {
+            self.virtual_display_id = None;
+            if let Some(request) = self.request {
+                self.pending_attach = true;
+                self.known_virtual_ids = virtual_ids;
+                self.attach_seq = self.attach_seq.wrapping_add(1);
+                return AdaptiveTopologyAction::Reattach {
+                    request,
+                    seq: self.attach_seq,
+                };
+            }
+            self.enabled = false;
         }
         AdaptiveTopologyAction::None
     }
@@ -172,6 +206,10 @@ impl AdaptiveDisplayState {
         if !self.pending_attach || self.attach_seq != seq {
             return false;
         }
+        // 超时不等于没挂上：留认领凭据，迟到出现的屏按孤儿拔除。
+        if let Some(request) = self.request {
+            self.cancelled_attach = Some((self.known_virtual_ids.clone(), request));
+        }
         self.on_attach_rejected()
     }
 
@@ -185,6 +223,11 @@ impl AdaptiveDisplayState {
 
     /// 关闭自适应，返回 `(待拔除虚拟屏, 待切回原物理屏)`。
     pub fn disable(&mut self) -> (Option<u16>, Option<u16>) {
+        if self.pending_attach
+            && let Some(request) = self.request
+        {
+            self.cancelled_attach = Some((self.known_virtual_ids.clone(), request));
+        }
         self.enabled = false;
         self.pending_attach = false;
         self.resync_pending = false;
@@ -216,7 +259,10 @@ impl MobileRemoteSession {
         phone_height_px: i32,
         refresh_hz: i32,
     ) -> Result<(), MobileError> {
+        // 开启须全控且非观看模式（对齐 Android canMutate）；关闭/还原
+        // 只要求已授予全控，观看模式下也必须能关掉（见 ensure 注释）。
         if enabled {
+            self.ensure_remote_mutation_permitted("开启自适应手机屏幕比例虚拟屏")?;
             let (width, height) =
                 compute_adaptive_mobile_virtual_resolution(phone_width_px, phone_height_px);
             let request = AdaptiveDisplayRequest {
@@ -258,6 +304,9 @@ impl MobileRemoteSession {
             AdaptiveTopologyAction::SwitchTo(vid) => {
                 self.media_engine.notify_display_switching();
                 let _ = self.orchestrator.switch_display(vid).await;
+            }
+            AdaptiveTopologyAction::DetachOrphan(vid) => {
+                let _ = self.orchestrator.detach_virtual_display(vid).await;
             }
             AdaptiveTopologyAction::Reattach { request, seq } => {
                 if self.send_adaptive_attach(request).await.is_err() {

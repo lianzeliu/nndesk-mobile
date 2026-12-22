@@ -207,6 +207,13 @@ extension RemoteSessionStore {
 
     public func setAdaptiveDisplay(_ enabled: Bool, screenWidthPx: Int32, screenHeightPx: Int32, refreshHz: Int32) async {
         guard let client else { return }
+        // 开启须全控且非观看模式（对齐 Android canMutate）；关闭始终放行。
+        if enabled {
+            guard snapshot.grantedFullControl, snapshot.interactionMode != .viewOnly else {
+                onToast?("当前处于观看模式，无法开启自适应虚拟屏", .warning)
+                return
+            }
+        }
         let aligned = SessionViewportMath.alignedAdaptiveResolution(
             screenWidthPx: screenWidthPx,
             screenHeightPx: screenHeightPx

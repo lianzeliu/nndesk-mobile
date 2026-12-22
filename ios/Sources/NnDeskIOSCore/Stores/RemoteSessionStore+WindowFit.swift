@@ -29,9 +29,12 @@ extension RemoteSessionStore {
             onToast?("升级远端电脑至新版后可使用单窗就地自适应", .info)
             return
         }
-        guard snapshot.grantedFullControl, snapshot.interactionMode != .viewOnly else {
-            onToast?("当前处于观看模式，无法修改远端窗口尺寸", .warning)
-            return
+        // 开启须可操控；关闭/还原在观看模式下也放行。
+        if enabled {
+            guard snapshot.grantedFullControl, snapshot.interactionMode != .viewOnly else {
+                onToast?("当前处于观看模式，无法开启单窗就地自适应", .warning)
+                return
+            }
         }
         if !enabled {
             windowFitResizeDebounceTask?.cancel()
