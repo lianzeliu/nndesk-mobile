@@ -2,7 +2,11 @@
 //!
 //! @author kongweiguang
 
-use std::{collections::VecDeque, sync::Arc, time::Duration};
+use std::{
+    collections::VecDeque,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use nndesk_application::{ShutdownDeadline, ViewerConnectRequest, ViewerSessionOrchestrator};
 use nndesk_domain::{AccessMode, DeviceOs, PrivacyScreenMode};
@@ -213,9 +217,9 @@ impl MobileRemoteSession {
                 remote_failure: None,
             }),
             input_tx,
-            latest_rtt_ms: std::sync::atomic::AtomicU32::new(0),
-            latest_jitter_ms: std::sync::atomic::AtomicU32::new(0),
-            rtt_history_ms: std::sync::Mutex::new(VecDeque::with_capacity(16)),
+            telemetry_rtt: std::sync::Mutex::new(
+                crate::session::telemetry::SharedTelemetryRttState::new(),
+            ),
             latest_encode_us: std::sync::atomic::AtomicU32::new(0),
             latest_decode_us: std::sync::atomic::AtomicU32::new(0),
             latest_fps_x10: std::sync::atomic::AtomicU32::new(0),

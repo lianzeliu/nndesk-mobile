@@ -2,13 +2,163 @@
 //!
 //! @author kongweiguang
 
+use std::collections::VecDeque;
 use std::sync::{Arc, atomic::Ordering};
 
-use nndesk_application::ports::transport::{PeerConnectionStats, PeerTransport, TransportEndpoint};
-use nndesk_domain::{SessionGeneration, TelemetrySnapshot, VideoCodecKind};
+use nndesk_application::ports::transport::{
+    PeerConnectionStats, PeerPathIdentity, PeerTransport, TransportEndpoint,
+};
+use nndesk_domain::{SessionGeneration, TelemetrySnapshot, VideoCodecKind, compute_rtt_stats};
 use nndesk_protocol::{SystemControlKind, compute_frame_delay_ms};
 
 use crate::session::MobileRemoteSession;
+
+/// 共享 RTT 历史窗口容量，维持 1Hz 下约 16 秒的诊断与抖动统计跨度。
+pub(crate) const RTT_HISTORY_CAPACITY: usize = 16;
+
+/// 路径身份同步结果：区分过期代次、路径未变与发生切换（含跨泵 ABA 往返）。
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum PathSyncOutcome {
+    StaleGeneration,
+    Unchanged,
+    Changed,
+}
+
+/// 由单一互斥锁保护的遥测 RTT 共享状态，将所属代次与活跃路径身份原子绑定，
+/// 杜绝重连时旧泵写回旧样本，也杜绝控制泵与定时刷新在同代次内拼出跨路径混合快照。
+#[derive(Debug)]
+pub(crate) struct SharedTelemetryRttState {
+    owner_generation: Option<SessionGeneration>,
+    owner_path: Option<PeerPathIdentity>,
+    latest_rtt_ms: u32,
+    latest_jitter_ms: u32,
+    history: VecDeque<u32>,
+}
+
+impl Default for SharedTelemetryRttState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SharedTelemetryRttState {
+    /// 创建预分配容量的空共享状态，确保 1Hz 更新原地完成无临时堆分配。
+    pub(crate) fn new() -> Self {
+        Self {
+            owner_generation: None,
+            owner_path: None,
+            latest_rtt_ms: 0,
+            latest_jitter_ms: 0,
+            history: VecDeque::with_capacity(RTT_HISTORY_CAPACITY),
+        }
+    }
+
+    /// 仅当新代次大于当前所有者时接管并清零；同代次重复接管保持幂等，不清空已采集样本。
+    pub(crate) fn claim_generation(&mut self, generation: SessionGeneration) -> bool {
+        if self
+            .owner_generation
+            .is_some_and(|current| generation.0 < current.0)
+        {
+            return false;
+        }
+        if self.owner_generation == Some(generation) {
+            return true;
+        }
+        self.owner_generation = Some(generation);
+        self.owner_path = None;
+        self.latest_rtt_ms = 0;
+        self.latest_jitter_ms = 0;
+        self.history.clear();
+        true
+    }
+
+    /// 同锁校验代次并同步当前路径身份；路径变更时原子清零 RTT、抖动与历史窗口并返回结果。
+    pub(crate) fn sync_path(
+        &mut self,
+        generation: SessionGeneration,
+        path: PeerPathIdentity,
+    ) -> PathSyncOutcome {
+        if self.owner_generation != Some(generation) {
+            return PathSyncOutcome::StaleGeneration;
+        }
+        if self.owner_path != Some(path) {
+            self.owner_path = Some(path);
+            self.latest_rtt_ms = 0;
+            self.latest_jitter_ms = 0;
+            self.history.clear();
+            return PathSyncOutcome::Changed;
+        }
+        PathSyncOutcome::Unchanged
+    }
+
+    /// 同锁校验当前所有者代次后清零共享 RTT、抖动与历史窗口。
+    #[allow(dead_code)]
+    pub(crate) fn clear_for_generation(&mut self, generation: SessionGeneration) -> bool {
+        if self.owner_generation != Some(generation) {
+            return false;
+        }
+        self.latest_rtt_ms = 0;
+        self.latest_jitter_ms = 0;
+        self.history.clear();
+        true
+    }
+
+    /// 同锁校验代次与路径身份后更新最新 HUD 中位 RTT。
+    pub(crate) fn set_latest_rtt(
+        &mut self,
+        generation: SessionGeneration,
+        path: PeerPathIdentity,
+        rtt_ms: u32,
+    ) -> bool {
+        if self.owner_generation != Some(generation) || self.owner_path != Some(path) {
+            return false;
+        }
+        self.latest_rtt_ms = rtt_ms;
+        true
+    }
+
+    /// 同锁校验代次与路径身份后追加一个 1Hz 历史样本并原地重算一阶差分抖动。
+    pub(crate) fn record_history_sample(
+        &mut self,
+        generation: SessionGeneration,
+        path: PeerPathIdentity,
+        rtt_ms: u32,
+    ) -> bool {
+        if self.owner_generation != Some(generation) || self.owner_path != Some(path) {
+            return false;
+        }
+        if self.history.len() >= RTT_HISTORY_CAPACITY {
+            self.history.pop_front();
+        }
+        self.history.push_back(rtt_ms);
+        self.latest_jitter_ms = compute_rtt_stats(self.history.make_contiguous()).jitter_ms;
+        true
+    }
+
+    /// 按代次与路径身份校验读取 `(latest_rtt_ms, latest_jitter_ms)`；任一不匹配时返回 `(0, 0)`。
+    pub(crate) fn snapshot_rtt(
+        &self,
+        generation: SessionGeneration,
+        path: PeerPathIdentity,
+    ) -> (u32, u32) {
+        if self.owner_generation != Some(generation) || self.owner_path != Some(path) {
+            return (0, 0);
+        }
+        (self.latest_rtt_ms, self.latest_jitter_ms)
+    }
+
+    /// 按代次与路径身份校验导出当前 RTT 历史样本副本；任一不匹配时返回空集合。
+    pub(crate) fn history_vec(
+        &self,
+        generation: SessionGeneration,
+        path: PeerPathIdentity,
+    ) -> Vec<u32> {
+        if self.owner_generation != Some(generation) || self.owner_path != Some(path) {
+            return Vec::new();
+        }
+        self.history.iter().copied().collect()
+    }
+}
 
 /// 判定一条 `SystemControlAck` 是否表示被控端即将退出桌面进程并由高权限系统服务接管托管。
 pub fn is_service_takeover_ack(
@@ -109,15 +259,61 @@ pub fn build_telemetry_snapshot_with_ext(
     }
 }
 
-/// 从活跃传输与会话媒体引擎采样并刷新当前代次遥测快照。
+/// 在调用 `stats()` 前后复核活跃路径身份并同步共享 RTT 状态，
+/// 确保控制泵与定时刷新都不会将旧路径 RTT 与新路径 `stats()` 拼成混合快照。
+pub(crate) fn sample_consistent_stats_for_refresh(
+    transport: &dyn PeerTransport,
+    shared: &std::sync::Mutex<SharedTelemetryRttState>,
+    generation: SessionGeneration,
+) -> Option<(PeerPathIdentity, PeerConnectionStats)> {
+    let before_path = transport.active_path_identity();
+    if shared
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .sync_path(generation, before_path)
+        == PathSyncOutcome::StaleGeneration
+    {
+        return None;
+    }
+    let stats = transport.stats();
+    let after_path = transport.active_path_identity();
+    if after_path != before_path {
+        let _ = shared
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .sync_path(generation, after_path);
+        return None;
+    }
+    Some((after_path, stats))
+}
+
+/// 从活跃传输与会话媒体引擎采样并刷新当前代次遥测快照（经由统一路径一致性守卫）。
 pub(crate) fn refresh_session_telemetry(
     session: &Arc<MobileRemoteSession>,
     transport: &Arc<dyn PeerTransport>,
     generation: SessionGeneration,
 ) {
-    let stats = transport.stats();
+    if let Some((path, stats)) =
+        sample_consistent_stats_for_refresh(transport.as_ref(), &session.telemetry_rtt, generation)
+    {
+        refresh_session_telemetry_with_stats(session, generation, path, stats);
+    }
+}
+
+/// 复用调用方已通过路径一致性校验的单次 `(PeerPathIdentity, PeerConnectionStats)` 刷新遥测快照。
+pub(crate) fn refresh_session_telemetry_with_stats(
+    session: &Arc<MobileRemoteSession>,
+    generation: SessionGeneration,
+    path: PeerPathIdentity,
+    stats: PeerConnectionStats,
+) {
+    let (rtt_ms, jitter_ms) = session
+        .telemetry_rtt
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .snapshot_rtt(generation, path);
     let sample = TelemetryMediaSample {
-        rtt_ms: session.latest_rtt_ms.load(Ordering::Relaxed),
+        rtt_ms,
         encode_us: session.latest_encode_us.load(Ordering::Relaxed),
         decode_us: session.latest_decode_us.load(Ordering::Relaxed),
         fps: session.latest_fps_x10.load(Ordering::Relaxed) as f32 / 10.0,
@@ -136,7 +332,7 @@ pub(crate) fn refresh_session_telemetry(
         .or_else(|| session.rpc_hub.remote_capabilities_ext());
     let ext = TelemetryExtFields {
         local_addr,
-        jitter_ms: session.latest_jitter_ms.load(Ordering::Relaxed),
+        jitter_ms,
         host_hw_encode: peer_ext.as_ref().map(|e| e.hw_encode),
         capture_backend: peer_ext
             .map(|e| e.capture_backend)

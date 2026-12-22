@@ -9,7 +9,10 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use nndesk_application::{AppError, ViewerCursorCoordinator};
+use nndesk_application::{
+    AppError, ViewerCursorCoordinator,
+    ports::transport::{PeerConnectionStats, PeerPathIdentity, PeerTransport},
+};
 use nndesk_domain::{
     CursorCaptureMode, CursorPresentation, SessionGeneration, TransportPathKind, compute_rtt_stats,
 };
@@ -25,7 +28,16 @@ pub use crate::session::telemetry::{
     build_telemetry_snapshot_with_ext, is_service_takeover_ack,
 };
 use crate::{
-    session::{MobileRemoteSession, telemetry::refresh_session_telemetry},
+    media::android_codec::{
+        BOOTSTRAP_IDR_RETRY_INITIAL, BOOTSTRAP_IDR_RETRY_MAX, WATCHDOG_TICK_INTERVAL,
+    },
+    session::{
+        MobileRemoteSession,
+        telemetry::{
+            PathSyncOutcome, SharedTelemetryRttState, refresh_session_telemetry,
+            refresh_session_telemetry_with_stats,
+        },
+    },
     types::MobileCursorSnapshot,
 };
 
@@ -300,6 +312,15 @@ pub(crate) fn spawn_session_pumps_with_cursor_state(
     let Some(transport) = session.orchestrator.active_transport() else {
         return;
     };
+    // 在启动控制泵之前同步接管代次，避免新代次控制泵先于数据报泵收到消息并误读旧代次 RTT。
+    let claimed = session
+        .telemetry_rtt
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .claim_generation(generation);
+    if !claimed {
+        return;
+    }
     let cursor_state = Arc::new(Mutex::new(cursor_state));
     cursor_state
         .lock()
@@ -588,65 +609,90 @@ async fn handle_inbound_control(
     }
 }
 
-/// 前台 Android + Wi-Fi + DirectLan 下 `TelemetryPing` 的上行保活节拍（200ms / 5Hz）。
+/// Android 前台且传输层报告为 `DirectLan` 时使用 200ms 上行保活；此门控不检测物理 Wi-Fi 接口。
 ///
-/// 背景：Android 手机在无上行流量约 0.2–0.5s 后进入 Wi-Fi PS/Doze，而 PC→手机的下行包
-/// 只在 AP 的 DTIM 缓存，不会让射频退出省电。2026-12-20 同一局域网实测空闲手机 ICMP：
-/// vivo `最短 1ms / 最长 1096ms / 80% 丢包`；手机以 5Hz（200ms 间隔）持续上行后，
-/// vivo 恢复为 `2–6ms / 0% 丢包`。因此 200ms 有同设备实测依据，不在无数据支撑的
-/// Relay / 蜂窝 / iOS / 后台场景把上行放大到 20Hz。
+/// 200ms 节拍来自同一局域网的实测：空闲 Android 手机的 ICMP 丢包曾达 80%，持续上行后恢复为 0%。
+/// 快节拍只用于 Android、Surface 已绑定且路径为 `DirectLan` 的组合，其余场景维持 1s，
+/// 避免把实测结论外推到 Relay、DirectWan、蜂窝、iOS 或后台场景。
 const FAST_TELEMETRY_PING_PERIOD: Duration = Duration::from_millis(200);
-/// 非前台（Surface 未挂载）、非 Wi-Fi、无实测依据路径以及 iOS 维持原版 1s 节拍。
+/// 所有不满足 Android 前台 `DirectLan` 门控条件的组合维持原版 1s 节拍。
 const SLOW_TELEMETRY_PING_PERIOD: Duration = Duration::from_secs(1);
 /// 遥测快照与 16 样本历史抖动维持独立的 1s 聚合，与上行保活节拍解耦。
 const TELEMETRY_REFRESH_PERIOD: Duration = Duration::from_secs(1);
-const RTT_HISTORY_CAPACITY: usize = 16;
 
-/// 判断当前会话是否启用 200ms 上行保活。
-///
-/// 仅 Android 前台（渲染 Surface 已绑定）、Wi-Fi 局域网直连时启用；Relay / DirectWan /
-/// 蜂窝 / iOS / 后台一律维持 1s，避免未实测路径的功耗与转发成本。
-fn use_fast_telemetry_keepalive(
-    session: &MobileRemoteSession,
-    transport: &dyn nndesk_application::ports::transport::PeerTransport,
-) -> bool {
-    session.runtime.client_os.eq_ignore_ascii_case("android")
-        && session.media_engine.is_surface_attached()
-        && transport.stats().path_kind == TransportPathKind::DirectLan
+/// 仅 Android、Surface 已绑定且传输层报告 `DirectLan` 时启用实测的 200ms 保活。
+fn telemetry_ping_period(
+    is_android: bool,
+    surface_attached: bool,
+    path_kind: TransportPathKind,
+) -> Duration {
+    if is_android && surface_attached && path_kind == TransportPathKind::DirectLan {
+        FAST_TELEMETRY_PING_PERIOD
+    } else {
+        SLOW_TELEMETRY_PING_PERIOD
+    }
 }
 
-/// 有界发送/回包表：只接受本人发出且未被确认的 `TelemetryPong`，过滤重复、未知与过期回包。
+/// 已成功发送且尚未确认的遥测 Ping；回显时间戳原样用于关联本地单调时钟。
+#[derive(Clone, Copy, Debug)]
+struct PendingTelemetryPing {
+    seq: u64,
+    client_ts_us: u64,
+    sent_at: Instant,
+}
+
+/// 有界发送/回包表：仅接受本人发出且未过期的完整 `(seq, timestamp)` 匹配回包。
 #[derive(Default)]
 struct TelemetryPingTracker {
-    sent: VecDeque<(u64, Instant)>,
+    sent: VecDeque<PendingTelemetryPing>,
     latest_seq: u64,
 }
 
 impl TelemetryPingTracker {
     const MAX_PENDING: usize = 8;
+    const MAX_PENDING_AGE: Duration = Duration::from_secs(10);
 
     fn next_seq(&mut self) -> u64 {
         self.latest_seq = self.latest_seq.wrapping_add(1);
         self.latest_seq
     }
 
-    fn record_sent(&mut self, seq: u64) {
+    /// 仅在 datagram 发送成功后登记，保留发送时的 Unix 时间戳与单调时钟采样点。
+    fn record_sent_at(&mut self, seq: u64, client_ts_us: u64, sent_at: Instant) {
         if self.sent.len() >= Self::MAX_PENDING {
             self.sent.pop_front();
         }
-        self.sent.push_back((seq, Instant::now()));
+        self.sent.push_back(PendingTelemetryPing {
+            seq,
+            client_ts_us,
+            sent_at,
+        });
     }
 
-    /// 已发送且未确认则返回 RTT 毫秒；重复/未知/过期回包返回 `None`。
-    fn confirm(&mut self, seq: u64, client_ts_us: u64) -> Option<u32> {
-        let pos = self.sent.iter().position(|(s, _)| *s == seq)?;
-        let (_, sent_at) = self.sent.remove(pos)?;
-        // 客户端时间戳须与本地发送时刻一致（允许 1ms 时钟取整误差），杜绝旧包混入。
-        let local_us = duration_to_micros(sent_at.elapsed());
-        if client_ts_us.abs_diff(local_us) > 1_000 {
-            return None;
-        }
-        Some((local_us / 1_000).min(u32::MAX as u64) as u32)
+    /// 先做低成本待确认候选检查，使未知/重复/错戳回包在查询传输路径前即被过滤。
+    fn has_pending_candidate(&self, seq: u64, echoed_client_ts_us: u64) -> bool {
+        self.sent
+            .iter()
+            .any(|item| item.seq == seq && item.client_ts_us == echoed_client_ts_us)
+    }
+
+    /// 使用当前单调时钟确认回显时间戳完全匹配的待确认 Ping。
+    fn confirm(&mut self, seq: u64, echoed_client_ts_us: u64) -> Option<u32> {
+        self.confirm_at(seq, echoed_client_ts_us, Instant::now())
+    }
+
+    /// 先淘汰超龄项，再按序号和原始客户端时间戳共同匹配，避免坏回包消耗合法记录。
+    fn confirm_at(&mut self, seq: u64, echoed_client_ts_us: u64, now: Instant) -> Option<u32> {
+        self.sent
+            .retain(|item| now.saturating_duration_since(item.sent_at) <= Self::MAX_PENDING_AGE);
+        let pos = self
+            .sent
+            .iter()
+            .position(|item| item.seq == seq && item.client_ts_us == echoed_client_ts_us)?;
+        let entry = self.sent.remove(pos)?;
+        Some(rtt_from_elapsed(
+            now.saturating_duration_since(entry.sent_at),
+        ))
     }
 
     fn clear(&mut self) {
@@ -654,106 +700,332 @@ impl TelemetryPingTracker {
     }
 }
 
-fn duration_to_micros(d: Duration) -> u64 {
-    d.as_micros().min(u64::MAX as u128) as u64
-}
-
-/// 以本地 `Instant` 计算回包 RTT，对系统时钟跳变免疫。
+/// 以本地 `Instant` 计算回包 RTT，对系统时钟跳变免疫并饱和到 HUD 可表示范围。
 fn rtt_from_elapsed(elapsed: Duration) -> u32 {
-    (elapsed.as_millis().min(u32::MAX as u128)) as u32
+    elapsed.as_millis().min(u32::MAX as u128) as u32
 }
 
+/// 集中管理一个泵代次内的 Pong、HUD 去抖和基于完整 `PeerPathIdentity` 的路径切换状态。
+struct TelemetrySamplingState {
+    tracker: TelemetryPingTracker,
+    hud_rtt: [u32; 3],
+    hud_len: usize,
+    hud_idx: usize,
+    pending_history: Option<u32>,
+    last_path: PeerPathIdentity,
+}
+
+impl TelemetrySamplingState {
+    /// 以启动时无副作用读取的活跃路径身份建立全新本地采样窗口。
+    fn new(path: PeerPathIdentity) -> Self {
+        Self {
+            tracker: TelemetryPingTracker::default(),
+            hud_rtt: [0; 3],
+            hud_len: 0,
+            hud_idx: 0,
+            pending_history: None,
+            last_path: path,
+        }
+    }
+
+    /// 每次均在锁内同步共享路径身份，消除控制泵观察 B 后切回 A 的 ABA 失配；
+    /// 任一侧路径变化均清空本地窗口但保留递增序号水位，过期代次直接返回 `StaleGeneration`。
+    fn sync_path(
+        &mut self,
+        path: PeerPathIdentity,
+        shared: &Mutex<SharedTelemetryRttState>,
+        generation: SessionGeneration,
+    ) -> PathSyncOutcome {
+        let shared_outcome = shared
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .sync_path(generation, path);
+        if shared_outcome == PathSyncOutcome::StaleGeneration {
+            return PathSyncOutcome::StaleGeneration;
+        }
+        if path != self.last_path || shared_outcome == PathSyncOutcome::Changed {
+            self.tracker.clear();
+            self.hud_len = 0;
+            self.hud_idx = 0;
+            self.pending_history = None;
+            self.last_path = path;
+            return PathSyncOutcome::Changed;
+        }
+        PathSyncOutcome::Unchanged
+    }
+
+    /// 发送 `await` 返回后单次同步路径身份与代次：
+    /// 过期代次返回 `None`；路径变化（含跨切换 A→B→A）丢弃旧 Ping 返回 `Some(false)`。
+    fn record_sent_for_current_path(
+        &mut self,
+        ping: PendingTelemetryPing,
+        sent_path: PeerPathIdentity,
+        current_path: PeerPathIdentity,
+        shared: &Mutex<SharedTelemetryRttState>,
+        generation: SessionGeneration,
+    ) -> Option<bool> {
+        let outcome = self.sync_path(current_path, shared, generation);
+        if outcome == PathSyncOutcome::StaleGeneration {
+            return None;
+        }
+        if outcome == PathSyncOutcome::Changed || sent_path != current_path {
+            return Some(false);
+        }
+        self.tracker
+            .record_sent_at(ping.seq, ping.client_ts_us, ping.sent_at);
+        Some(true)
+    }
+
+    /// 确认有效 Pong，同锁校验代次写入 HUD 三样本中位数，并仅暂存最新原始 RTT 供 1Hz 写入。
+    fn confirm_pong(
+        &mut self,
+        seq: u64,
+        echoed_client_ts_us: u64,
+        shared: &Mutex<SharedTelemetryRttState>,
+        generation: SessionGeneration,
+    ) -> Option<u32> {
+        let rtt_ms = self.tracker.confirm(seq, echoed_client_ts_us)?;
+        self.hud_rtt[self.hud_idx] = rtt_ms;
+        self.hud_idx = (self.hud_idx + 1) % self.hud_rtt.len();
+        self.hud_len = (self.hud_len + 1).min(self.hud_rtt.len());
+        let median_ms = median_rtt_ms(&self.hud_rtt[..self.hud_len], rtt_ms);
+        let updated = shared
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .set_latest_rtt(generation, self.last_path, median_ms);
+        if !updated {
+            return None;
+        }
+        self.pending_history = Some(rtt_ms);
+        Some(rtt_ms)
+    }
+
+    /// 每个 1s tick 最多同锁校验代次并提交一个期间收到的最新 Pong 样本。
+    fn flush_pending_history(
+        &mut self,
+        shared: &Mutex<SharedTelemetryRttState>,
+        generation: SessionGeneration,
+    ) -> bool {
+        let Some(rtt_ms) = self.pending_history.take() else {
+            return false;
+        };
+        shared
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .record_history_sample(generation, self.last_path, rtt_ms)
+    }
+}
+
+/// 计算 ping 到期后的下一截止时间；快慢切换时只等待剩余间隔，不追补过期 tick。
+fn telemetry_ping_schedule(
+    now: tokio::time::Instant,
+    last_ping_sent_at: Option<tokio::time::Instant>,
+    period: Duration,
+) -> (bool, tokio::time::Instant) {
+    if let Some(previous) = last_ping_sent_at
+        && now.saturating_duration_since(previous) < period
+    {
+        return (false, previous + period);
+    }
+    (true, now + period)
+}
+
+/// 数据报与遥测保活泵入口：将会话依赖收口为轻量子参数，便于直接驱动真实循环做并发与统计计数回归。
 async fn run_datagram_and_ping_pump(
     session: Arc<MobileRemoteSession>,
-    transport: Arc<dyn nndesk_application::ports::transport::PeerTransport>,
+    transport: Arc<dyn PeerTransport>,
     generation: SessionGeneration,
     cancel: CancellationToken,
 ) {
-    let mut slow_ticker = tokio::time::interval(SLOW_TELEMETRY_PING_PERIOD);
-    slow_ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    let mut fast_ticker = tokio::time::interval(FAST_TELEMETRY_PING_PERIOD);
-    fast_ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    fast_ticker.tick().await; // 跳过首次立即 tick，与 slow_ticker 对齐
+    let is_android = session.runtime.client_os.eq_ignore_ascii_case("android");
+    let media_engine = Arc::clone(&session.media_engine);
+    let audio = session.media_engine.audio();
+    let session_for_refresh = Arc::clone(&session);
+    run_datagram_and_ping_pump_core(
+        transport,
+        generation,
+        cancel,
+        is_android,
+        || media_engine.is_surface_attached(),
+        audio,
+        &session.telemetry_rtt,
+        &session.latest_encode_us,
+        move |path, stats| {
+            refresh_session_telemetry_with_stats(&session_for_refresh, generation, path, stats);
+        },
+    )
+    .await;
+}
+
+/// 用单一动态截止时间发送遥测 Ping；循环内绝不克隆会话快照，也绝不在非 1Hz 分支调用 `stats()`。
+#[allow(clippy::too_many_arguments)]
+async fn run_datagram_and_ping_pump_core(
+    transport: Arc<dyn PeerTransport>,
+    generation: SessionGeneration,
+    cancel: CancellationToken,
+    is_android: bool,
+    is_surface_attached: impl Fn() -> bool,
+    audio: &crate::media::audio_engine::MobileAudioEngine,
+    telemetry_rtt: &Mutex<SharedTelemetryRttState>,
+    latest_encode_us: &std::sync::atomic::AtomicU32,
+    mut on_refresh: impl FnMut(PeerPathIdentity, PeerConnectionStats),
+) {
+    if cancel.is_cancelled() {
+        return;
+    }
+    let claimed = telemetry_rtt
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .claim_generation(generation);
+    if !claimed {
+        return;
+    }
+    let initial_path = transport.active_path_identity();
+    if telemetry_rtt
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .sync_path(generation, initial_path)
+        == PathSyncOutcome::StaleGeneration
+    {
+        return;
+    }
+    let mut sampling = TelemetrySamplingState::new(initial_path);
+    let mut next_ping_at = tokio::time::Instant::now();
+    let mut last_ping_sent_at: Option<tokio::time::Instant> = None;
     let mut refresh_ticker = tokio::time::interval(TELEMETRY_REFRESH_PERIOD);
     refresh_ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
 
-    let mut tracker = TelemetryPingTracker::default();
-    // HUD 3 样本中位数：单次 Wi-Fi 脉冲不直接跳上 UI。
-    let mut hud_rtt = [0u32; 3];
-    let mut hud_len = 0usize;
-    let mut hud_idx = 0usize;
-    // 16s 历史队列只在 1s 节拍采样，保持原版 jitter 统计语义。
-    let mut history_rtt = VecDeque::with_capacity(RTT_HISTORY_CAPACITY);
-    let mut pending_history: Option<u32> = None;
-    let mut last_path_kind = transport.stats().path_kind;
-
     loop {
-        while let Some(mic_pkt) = session.media_engine.audio().pop_outbound_mic_datagram() {
+        if cancel.is_cancelled() {
+            break;
+        }
+        while let Some(mic_pkt) = audio.pop_outbound_mic_datagram() {
             let _ = transport.send_datagram(&mic_pkt).await;
         }
         tokio::select! {
             _ = cancel.cancelled() => break,
-            _ = session.media_engine.audio().mic_outbound_notify().notified() => {
-                while let Some(mic_pkt) = session.media_engine.audio().pop_outbound_mic_datagram() {
+            _ = audio.mic_outbound_notify().notified() => {
+                while let Some(mic_pkt) = audio.pop_outbound_mic_datagram() {
                     let _ = transport.send_datagram(&mic_pkt).await;
                 }
             }
             _ = refresh_ticker.tick() => {
-                if let Some(rtt_ms) = pending_history.take() {
-                    if history_rtt.len() >= RTT_HISTORY_CAPACITY {
-                        history_rtt.pop_front();
+                if cancel.is_cancelled() {
+                    break;
+                }
+                let path = transport.active_path_identity();
+                if sampling.sync_path(path, telemetry_rtt, generation)
+                    == PathSyncOutcome::StaleGeneration
+                {
+                    break;
+                }
+                sampling.flush_pending_history(telemetry_rtt, generation);
+                let stats = transport.stats();
+                // 复核 stats() 采样期间路径是否变化，防止将旧路径共享 RTT 与新路径 stats 拼成混合快照。
+                let after_path = transport.active_path_identity();
+                if after_path != path {
+                    if sampling.sync_path(after_path, telemetry_rtt, generation)
+                        == PathSyncOutcome::StaleGeneration
+                    {
+                        break;
                     }
-                    history_rtt.push_back(rtt_ms);
-                    let slices: Vec<u32> = history_rtt.iter().copied().collect();
-                    let jitter = compute_rtt_stats(&slices).jitter_ms;
-                    session.latest_jitter_ms.store(jitter, Ordering::Relaxed);
+                    continue;
                 }
-                refresh_session_telemetry(&session, &transport, generation);
+                on_refresh(after_path, stats);
             }
-            _ = slow_ticker.tick(), if !use_fast_telemetry_keepalive(&session, transport.as_ref()) => {
-                let ts = now_unix_micros();
-                let seq = tracker.next_seq();
-                if transport.send_datagram(&DatagramPacket::TelemetryPing { seq, client_ts_us: ts }).await.is_ok() {
-                    tracker.record_sent(seq);
+            _ = tokio::time::sleep_until(next_ping_at) => {
+                if cancel.is_cancelled() {
+                    break;
                 }
-            }
-            _ = fast_ticker.tick(), if use_fast_telemetry_keepalive(&session, transport.as_ref()) => {
-                let ts = now_unix_micros();
-                let seq = tracker.next_seq();
-                if transport.send_datagram(&DatagramPacket::TelemetryPing { seq, client_ts_us: ts }).await.is_ok() {
-                    tracker.record_sent(seq);
+                let path = transport.active_path_identity();
+                if sampling.sync_path(path, telemetry_rtt, generation)
+                    == PathSyncOutcome::StaleGeneration
+                {
+                    break;
                 }
+                let period = telemetry_ping_period(
+                    is_android,
+                    is_surface_attached(),
+                    path.path_kind,
+                );
+                let now = tokio::time::Instant::now();
+                let (should_send, mut next_deadline) =
+                    telemetry_ping_schedule(now, last_ping_sent_at, period);
+                if !should_send {
+                    next_ping_at = next_deadline;
+                    continue;
+                }
+                let sent_at = Instant::now();
+                let ts = now_unix_micros();
+                let seq = sampling.tracker.next_seq();
+                let pending_ping = PendingTelemetryPing {
+                    seq,
+                    client_ts_us: ts,
+                    sent_at,
+                };
+                let sent = transport
+                    .send_datagram(&DatagramPacket::TelemetryPing {
+                        seq: pending_ping.seq,
+                        client_ts_us: pending_ping.client_ts_us,
+                    })
+                    .await
+                    .is_ok();
+                if cancel.is_cancelled() {
+                    break;
+                }
+                if sent {
+                    let completion_path = transport.active_path_identity();
+                    match sampling.record_sent_for_current_path(
+                        pending_ping,
+                        path,
+                        completion_path,
+                        telemetry_rtt,
+                        generation,
+                    ) {
+                        None => break,
+                        Some(false) if completion_path != path => {
+                            next_deadline = now
+                                + telemetry_ping_period(
+                                    is_android,
+                                    is_surface_attached(),
+                                    completion_path.path_kind,
+                                );
+                        }
+                        Some(_) => {}
+                    }
+                }
+                last_ping_sent_at = Some(now);
+                next_ping_at = next_deadline;
             }
             dgram = transport.recv_datagram() => {
                 match dgram {
                     Ok(Some(DatagramPacket::OpusAudio { seq, channels, frame_ms, payload, .. })) => {
-                        session.media_engine.audio().push_opus_packet(seq, channels, frame_ms, &payload);
+                        audio.push_opus_packet(seq, channels, frame_ms, &payload);
                     }
                     Ok(Some(DatagramPacket::TelemetryPong { seq, client_ts_us, host_encode_us, .. })) => {
-                        // 路径切换/重连后清理旧采样状态，避免跨路径统计污染。
-                        let path_kind = transport.stats().path_kind;
-                        if path_kind != last_path_kind {
-                            tracker.clear();
-                            hud_len = 0;
-                            hud_idx = 0;
-                            history_rtt.clear();
-                            pending_history = None;
-                            last_path_kind = path_kind;
+                        if cancel.is_cancelled() {
+                            break;
                         }
-                        let Some(rtt_ms) = tracker.confirm(seq, client_ts_us) else {
+                        // 先做低成本待确认匹配过滤，杜绝未知/重复/错戳回包触发任何路径或统计查询。
+                        if !sampling.tracker.has_pending_candidate(seq, client_ts_us) {
+                            continue;
+                        }
+                        let path = transport.active_path_identity();
+                        if sampling.sync_path(path, telemetry_rtt, generation)
+                            == PathSyncOutcome::StaleGeneration
+                        {
+                            break;
+                        }
+                        let Some(_) = sampling.confirm_pong(
+                            seq,
+                            client_ts_us,
+                            telemetry_rtt,
+                            generation,
+                        ) else {
                             continue;
                         };
-                        hud_rtt[hud_idx] = rtt_ms;
-                        hud_idx = (hud_idx + 1) % hud_rtt.len();
-                        if hud_len < hud_rtt.len() {
-                            hud_len += 1;
-                        }
-                        let display_rtt_ms = median_rtt_ms(&hud_rtt[..hud_len], rtt_ms);
-                        session.latest_rtt_ms.store(display_rtt_ms, Ordering::Relaxed);
-                        // 1s 内多次回包只保留最新样本，历史队列仍按 1Hz 推进。
-                        pending_history = Some(rtt_ms);
                         if host_encode_us > 0 {
-                            session.latest_encode_us.store(host_encode_us, Ordering::Relaxed);
+                            latest_encode_us.store(host_encode_us, Ordering::Relaxed);
                         }
                     }
                     Ok(Some(_)) => {}
@@ -944,31 +1216,171 @@ fn median_rtt_ms(samples: &[u32], fallback: u32) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::{
-        FAST_TELEMETRY_PING_PERIOD, RTT_HISTORY_CAPACITY, SLOW_TELEMETRY_PING_PERIOD,
-        TelemetryPingTracker, median_rtt_ms, rtt_from_elapsed,
+        FAST_TELEMETRY_PING_PERIOD, PendingTelemetryPing, SLOW_TELEMETRY_PING_PERIOD,
+        SharedTelemetryRttState, TelemetryPingTracker, TelemetrySamplingState, median_rtt_ms,
+        rtt_from_elapsed, run_datagram_and_ping_pump_core, telemetry_ping_period,
+        telemetry_ping_schedule,
     };
-    use std::time::Duration;
+    use crate::{
+        media::audio_engine::MobileAudioEngine,
+        session::telemetry::{
+            PathSyncOutcome, RTT_HISTORY_CAPACITY, sample_consistent_stats_for_refresh,
+        },
+    };
+    use nndesk_application::{
+        AppError, BulkChannelKind, ControlMessage,
+        ports::transport::{
+            BulkStream, IncomingVideoFrame, PeerConnectionStats, PeerPathIdentity, PeerTransport,
+        },
+    };
+    use nndesk_domain::{
+        EndpointIdentity, SessionGeneration, TransportPathKind, compute_rtt_stats,
+    };
+    use nndesk_protocol::{DatagramPacket, VideoFrameHeader};
+    use std::{
+        sync::{
+            Arc, Mutex,
+            atomic::{AtomicU32, AtomicUsize, Ordering},
+        },
+        time::{Duration, Instant},
+    };
+    use tokio::sync::{Notify, mpsc};
+    use tokio_util::sync::CancellationToken;
 
+    fn lan_path(epoch: u64, path_id: u64) -> PeerPathIdentity {
+        PeerPathIdentity {
+            epoch,
+            path_id: Some(path_id),
+            path_kind: TransportPathKind::DirectLan,
+        }
+    }
+
+    fn relay_path(epoch: u64) -> PeerPathIdentity {
+        PeerPathIdentity {
+            epoch,
+            path_id: None,
+            path_kind: TransportPathKind::Relay,
+        }
+    }
+
+    /// 可控异步传输替身：精确统计 `stats()` / `active_path_identity()` 调用次数，并支持挂起 Ping 发送与采样期切路径。
+    struct MockTelemetryTransport {
+        path: Mutex<PeerPathIdentity>,
+        switch_path_on_stats: Mutex<Option<PeerPathIdentity>>,
+        stats_calls: AtomicUsize,
+        identity_calls: AtomicUsize,
+        ping_tx: mpsc::UnboundedSender<(u64, u64)>,
+        inbound_rx: tokio::sync::Mutex<mpsc::UnboundedReceiver<DatagramPacket>>,
+        send_started: Arc<Notify>,
+        send_release: Option<Arc<Notify>>,
+    }
+
+    #[async_trait::async_trait]
+    impl PeerTransport for MockTelemetryTransport {
+        fn remote_endpoint_id(&self) -> EndpointIdentity {
+            EndpointIdentity::parse(
+                "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            )
+            .expect("valid test endpoint id")
+        }
+
+        fn stats(&self) -> PeerConnectionStats {
+            self.stats_calls.fetch_add(1, Ordering::SeqCst);
+            let mut path_guard = self.path.lock().unwrap();
+            let path_kind = path_guard.path_kind;
+            if let Some(next_path) = self.switch_path_on_stats.lock().unwrap().take() {
+                *path_guard = next_path;
+            }
+            PeerConnectionStats {
+                path_kind,
+                ..PeerConnectionStats::default()
+            }
+        }
+
+        fn active_path_identity(&self) -> PeerPathIdentity {
+            self.identity_calls.fetch_add(1, Ordering::SeqCst);
+            *self.path.lock().unwrap()
+        }
+
+        async fn send_control(&self, _message: &ControlMessage) -> Result<(), AppError> {
+            Ok(())
+        }
+
+        async fn recv_control(&self) -> Result<Option<ControlMessage>, AppError> {
+            Ok(None)
+        }
+
+        async fn send_datagram(&self, packet: &DatagramPacket) -> Result<(), AppError> {
+            if let DatagramPacket::TelemetryPing { seq, client_ts_us } = *packet {
+                let _ = self.ping_tx.send((seq, client_ts_us));
+                self.send_started.notify_waiters();
+                if let Some(release) = &self.send_release {
+                    release.notified().await;
+                }
+            }
+            Ok(())
+        }
+
+        async fn recv_datagram(&self) -> Result<Option<DatagramPacket>, AppError> {
+            let mut rx = self.inbound_rx.lock().await;
+            Ok(rx.recv().await)
+        }
+
+        async fn send_video_frame(
+            &self,
+            _header: &VideoFrameHeader,
+            _payload: &[u8],
+        ) -> Result<(), AppError> {
+            Ok(())
+        }
+
+        async fn recv_video_frame(&self) -> Result<Option<IncomingVideoFrame>, AppError> {
+            Ok(None)
+        }
+
+        async fn open_bulk_stream(
+            &self,
+            _kind: BulkChannelKind,
+        ) -> Result<Box<dyn BulkStream>, AppError> {
+            Err(AppError::Transport("unsupported".into()))
+        }
+
+        async fn accept_bulk_stream(
+            &self,
+        ) -> Result<Option<(BulkChannelKind, Box<dyn BulkStream>)>, AppError> {
+            Ok(None)
+        }
+
+        async fn close(&self, _reason: &str, _deadline: Instant) -> Result<(), AppError> {
+            Ok(())
+        }
+    }
+
+    /// 单样本中位数应直接返回该样本。
     #[test]
     fn median_uses_single_value_when_one_sample() {
         assert_eq!(median_rtt_ms(&[7], 0), 7);
     }
 
+    /// 两个样本的均值使用中点算法，避免极值加法溢出。
     #[test]
     fn median_averages_two_samples() {
         assert_eq!(median_rtt_ms(&[4, 8], 0), 6);
     }
 
+    /// 三样本 HUD 中位数应忽略单次尖峰。
     #[test]
     fn median_ignores_single_spike() {
         assert_eq!(median_rtt_ms(&[3, 180, 4], 0), 4);
     }
 
+    /// 最大值附近的两个 RTT 仍应得到正确中点。
     #[test]
     fn median_does_not_overflow_on_extreme_samples() {
         assert_eq!(median_rtt_ms(&[u32::MAX, u32::MAX - 1], 0), u32::MAX - 1);
     }
 
+    /// 保活周期常量保持实测快节拍、兼容慢节拍和 16 条历史上限。
     #[test]
     fn keepalive_periods_match_measured_and_legacy() {
         assert_eq!(FAST_TELEMETRY_PING_PERIOD, Duration::from_millis(200));
@@ -976,36 +1388,888 @@ mod tests {
         assert_eq!(RTT_HISTORY_CAPACITY, 16);
     }
 
+    /// 快节拍严格限定在 Android 前台且传输层报告 DirectLan 的唯一组合。
+    #[test]
+    fn ping_period_covers_all_platform_surface_and_path_combinations() {
+        let paths = [
+            TransportPathKind::Connecting,
+            TransportPathKind::DirectLan,
+            TransportPathKind::DirectWan,
+            TransportPathKind::Relay,
+        ];
+        for is_android in [false, true] {
+            for surface_attached in [false, true] {
+                for path_kind in paths {
+                    let expected = if is_android
+                        && surface_attached
+                        && path_kind == TransportPathKind::DirectLan
+                    {
+                        FAST_TELEMETRY_PING_PERIOD
+                    } else {
+                        SLOW_TELEMETRY_PING_PERIOD
+                    };
+                    assert_eq!(
+                        telemetry_ping_period(is_android, surface_attached, path_kind),
+                        expected,
+                        "android={is_android}, attached={surface_attached}, path={path_kind:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// RTT 毫秒换算在常规值准确，并在超大持续时间饱和到 u32 上限。
     #[test]
     fn rtt_elapsed_is_clamped() {
         assert_eq!(rtt_from_elapsed(Duration::from_millis(37)), 37);
         assert_eq!(rtt_from_elapsed(Duration::from_secs(u64::MAX)), u32::MAX);
     }
 
+    /// Unix 微秒时间戳原样匹配，RTT 只由发送和确认的单调时钟差计算。
     #[test]
-    fn tracker_accepts_only_pending_matching_seq() {
+    fn tracker_matches_real_unix_timestamp_and_measures_rtt() {
         let mut tracker = TelemetryPingTracker::default();
+        let sent_at = Instant::now();
         let seq = tracker.next_seq();
-        tracker.record_sent(seq);
-        let sent_us = tracker.sent[0]
-            .1
-            .elapsed()
-            .as_micros()
-            .min(u64::MAX as u128) as u64;
-        assert!(tracker.confirm(seq, sent_us).is_some());
-        assert!(tracker.confirm(seq, sent_us).is_none()); // 重复回包被丢弃
-        assert!(tracker.confirm(seq.wrapping_add(9), sent_us).is_none());
+        let client_ts_us = 1_797_897_600_000_000;
+        tracker.record_sent_at(seq, client_ts_us, sent_at);
+
+        assert_eq!(
+            tracker.confirm_at(seq, client_ts_us, sent_at + Duration::from_millis(37)),
+            Some(37)
+        );
     }
 
+    /// 错误时间戳不得消耗同序号的合法待确认记录。
     #[test]
-    fn tracker_bounds_pending_and_clears_on_path_switch() {
+    fn tracker_rejects_wrong_timestamp_without_consuming_pending_ping() {
         let mut tracker = TelemetryPingTracker::default();
-        for _ in 0..20 {
+        let sent_at = Instant::now();
+        let seq = tracker.next_seq();
+        let client_ts_us = 1_797_897_600_000_000;
+        tracker.record_sent_at(seq, client_ts_us, sent_at);
+
+        assert!(tracker.confirm_at(seq, client_ts_us + 1, sent_at).is_none());
+        assert_eq!(tracker.sent.len(), 1);
+        assert_eq!(
+            tracker.confirm_at(seq, client_ts_us, sent_at + Duration::from_millis(5)),
+            Some(5)
+        );
+    }
+
+    /// 未知、重复和超过显式十秒年龄上限的回包均被拒绝。
+    #[test]
+    fn tracker_rejects_unknown_duplicate_and_expired_pings() {
+        let mut tracker = TelemetryPingTracker::default();
+        let start = Instant::now();
+        tracker.record_sent_at(1, 101, start);
+        tracker.record_sent_at(2, 202, start + Duration::from_secs(2));
+
+        assert!(
+            tracker
+                .confirm_at(99, 999, start + Duration::from_secs(3))
+                .is_none()
+        );
+        assert!(
+            tracker
+                .confirm_at(
+                    1,
+                    101,
+                    start + Duration::from_secs(10) + Duration::from_nanos(1)
+                )
+                .is_none()
+        );
+        let confirmed_at = start + Duration::from_secs(10) + Duration::from_nanos(1);
+        assert_eq!(tracker.confirm_at(2, 202, confirmed_at), Some(8_000));
+        assert!(tracker.confirm_at(2, 202, confirmed_at).is_none());
+    }
+
+    /// Pong 可以乱序确认各自完整匹配的 pending 项。
+    #[test]
+    fn tracker_confirms_out_of_order_pongs() {
+        let mut tracker = TelemetryPingTracker::default();
+        let start = Instant::now();
+        tracker.record_sent_at(1, 101, start);
+        tracker.record_sent_at(2, 202, start + Duration::from_millis(10));
+
+        assert_eq!(
+            tracker.confirm_at(2, 202, start + Duration::from_millis(50)),
+            Some(40)
+        );
+        assert_eq!(
+            tracker.confirm_at(1, 101, start + Duration::from_millis(60)),
+            Some(60)
+        );
+    }
+
+    /// pending 队列淘汰最旧记录，clear 保留递增序号并拒绝旧回包。
+    #[test]
+    fn tracker_bounds_pending_and_clear_preserves_sequence_watermark() {
+        let mut tracker = TelemetryPingTracker::default();
+        let start = Instant::now();
+        for index in 0..10u64 {
             let seq = tracker.next_seq();
-            tracker.record_sent(seq);
+            tracker.record_sent_at(seq, 100 + seq, start + Duration::from_millis(index));
         }
         assert_eq!(tracker.sent.len(), TelemetryPingTracker::MAX_PENDING);
+        assert!(
+            tracker
+                .confirm_at(1, 101, start + Duration::from_millis(20))
+                .is_none()
+        );
+        assert_eq!(
+            tracker.confirm_at(3, 103, start + Duration::from_millis(20)),
+            Some(18)
+        );
+
         tracker.clear();
         assert!(tracker.sent.is_empty());
+        assert!(
+            tracker
+                .confirm_at(10, 110, start + Duration::from_millis(20))
+                .is_none()
+        );
+        assert_eq!(tracker.next_seq(), 11);
+    }
+
+    /// 多个 Pong 只暂存同一刷新周期的最新 RTT，且无新 Pong 时历史不重复追加。
+    #[test]
+    fn history_flushes_only_latest_rtt_once_per_refresh() {
+        let generation = SessionGeneration(1);
+        let path = lan_path(0, 1);
+        let shared = Mutex::new(SharedTelemetryRttState::new());
+        {
+            let mut guard = shared.lock().unwrap();
+            assert!(guard.claim_generation(generation));
+            assert_eq!(guard.sync_path(generation, path), PathSyncOutcome::Changed);
+        }
+        let mut sampling = TelemetrySamplingState::new(path);
+
+        for (seq, ts) in [(1, 1_797_897_600_000_001), (2, 1_797_897_600_000_002)] {
+            sampling.tracker.record_sent_at(seq, ts, Instant::now());
+            assert!(
+                sampling
+                    .confirm_pong(seq, ts, &shared, generation)
+                    .is_some()
+            );
+        }
+        assert!(sampling.pending_history.is_some());
+        assert!(sampling.flush_pending_history(&shared, generation));
+        let hist = shared.lock().unwrap().history_vec(generation, path);
+        assert_eq!(hist.len(), 1);
+        assert!(!sampling.flush_pending_history(&shared, generation));
+        assert_eq!(
+            shared.lock().unwrap().history_vec(generation, path).len(),
+            1
+        );
+        assert_eq!(
+            shared.lock().unwrap().snapshot_rtt(generation, path).1,
+            compute_rtt_stats(&hist).jitter_ms
+        );
+    }
+
+    /// 连续 17 次 1Hz 有效采样只保留最新 16 条，并按共享队列计算 jitter。
+    #[test]
+    fn history_keeps_latest_sixteen_samples_and_matching_jitter() {
+        let generation = SessionGeneration(2);
+        let path = relay_path(0);
+        let shared = Mutex::new(SharedTelemetryRttState::new());
+        {
+            let mut guard = shared.lock().unwrap();
+            assert!(guard.claim_generation(generation));
+            assert_eq!(guard.sync_path(generation, path), PathSyncOutcome::Changed);
+        }
+        let mut sampling = TelemetrySamplingState::new(path);
+
+        for rtt_ms in 1..=17 {
+            sampling.pending_history = Some(rtt_ms);
+            assert!(sampling.flush_pending_history(&shared, generation));
+        }
+        let guard = shared.lock().unwrap();
+        let hist = guard.history_vec(generation, path);
+        assert_eq!(hist.len(), RTT_HISTORY_CAPACITY);
+        assert_eq!(hist.first(), Some(&2));
+        assert_eq!(hist.last(), Some(&17));
+        assert_eq!(
+            guard.snapshot_rtt(generation, path).1,
+            compute_rtt_stats(&hist).jitter_ms
+        );
+    }
+
+    /// T1：相同 DirectLan 类别下切换 `path_id` 或 `epoch` 均清零共享值并拒绝旧 Pong。
+    #[test]
+    fn same_kind_path_id_and_epoch_switch_clears_old_rtt_and_rejects_old_pong() {
+        let generation = SessionGeneration(5);
+        let p1 = lan_path(1, 10);
+        let p2 = lan_path(1, 11);
+        let p3 = lan_path(2, 11);
+        let shared = Mutex::new(SharedTelemetryRttState::new());
+        {
+            let mut guard = shared.lock().unwrap();
+            assert!(guard.claim_generation(generation));
+            assert_eq!(guard.sync_path(generation, p1), PathSyncOutcome::Changed);
+            assert!(guard.record_history_sample(generation, p1, 8));
+            assert!(guard.record_history_sample(generation, p1, 14));
+            assert!(guard.set_latest_rtt(generation, p1, 44));
+        }
+        let mut sampling = TelemetrySamplingState::new(p1);
+        let old_seq = sampling.tracker.next_seq();
+        sampling
+            .tracker
+            .record_sent_at(old_seq, 101, Instant::now());
+        sampling.pending_history = Some(33);
+
+        // 同为 DirectLan 但 path_id 从 10 变为 11。
+        assert_eq!(
+            sampling.sync_path(p2, &shared, generation),
+            PathSyncOutcome::Changed
+        );
+        assert!(
+            shared
+                .lock()
+                .unwrap()
+                .history_vec(generation, p2)
+                .is_empty()
+        );
+        assert_eq!(shared.lock().unwrap().snapshot_rtt(generation, p2), (0, 0));
+        assert_eq!(shared.lock().unwrap().snapshot_rtt(generation, p1), (0, 0));
+        assert!(sampling.tracker.sent.is_empty());
+        assert_eq!(sampling.pending_history, None);
+        assert!(
+            sampling
+                .confirm_pong(old_seq, 101, &shared, generation)
+                .is_none()
+        );
+
+        // 同为 DirectLan 与 path_id 但 epoch 从 1 变为 2。
+        let seq_epoch1 = sampling.tracker.next_seq();
+        sampling
+            .tracker
+            .record_sent_at(seq_epoch1, 202, Instant::now());
+        assert!(shared.lock().unwrap().set_latest_rtt(generation, p2, 19));
+        assert_eq!(
+            sampling.sync_path(p3, &shared, generation),
+            PathSyncOutcome::Changed
+        );
+        assert_eq!(shared.lock().unwrap().snapshot_rtt(generation, p3), (0, 0));
+        assert!(
+            sampling
+                .confirm_pong(seq_epoch1, 202, &shared, generation)
+                .is_none()
+        );
+
+        let fresh_seq = sampling.tracker.next_seq();
+        assert_eq!(fresh_seq, seq_epoch1 + 1);
+        let ts = 1_797_897_600_000_099;
+        sampling
+            .tracker
+            .record_sent_at(fresh_seq, ts, Instant::now());
+        assert_eq!(
+            sampling.sync_path(p3, &shared, generation),
+            PathSyncOutcome::Unchanged
+        );
+        assert!(
+            sampling
+                .confirm_pong(fresh_seq, ts, &shared, generation)
+                .is_some()
+        );
+    }
+
+    /// T3：同锁代次与路径双重隔离杜绝旧泵覆写与跨代/跨路径串读。
+    #[test]
+    fn shared_rtt_state_rejects_stale_generation_after_reconnect_claim() {
+        let g1 = SessionGeneration(1);
+        let g2 = SessionGeneration(2);
+        let p1 = lan_path(0, 1);
+        let p2 = lan_path(0, 2);
+        let shared = Mutex::new(SharedTelemetryRttState::new());
+        {
+            let mut guard = shared.lock().unwrap();
+            assert!(guard.claim_generation(g1));
+            assert_eq!(guard.sync_path(g1, p1), PathSyncOutcome::Changed);
+            assert!(guard.set_latest_rtt(g1, p1, 35));
+            assert!(guard.record_history_sample(g1, p1, 35));
+            assert!(guard.record_history_sample(g1, p1, 55));
+
+            // 跨路径读取必须返回零值与空历史。
+            assert_eq!(guard.snapshot_rtt(g1, p2), (0, 0));
+            assert!(guard.history_vec(g1, p2).is_empty());
+
+            // 重连后 G2 接管并清零。
+            assert!(guard.claim_generation(g2));
+            assert_eq!(guard.sync_path(g2, p1), PathSyncOutcome::Changed);
+            assert_eq!(guard.snapshot_rtt(g2, p1), (0, 0));
+            assert!(guard.history_vec(g2, p1).is_empty());
+            // 跨代读取 G1 也必须返回零值与空历史，防止控制泵/诊断串读。
+            assert_eq!(guard.snapshot_rtt(g1, p1), (0, 0));
+            assert!(guard.history_vec(g1, p1).is_empty());
+
+            // G1 迟到恢复后全部写入/同步/清空/重新接管均必须被拒绝。
+            assert!(!guard.claim_generation(g1));
+            assert_eq!(guard.sync_path(g1, p1), PathSyncOutcome::StaleGeneration);
+            assert!(!guard.set_latest_rtt(g1, p1, 999));
+            assert!(!guard.record_history_sample(g1, p1, 999));
+            assert!(!guard.clear_for_generation(g1));
+
+            // G2 写入不受影响；同代次重复接管保持幂等且不清空已采样本。
+            assert!(guard.set_latest_rtt(g2, p1, 4));
+            assert!(guard.record_history_sample(g2, p1, 4));
+            assert!(guard.claim_generation(g2));
+            assert_eq!(guard.sync_path(g2, p1), PathSyncOutcome::Unchanged);
+            assert_eq!(guard.snapshot_rtt(g2, p1), (4, 0));
+            assert_eq!(guard.history_vec(g2, p1), vec![4]);
+            assert_eq!(guard.snapshot_rtt(g1, p1), (0, 0));
+            assert!(guard.history_vec(g1, p1).is_empty());
+        }
+    }
+
+    /// 发送完成时遇到路径切换则丢弃旧 Ping；过期代次也不得同步或写入。
+    #[test]
+    fn ping_completion_after_path_or_generation_change_is_discarded() {
+        let g1 = SessionGeneration(8);
+        let g2 = SessionGeneration(9);
+        let p1 = lan_path(0, 1);
+        let p2 = lan_path(0, 2);
+        let p3 = relay_path(1);
+        let shared = Mutex::new(SharedTelemetryRttState::new());
+        {
+            let mut guard = shared.lock().unwrap();
+            assert!(guard.claim_generation(g1));
+            assert_eq!(guard.sync_path(g1, p1), PathSyncOutcome::Changed);
+            assert!(guard.set_latest_rtt(g1, p1, 44));
+            assert!(guard.record_history_sample(g1, p1, 3));
+        }
+        let mut sampling = TelemetrySamplingState::new(p1);
+        let old_path_seq = sampling.tracker.next_seq();
+
+        assert_eq!(
+            sampling.record_sent_for_current_path(
+                PendingTelemetryPing {
+                    seq: old_path_seq,
+                    client_ts_us: 1_797_897_600_000_004,
+                    sent_at: Instant::now(),
+                },
+                p1,
+                p2,
+                &shared,
+                g1,
+            ),
+            Some(false)
+        );
+        assert_eq!(sampling.last_path, p2);
+        assert!(sampling.tracker.sent.is_empty());
+        assert!(shared.lock().unwrap().history_vec(g1, p2).is_empty());
+        assert_eq!(shared.lock().unwrap().snapshot_rtt(g1, p2), (0, 0));
+
+        {
+            let mut guard = shared.lock().unwrap();
+            assert!(guard.claim_generation(g2));
+            assert_eq!(guard.sync_path(g2, p3), PathSyncOutcome::Changed);
+            assert!(guard.set_latest_rtt(g2, p3, 60));
+            assert!(guard.record_history_sample(g2, p3, 6));
+        }
+        assert_eq!(
+            sampling.record_sent_for_current_path(
+                PendingTelemetryPing {
+                    seq: old_path_seq + 1,
+                    client_ts_us: 1_797_897_600_000_006,
+                    sent_at: Instant::now(),
+                },
+                p2,
+                p3,
+                &shared,
+                g1,
+            ),
+            None
+        );
+        assert_eq!(shared.lock().unwrap().snapshot_rtt(g2, p3), (60, 0));
+        assert_eq!(shared.lock().unwrap().history_vec(g2, p3), vec![6]);
+    }
+
+    /// T2：真实挂起 `send_datagram().await`，在挂起期间切换同类型路径身份后旧 Ping 不得进入新路径。
+    #[tokio::test]
+    async fn suspended_ping_send_across_same_kind_path_switch_is_discarded() {
+        let (ping_tx, mut ping_rx) = mpsc::unbounded_channel();
+        let (inbound_tx, inbound_rx) = mpsc::unbounded_channel();
+        let send_started = Arc::new(Notify::new());
+        let send_release = Arc::new(Notify::new());
+        let transport = Arc::new(MockTelemetryTransport {
+            path: Mutex::new(lan_path(0, 1)),
+            switch_path_on_stats: Mutex::new(None),
+            stats_calls: AtomicUsize::new(0),
+            identity_calls: AtomicUsize::new(0),
+            ping_tx,
+            inbound_rx: tokio::sync::Mutex::new(inbound_rx),
+            send_started: Arc::clone(&send_started),
+            send_release: Some(Arc::clone(&send_release)),
+        });
+        let audio = MobileAudioEngine::new();
+        let shared = Arc::new(Mutex::new(SharedTelemetryRttState::new()));
+        let encode_us = Arc::new(AtomicU32::new(0));
+        let cancel = CancellationToken::new();
+
+        let task = {
+            let transport = Arc::clone(&transport);
+            let shared = Arc::clone(&shared);
+            let encode_us = Arc::clone(&encode_us);
+            let cancel = cancel.clone();
+            tokio::spawn(async move {
+                run_datagram_and_ping_pump_core(
+                    transport,
+                    SessionGeneration(3),
+                    cancel,
+                    true,
+                    || true,
+                    &audio,
+                    &shared,
+                    &encode_us,
+                    |_, _| {},
+                )
+                .await;
+            })
+        };
+
+        send_started.notified().await;
+        let (seq, client_ts_us) = ping_rx.recv().await.expect("first ping emitted");
+        // 发送挂起期间切换 DirectLan path_id: 1 -> 2。
+        *transport.path.lock().unwrap() = lan_path(0, 2);
+        send_release.notify_waiters();
+        tokio::time::sleep(Duration::from_millis(40)).await;
+
+        // 旧路径迟到 Pong 必须被拒绝且不写入新路径共享状态。
+        let _ = inbound_tx.send(DatagramPacket::TelemetryPong {
+            seq,
+            client_ts_us,
+            host_rx_us: client_ts_us,
+            host_encode_us: 1234,
+        });
+        tokio::time::sleep(Duration::from_millis(40)).await;
+
+        assert_eq!(
+            shared
+                .lock()
+                .unwrap()
+                .snapshot_rtt(SessionGeneration(3), lan_path(0, 2)),
+            (0, 0)
+        );
+        assert!(
+            shared
+                .lock()
+                .unwrap()
+                .history_vec(SessionGeneration(3), lan_path(0, 2))
+                .is_empty()
+        );
+        assert_eq!(encode_us.load(Ordering::Relaxed), 0);
+
+        cancel.cancel();
+        task.await.expect("pump task exited cleanly");
+    }
+
+    /// 控制泵独立刷新入口在路径变更前、采样中切路径与过期代次三种情况下都必须杜绝混合快照。
+    #[test]
+    fn control_refresh_guards_against_path_switch_before_and_during_stats() {
+        let (ping_tx, _ping_rx) = mpsc::unbounded_channel();
+        let (_inbound_tx, inbound_rx) = mpsc::unbounded_channel();
+        let p1 = lan_path(0, 1);
+        let p2 = lan_path(0, 2);
+        let p3 = lan_path(0, 3);
+        let transport = MockTelemetryTransport {
+            path: Mutex::new(p1),
+            switch_path_on_stats: Mutex::new(None),
+            stats_calls: AtomicUsize::new(0),
+            identity_calls: AtomicUsize::new(0),
+            ping_tx,
+            inbound_rx: tokio::sync::Mutex::new(inbound_rx),
+            send_started: Arc::new(Notify::new()),
+            send_release: None,
+        };
+        let g1 = SessionGeneration(1);
+        let g2 = SessionGeneration(2);
+        let shared = Mutex::new(SharedTelemetryRttState::new());
+
+        // Case 1：路径 A→B 切换后控制泵触发刷新，应清空旧路径 RTT/历史并返回新路径快照。
+        {
+            let mut guard = shared.lock().unwrap();
+            assert!(guard.claim_generation(g1));
+            assert_eq!(guard.sync_path(g1, p1), PathSyncOutcome::Changed);
+            assert!(guard.set_latest_rtt(g1, p1, 44));
+            assert!(guard.record_history_sample(g1, p1, 44));
+        }
+        *transport.path.lock().unwrap() = p2;
+        let sampled = sample_consistent_stats_for_refresh(&transport, &shared, g1);
+        assert_eq!(sampled.map(|(p, _)| p), Some(p2));
+        {
+            let guard = shared.lock().unwrap();
+            assert_eq!(guard.snapshot_rtt(g1, p2), (0, 0));
+            assert_eq!(guard.snapshot_rtt(g1, p1), (0, 0));
+            assert!(guard.history_vec(g1, p2).is_empty());
+        }
+
+        // Case 2：控制泵 `stats()` 期间路径 B→C 切换，应丢弃混合快照并清空共享状态。
+        {
+            let mut guard = shared.lock().unwrap();
+            assert!(guard.set_latest_rtt(g1, p2, 18));
+            assert!(guard.record_history_sample(g1, p2, 18));
+        }
+        *transport.switch_path_on_stats.lock().unwrap() = Some(p3);
+        assert!(sample_consistent_stats_for_refresh(&transport, &shared, g1).is_none());
+        {
+            let guard = shared.lock().unwrap();
+            assert_eq!(guard.snapshot_rtt(g1, p3), (0, 0));
+            assert!(guard.history_vec(g1, p3).is_empty());
+        }
+
+        // Case 3：G2 接管后过期 G1 调用刷新，不得触发 `stats()` 也不得污染 G2 状态。
+        {
+            let mut guard = shared.lock().unwrap();
+            assert!(guard.claim_generation(g2));
+            assert_eq!(guard.sync_path(g2, p3), PathSyncOutcome::Changed);
+            assert!(guard.set_latest_rtt(g2, p3, 9));
+            assert!(guard.record_history_sample(g2, p3, 9));
+        }
+        let stats_before = transport.stats_calls.load(Ordering::SeqCst);
+        assert!(sample_consistent_stats_for_refresh(&transport, &shared, g1).is_none());
+        assert_eq!(transport.stats_calls.load(Ordering::SeqCst), stats_before);
+        {
+            let guard = shared.lock().unwrap();
+            assert_eq!(guard.snapshot_rtt(g2, p3), (9, 0));
+            assert_eq!(guard.history_vec(g2, p3), vec![9]);
+        }
+    }
+
+    /// ABA 往返回归：控制泵观察到 B 并同步共享状态后路径恢复 A，数据报泵必须重同步并清空旧窗口。
+    #[test]
+    fn control_path_round_trip_resynchronizes_datagram_sampling() {
+        let (ping_tx, _ping_rx) = mpsc::unbounded_channel();
+        let (_inbound_tx, inbound_rx) = mpsc::unbounded_channel();
+        let path_a = lan_path(0, 1);
+        let path_b = lan_path(0, 2);
+        let g1 = SessionGeneration(11);
+        let transport = MockTelemetryTransport {
+            path: Mutex::new(path_a),
+            switch_path_on_stats: Mutex::new(None),
+            stats_calls: AtomicUsize::new(0),
+            identity_calls: AtomicUsize::new(0),
+            ping_tx,
+            inbound_rx: tokio::sync::Mutex::new(inbound_rx),
+            send_started: Arc::new(Notify::new()),
+            send_release: None,
+        };
+        let shared = Mutex::new(SharedTelemetryRttState::new());
+        {
+            let mut guard = shared.lock().unwrap();
+            assert!(guard.claim_generation(g1));
+            assert_eq!(guard.sync_path(g1, path_a), PathSyncOutcome::Changed);
+            assert!(guard.set_latest_rtt(g1, path_a, 32));
+            assert!(guard.record_history_sample(g1, path_a, 32));
+        }
+        let mut sampling = TelemetrySamplingState::new(path_a);
+        let stale_seq = sampling.tracker.next_seq();
+        sampling
+            .tracker
+            .record_sent_at(stale_seq, 1001, Instant::now());
+        sampling.pending_history = Some(32);
+
+        // 控制泵先观察到路径 B 并推进共享 `owner_path` 到 B。
+        *transport.path.lock().unwrap() = path_b;
+        assert_eq!(
+            sample_consistent_stats_for_refresh(&transport, &shared, g1).map(|(p, _)| p),
+            Some(path_b)
+        );
+        // 传输恢复路径 A，而数据报泵 `last_path` 仍缓存为 A。
+        *transport.path.lock().unwrap() = path_a;
+        assert_eq!(sampling.last_path, path_a);
+
+        // 数据报泵同步 A 时必须感知共享侧曾切往 B，清空本地旧窗口并将共享侧重绑回 A。
+        assert_eq!(
+            sampling.sync_path(path_a, &shared, g1),
+            PathSyncOutcome::Changed
+        );
+        assert!(sampling.tracker.sent.is_empty());
+        assert_eq!(sampling.pending_history, None);
+        assert!(
+            sampling
+                .confirm_pong(stale_seq, 1001, &shared, g1)
+                .is_none()
+        );
+
+        // 新路径 A 的 Ping/Pong 与历史写入必须恢复正常。
+        let fresh_seq = sampling.tracker.next_seq();
+        let fresh_ts = 1_797_897_600_000_222;
+        assert_eq!(
+            sampling.record_sent_for_current_path(
+                PendingTelemetryPing {
+                    seq: fresh_seq,
+                    client_ts_us: fresh_ts,
+                    sent_at: Instant::now(),
+                },
+                path_a,
+                path_a,
+                &shared,
+                g1,
+            ),
+            Some(true)
+        );
+        assert!(
+            sampling
+                .confirm_pong(fresh_seq, fresh_ts, &shared, g1)
+                .is_some()
+        );
+        assert!(sampling.flush_pending_history(&shared, g1));
+        assert_eq!(shared.lock().unwrap().history_vec(g1, path_a).len(), 1);
+    }
+
+    /// B1-R：当 `stats()` 执行期间活跃路径切换，刷新必须丢弃混合快照并清空旧路径共享 RTT 与历史。
+    #[tokio::test]
+    async fn refresh_discards_mixed_snapshot_when_path_changes_during_stats() {
+        let (ping_tx, _ping_rx) = mpsc::unbounded_channel();
+        let (_inbound_tx, inbound_rx) = mpsc::unbounded_channel();
+        let transport = Arc::new(MockTelemetryTransport {
+            path: Mutex::new(lan_path(0, 1)),
+            switch_path_on_stats: Mutex::new(Some(lan_path(0, 2))),
+            stats_calls: AtomicUsize::new(0),
+            identity_calls: AtomicUsize::new(0),
+            ping_tx,
+            inbound_rx: tokio::sync::Mutex::new(inbound_rx),
+            send_started: Arc::new(Notify::new()),
+            send_release: None,
+        });
+        let audio = MobileAudioEngine::new();
+        let generation = SessionGeneration(6);
+        let shared = Arc::new(Mutex::new(SharedTelemetryRttState::new()));
+        {
+            let mut guard = shared.lock().unwrap();
+            assert!(guard.claim_generation(generation));
+            assert_eq!(
+                guard.sync_path(generation, lan_path(0, 1)),
+                PathSyncOutcome::Changed
+            );
+            assert!(guard.set_latest_rtt(generation, lan_path(0, 1), 42));
+            assert!(guard.record_history_sample(generation, lan_path(0, 1), 42));
+        }
+        let encode_us = Arc::new(AtomicU32::new(0));
+        let refreshes = Arc::new(AtomicUsize::new(0));
+        let cancel = CancellationToken::new();
+
+        let task = {
+            let transport = Arc::clone(&transport);
+            let shared = Arc::clone(&shared);
+            let encode_us = Arc::clone(&encode_us);
+            let refreshes = Arc::clone(&refreshes);
+            let cancel = cancel.clone();
+            tokio::spawn(async move {
+                run_datagram_and_ping_pump_core(
+                    transport,
+                    generation,
+                    cancel,
+                    true,
+                    || true,
+                    &audio,
+                    &shared,
+                    &encode_us,
+                    move |_, _| {
+                        refreshes.fetch_add(1, Ordering::SeqCst);
+                    },
+                )
+                .await;
+            })
+        };
+
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        cancel.cancel();
+        task.await.expect("pump task exited cleanly");
+
+        assert_eq!(transport.stats_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(refreshes.load(Ordering::SeqCst), 0);
+        assert_eq!(*transport.path.lock().unwrap(), lan_path(0, 2));
+        assert_eq!(
+            shared
+                .lock()
+                .unwrap()
+                .snapshot_rtt(generation, lan_path(0, 2)),
+            (0, 0)
+        );
+        assert!(
+            shared
+                .lock()
+                .unwrap()
+                .history_vec(generation, lan_path(0, 2))
+                .is_empty()
+        );
+    }
+
+    /// T4：驱动真实泵持续收发音频与正常/重复/错戳 Pong，验证 `stats()` 严格受限于 1Hz 且音频不推迟 Ping。
+    #[tokio::test]
+    async fn real_pump_limits_stats_to_refresh_cadence_and_audio_does_not_starve_ping() {
+        let (ping_tx, mut ping_rx) = mpsc::unbounded_channel();
+        let (inbound_tx, inbound_rx) = mpsc::unbounded_channel();
+        let transport = Arc::new(MockTelemetryTransport {
+            path: Mutex::new(lan_path(0, 7)),
+            switch_path_on_stats: Mutex::new(None),
+            stats_calls: AtomicUsize::new(0),
+            identity_calls: AtomicUsize::new(0),
+            ping_tx,
+            inbound_rx: tokio::sync::Mutex::new(inbound_rx),
+            send_started: Arc::new(Notify::new()),
+            send_release: None,
+        });
+        let audio = Arc::new(MobileAudioEngine::new());
+        let shared = Arc::new(Mutex::new(SharedTelemetryRttState::new()));
+        let encode_us = Arc::new(AtomicU32::new(0));
+        let refreshes = Arc::new(AtomicUsize::new(0));
+        let cancel = CancellationToken::new();
+
+        let task = {
+            let transport = Arc::clone(&transport);
+            let audio = Arc::clone(&audio);
+            let shared = Arc::clone(&shared);
+            let encode_us = Arc::clone(&encode_us);
+            let refreshes = Arc::clone(&refreshes);
+            let cancel = cancel.clone();
+            tokio::spawn(async move {
+                run_datagram_and_ping_pump_core(
+                    transport,
+                    SessionGeneration(4),
+                    cancel,
+                    true,
+                    || true,
+                    &audio,
+                    &shared,
+                    &encode_us,
+                    move |_, _| {
+                        refreshes.fetch_add(1, Ordering::SeqCst);
+                    },
+                )
+                .await;
+            })
+        };
+
+        let mut pings = 0usize;
+        let deadline = tokio::time::Instant::now() + Duration::from_millis(1250);
+        let mut audio_seq = 1u32;
+        while tokio::time::Instant::now() < deadline {
+            while let Ok((seq, ts)) = ping_rx.try_recv() {
+                pings += 1;
+                // 先投递错戳与未知包，再投递真实回包与重复回包。
+                let _ = inbound_tx.send(DatagramPacket::TelemetryPong {
+                    seq,
+                    client_ts_us: ts + 999,
+                    host_rx_us: ts,
+                    host_encode_us: 111,
+                });
+                let _ = inbound_tx.send(DatagramPacket::TelemetryPong {
+                    seq: 9999,
+                    client_ts_us: ts,
+                    host_rx_us: ts,
+                    host_encode_us: 222,
+                });
+                let _ = inbound_tx.send(DatagramPacket::TelemetryPong {
+                    seq,
+                    client_ts_us: ts,
+                    host_rx_us: ts,
+                    host_encode_us: 555,
+                });
+                let _ = inbound_tx.send(DatagramPacket::TelemetryPong {
+                    seq,
+                    client_ts_us: ts,
+                    host_rx_us: ts,
+                    host_encode_us: 666,
+                });
+            }
+            let _ = inbound_tx.send(DatagramPacket::OpusAudio {
+                seq: audio_seq,
+                timestamp_us: u64::from(audio_seq) * 20_000,
+                channels: 2,
+                frame_ms: 20,
+                payload: vec![1, 2, 3],
+            });
+            // 与下行音频并行持续触发麦克风上行通知，确认不会推迟保活也不触发 stats() 调用。
+            audio.mic_outbound_notify().notify_one();
+            audio_seq += 1;
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        // 额外投递一批未知/错戳回包，确认不会触发任何 active_path_identity() 查询。
+        let identity_before_spam = transport.identity_calls.load(Ordering::SeqCst);
+        for spam_seq in 50_000..50_020 {
+            let _ = inbound_tx.send(DatagramPacket::TelemetryPong {
+                seq: spam_seq,
+                client_ts_us: 123,
+                host_rx_us: 123,
+                host_encode_us: 777,
+            });
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let identity_after_spam = transport.identity_calls.load(Ordering::SeqCst);
+        cancel.cancel();
+        task.await.expect("pump task exited cleanly");
+
+        assert!(
+            pings >= 5,
+            "1250ms 内 200ms 快档至少应发出 5 次 Ping，且不得被音频饥饿推迟，实际={pings}"
+        );
+        let stats_calls = transport.stats_calls.load(Ordering::SeqCst);
+        assert_eq!(
+            stats_calls,
+            refreshes.load(Ordering::SeqCst),
+            "stats() 只允许在 1Hz refresh_ticker 分支调用，且与刷新次数严格 1:1"
+        );
+        assert_eq!(
+            stats_calls, 2,
+            "1300ms 内 1Hz refresh_ticker 应精确触发 2 次（0s 与 1s），实际={stats_calls}"
+        );
+        assert!(
+            identity_after_spam.saturating_sub(identity_before_spam) <= 2,
+            "20 个未知 Pong 不得触发高频 active_path_identity() 查询，增量={}",
+            identity_after_spam.saturating_sub(identity_before_spam)
+        );
+        assert_eq!(encode_us.load(Ordering::Relaxed), 555);
+    }
+
+    /// 快慢路径切换只安排下一次合法截止时间，长延迟后也只补发一个 Ping。
+    #[test]
+    fn ping_schedule_handles_fast_slow_switches_without_catch_up() {
+        let start = tokio::time::Instant::now();
+        let (first_send, first_deadline) =
+            telemetry_ping_schedule(start, None, FAST_TELEMETRY_PING_PERIOD);
+        assert!(first_send);
+        assert_eq!(first_deadline, start + FAST_TELEMETRY_PING_PERIOD);
+
+        let fast_ping_at = first_deadline;
+        let (second_fast_send, second_fast_deadline) =
+            telemetry_ping_schedule(fast_ping_at, Some(start), FAST_TELEMETRY_PING_PERIOD);
+        assert!(second_fast_send);
+        assert_eq!(
+            second_fast_deadline,
+            fast_ping_at + FAST_TELEMETRY_PING_PERIOD
+        );
+
+        let slow_switch_at = second_fast_deadline;
+        let (slow_switch_send, slow_deadline) = telemetry_ping_schedule(
+            slow_switch_at,
+            Some(fast_ping_at),
+            SLOW_TELEMETRY_PING_PERIOD,
+        );
+        assert!(!slow_switch_send);
+        assert_eq!(slow_deadline, fast_ping_at + SLOW_TELEMETRY_PING_PERIOD);
+        let (slow_send, next_slow_deadline) = telemetry_ping_schedule(
+            slow_deadline,
+            Some(fast_ping_at),
+            SLOW_TELEMETRY_PING_PERIOD,
+        );
+        assert!(slow_send);
+        assert_eq!(
+            next_slow_deadline,
+            slow_deadline + SLOW_TELEMETRY_PING_PERIOD
+        );
+
+        let delayed_now = slow_deadline + Duration::from_secs(8);
+        let (single_delayed_send, delayed_deadline) =
+            telemetry_ping_schedule(delayed_now, Some(slow_deadline), FAST_TELEMETRY_PING_PERIOD);
+        assert!(single_delayed_send);
+        assert_eq!(delayed_deadline, delayed_now + FAST_TELEMETRY_PING_PERIOD);
+
+        let audio_arrival_at = delayed_now + Duration::from_millis(50);
+        assert!(audio_arrival_at < delayed_deadline);
+        assert_eq!(delayed_deadline, delayed_now + FAST_TELEMETRY_PING_PERIOD);
     }
 }
