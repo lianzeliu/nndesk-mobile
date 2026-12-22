@@ -167,7 +167,18 @@ impl MobileCoreRuntime {
             .relay_policy
             .clone();
         let (adv_url, adv_hint) = self.account.advertised_custom_relay();
-        resolve_effective_relay_policy_and_hint(policy, adv_url, adv_hint)
+        let (policy, mut hint) = resolve_effective_relay_policy_and_hint(policy, adv_url, adv_hint);
+        // 访问密钥每次都显式注入 hint：热切换/切网重绑不依赖底层保留旧 token，
+        // 杜绝时而 token_len=0 被中继拒绝。
+        let key = self
+            .extra_prefs
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .access_key
+            .trim()
+            .to_owned();
+        hint.auth_token = if key.is_empty() { None } else { Some(key) };
+        (policy, hint)
     }
 
     pub(crate) async fn reapply_custom_relay_if_needed(&self) {

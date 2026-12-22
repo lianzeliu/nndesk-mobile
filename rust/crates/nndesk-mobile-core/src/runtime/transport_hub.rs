@@ -119,6 +119,18 @@ impl MobileTransportHub {
         custom_hint: CustomRelayHint,
     ) -> Result<(), AppError> {
         let _guard = self.rebind_lock.lock().await;
+        // hint 显式带密钥时同步存档，后续重绑不丢鉴权。
+        if let Some(token) = custom_hint
+            .auth_token
+            .as_deref()
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+        {
+            *self
+                .relay_auth_token
+                .write()
+                .unwrap_or_else(|p| p.into_inner()) = Some(token.to_owned());
+        }
         let access_key = self
             .relay_auth_token
             .read()
