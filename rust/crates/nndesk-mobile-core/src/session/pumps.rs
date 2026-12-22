@@ -14,7 +14,7 @@ use nndesk_application::{
     ports::transport::{PeerConnectionStats, PeerPathIdentity, PeerTransport},
 };
 use nndesk_domain::{
-    CursorCaptureMode, CursorPresentation, SessionGeneration, TransportPathKind, compute_rtt_stats,
+    CursorCaptureMode, CursorPresentation, SessionGeneration, TransportPathKind,
 };
 use nndesk_protocol::{
     ClipboardPayload, ControlMessage, CursorBitmap, CursorPresentationUpdate, CursorShapeUpdate,
@@ -28,9 +28,6 @@ pub use crate::session::telemetry::{
     build_telemetry_snapshot_with_ext, is_service_takeover_ack,
 };
 use crate::{
-    media::android_codec::{
-        BOOTSTRAP_IDR_RETRY_INITIAL, BOOTSTRAP_IDR_RETRY_MAX, WATCHDOG_TICK_INTERVAL,
-    },
     session::{
         MobileRemoteSession,
         telemetry::{

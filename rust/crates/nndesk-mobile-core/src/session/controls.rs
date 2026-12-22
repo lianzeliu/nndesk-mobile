@@ -2,11 +2,7 @@
 //!
 //! @author kongweiguang
 
-use std::{
-    collections::VecDeque,
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::{sync::Arc, time::Duration};
 
 use nndesk_application::{ShutdownDeadline, ViewerConnectRequest, ViewerSessionOrchestrator};
 use nndesk_domain::{AccessMode, DeviceOs, PrivacyScreenMode};
