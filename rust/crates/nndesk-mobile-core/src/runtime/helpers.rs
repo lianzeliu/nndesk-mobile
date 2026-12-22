@@ -269,17 +269,16 @@ impl MobileCoreRuntime {
             .unwrap_or_else(|p| p.into_inner()) = saved;
         let rt = Arc::clone(&self);
         self.tokio_rt.block_on(async move {
+            // 先换密钥再换策略，避免新 endpoint 先用旧/空密钥连中继刷 denied。
+            let _ = rt
+                .transport_hub
+                .set_relay_auth_token(Some(relay_token))
+                .await;
             let (policy, hint) = rt.effective_relay_policy_and_hint();
             let _ = rt
                 .transport_hub
                 .current_transport()
                 .apply_relay_policy_with_hint(policy, hint)
-                .await;
-            // 访问密钥热生效到中继 auth_token（保存/清除都走这里），
-            // 否则 API 能通但中继鉴权仍用旧值或为空。
-            let _ = rt
-                .transport_hub
-                .set_relay_auth_token(Some(relay_token))
                 .await;
         });
         Ok(self.load_settings())
