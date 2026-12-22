@@ -270,7 +270,7 @@ jobs:
   ios:
     name: Build iOS Unsigned IPA (arm64)
     needs: preflight
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 90
 
     steps:
