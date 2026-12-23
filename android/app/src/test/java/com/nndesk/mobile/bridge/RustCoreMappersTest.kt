@@ -25,16 +25,16 @@ class RustCoreMappersTest {
     }
 
     @Test
-    fun accountStateUi_preservesCoreSyncSummaryAndDetectsLegacyServerMode() {
-        val legacy = AccountStateUi(
+    fun accountStateUi_preservesCoreSyncSummaryAndDetectsSyncError() {
+        val failed = AccountStateUi(
             loggedIn = true,
             serverUrl = "http://47.95.236.2:21116",
             username = "kong",
             syncedDeviceCount = 4,
-            syncSummary = "已同步 4 台电脑 · 兼容旧服只读列表",
+            syncSummary = "已同步 4 台电脑 · 同步失败：无法连接自建服务器",
         )
-        assertTrue(legacy.isLegacyServerMode)
-        assertEquals("已同步 4 台电脑 · 兼容旧服只读列表", legacy.displaySyncStatusLine)
+        assertTrue(failed.hasSyncError)
+        assertEquals("已同步 4 台电脑 · 同步失败：无法连接自建服务器", failed.displaySyncStatusLine)
 
         val ready = AccountStateUi(
             loggedIn = true,
@@ -43,7 +43,7 @@ class RustCoreMappersTest {
             syncedDeviceCount = 4,
             syncSummary = "已同步 4 台电脑 · 同账号免密已就绪",
         )
-        assertEquals(false, ready.isLegacyServerMode)
+        assertEquals(false, ready.hasSyncError)
         assertEquals("已同步 4 台电脑 · 同账号免密已就绪", ready.displaySyncStatusLine)
     }
 }

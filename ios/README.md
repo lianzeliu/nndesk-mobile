@@ -44,7 +44,7 @@ ios/
 ## 2. Technical Highlights
 
 1. **Shared Rust Core &amp; Same-Account `os="ios"` Passwordless Trust**:
-   - Signing in to a self-hosted `nndesk-server` registers `os = "ios", role = "controller"`; `/api/v1/devices` distributes `controller_endpoint_ids` to desktop hosts for passwordless `iroh 1.5` QUIC P2P connections over LAN or WAN.
+   - Signing in to a self-hosted `nndesk-server` reports trust (`POST /api/v1/trust/report`) and read-only syncs account machines (`GET /api/v1/machines`) without registering a device row, enabling passwordless `iroh 1.5` QUIC P2P connections over LAN or WAN.
    - Handshake strictly advertises protocol v3 mobile capabilities (`supports_yuv444 = false`, `supports_hdr10 = false`, `supports_opus_audio = true`, `supports_true_opus = true`).
 2. **Deadlock-Free Video Delivery + iOS 17+ `sampleBufferRenderer` Zero-Copy Hardware Decode**:
    - Rust `SessionMediaEngine` injects missing `VPS/SPS/PPS` under lock, releases the mutex, then invokes `MobileVideoFrameSink` to eliminate cross-FFI re-entrancy deadlocks.

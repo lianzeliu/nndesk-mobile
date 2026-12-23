@@ -109,11 +109,11 @@ public struct ProfileSettingsTabView: View {
 
                     Text(store.account.displaySyncStatusLine)
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(store.account.isLegacyServerMode ? colors.warning : colors.success)
+                        .foregroundStyle(store.account.hasSyncError ? colors.warning : colors.success)
                         .fixedSize(horizontal: false, vertical: true)
 
-                    if store.account.isLegacyServerMode {
-                        Text("服务端版本偏旧，暂不支持同账号免密直连；升级 nndesk-server 至 v0.1.1+ 后点击「立即同步」即可开启。")
+                    if store.account.hasSyncError {
+                        Text("同步失败，请检查服务器地址与访问密钥后点击「立即同步」重试。")
                             .font(.system(size: 11))
                             .foregroundStyle(colors.muted)
                             .fixedSize(horizontal: false, vertical: true)

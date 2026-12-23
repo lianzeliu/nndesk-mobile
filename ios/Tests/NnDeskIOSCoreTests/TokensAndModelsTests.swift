@@ -88,16 +88,16 @@ final class TokensAndModelsTests: XCTestCase {
 
     }
 
-    func testAccountSnapshotDeduplicatesSyncSummaryAndDetectsLegacyServerMode() {
-        let legacy = AccountSnapshot(
+    func testAccountSnapshotDeduplicatesSyncSummaryAndDetectsSyncError() {
+        let failed = AccountSnapshot(
             signedIn: true,
             username: "kong",
             serverUrl: "http://47.95.236.2:21116",
-            syncSummary: "已同步 4 台电脑 · 兼容旧服只读列表",
+            syncSummary: "已同步 4 台电脑 · 同步失败：无法连接自建服务器",
             syncedHostCount: 4
         )
-        XCTAssertTrue(legacy.isLegacyServerMode)
-        XCTAssertEqual(legacy.displaySyncStatusLine, "已同步 4 台电脑 · 兼容旧服只读列表")
+        XCTAssertTrue(failed.hasSyncError)
+        XCTAssertEqual(failed.displaySyncStatusLine, "已同步 4 台电脑 · 同步失败：无法连接自建服务器")
 
         let ready = AccountSnapshot(
             signedIn: true,
@@ -106,7 +106,7 @@ final class TokensAndModelsTests: XCTestCase {
             syncSummary: "已同步 4 台电脑 · 同账号免密已就绪",
             syncedHostCount: 4
         )
-        XCTAssertFalse(ready.isLegacyServerMode)
+        XCTAssertFalse(ready.hasSyncError)
         XCTAssertEqual(ready.displaySyncStatusLine, "已同步 4 台电脑 · 同账号免密已就绪")
 
         let shortSummary = AccountSnapshot(

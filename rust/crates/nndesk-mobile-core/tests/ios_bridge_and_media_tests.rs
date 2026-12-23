@@ -1,6 +1,6 @@
 //! iOS 共享内核桥接与实时媒体专项外置测试（`ios_bridge_and_media_tests`）：
 //! 1. 验证 `MobileRuntimeConfig` 默认/显式 `client_os = "ios"`、默认设备名 `"nnDesk iOS"`、
-//!    自建服注册上报 `os = "ios", role = "controller"` 与安全密钥库脱敏通用报错；
+//!    自建服信任上报（不注册设备行）+ 机器列表只读同步与安全密钥库脱敏通用报错；
 //! 2. 验证 `attach_host_video_sink` / `detach_host_video_sink` 的免节流 `DecoderReset` IDR 触发、
 //!    HEVC `VPS/SPS/PPS` 关键帧前置补齐、`hw_accelerated` 遥测准确性，以及回调内同步重入零死锁铁律；
 //! 3. 验证硬实时 C-ABI（`nndesk_session_retain_audio_handle` / `nndesk_audio_pull_f32_planar` /
@@ -71,10 +71,17 @@ fn ios_runtime_defaults_to_ios_controller_identity_and_neutral_keystore_messages
     assert_eq!(rt.client_os(), "ios");
     assert_eq!(rt.load_settings().device_name, "nnDesk iOS");
 
+    // 空访问密钥不发同步请求；先填好密钥再登录才会 trust/report + GET machines。
+    let mut settings = rt.load_settings();
+    settings.access_key = "test-key-123".to_owned();
+    Arc::clone(&rt)
+        .save_settings(settings)
+        .expect("save access key");
+
     let ios_ep = rt.local_endpoint_id();
     let mac_host_ep = "11223344556677889900aabbccddeeff11223344556677889900aabbccddeeff";
     let android_peer_ep = "ffeeddccbbaa00998877665544332211ffeeddccbbaa00998877665544332211";
-    let (srv_addr, captured_register_body) =
+    let (srv_addr, captured_trust_body) =
         spawn_mock_ios_account_server(ios_ep, mac_host_ep, android_peer_ep);
     let snap = block_on_current_thread(Arc::clone(&rt).login_account(
         format!("http://{srv_addr}"),
@@ -83,25 +90,26 @@ fn ios_runtime_defaults_to_ios_controller_identity_and_neutral_keystore_messages
     ))
     .expect("ios login_account");
 
-    let reg_req = captured_register_body.lock().unwrap().clone();
+    let trust_req = captured_trust_body.lock().unwrap().clone();
     assert!(
-        reg_req.contains(r#""os":"ios""#),
-        "must register os=ios, got: {reg_req}"
+        trust_req.contains(&format!(r#""endpoint_id":"{}""#, rt.local_endpoint_id())),
+        "must report own endpoint for trust, got: {trust_req}"
     );
     assert!(
-        reg_req.contains(r#""role":"controller""#),
-        "must register role=controller, got: {reg_req}"
+        !trust_req.contains("controller") && !trust_req.contains("/devices/register"),
+        "phone must not register a device row, got: {trust_req}"
     );
-    assert!(
-        reg_req.contains(r#""name":"nnDesk iOS""#),
-        "must fallback to 'nnDesk iOS', got: {reg_req}"
-    );
-    assert_eq!(snap.synced_host_count, 1);
+    // 不按 os 过滤：macos + android 两台机器全显示，计数与卡片一致。
+    assert_eq!(snap.synced_host_count, 2);
 
     let hosts = rt.list_devices().expect("list synced hosts");
-    assert_eq!(hosts.len(), 1);
-    assert_eq!(hosts[0].endpoint_id, mac_host_ep);
-    assert!(hosts[0].same_account_trusted);
+    assert_eq!(hosts.len(), 2);
+    let mac = hosts
+        .iter()
+        .find(|h| h.endpoint_id == mac_host_ep)
+        .expect("mac machine shown");
+    assert_eq!(mac.custom_alias.as_deref(), Some("666"));
+    assert!(mac.same_account_trusted);
 }
 
 struct ReentrantCheckingVideoSink {

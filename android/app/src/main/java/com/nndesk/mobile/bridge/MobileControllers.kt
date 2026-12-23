@@ -301,7 +301,7 @@ interface ConsoleBridge {
     /** 手动立即拉取账号名下最新的受控电脑列表。 */
     fun syncAccountDevices()
 
-    /** 退出登录并调用服务端 `DELETE /api/v1/devices/{id}` 吊销本手机免密信任。 */
+    /** 退出登录并调用服务端 `DELETE /api/v1/trust/{endpoint_id}` 撤销本手机免密信任。 */
     fun logoutAccount()
 
     /** 更新外观主题（浅色/深色/跟随系统）并实时持久化。 */

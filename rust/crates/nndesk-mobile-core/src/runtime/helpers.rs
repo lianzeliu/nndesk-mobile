@@ -18,7 +18,7 @@ use nndesk_domain::{Device, DeviceStatus};
 use crate::{
     error::MobileError,
     runtime::MobileCoreRuntime,
-    security_adapter::{SyncedDeviceOverride, synced_override_key},
+    server_client::MachinePatch,
     session::MobileRemoteSession,
     types::{MobileAccountSnapshot, MobileDeviceItem, MobileSettings},
 };
@@ -66,15 +66,10 @@ impl MobileCoreRuntime {
                 rt_clone.lightweight_pool.clear_all().await;
                 let (policy, hint) = rt_clone.effective_relay_policy_and_hint();
                 let _ = rt_clone.transport_hub.force_rebind(policy, hint).await;
-                // 重绑后本机直连地址已变：已登录则立即同步一次，把新地址上报
-                // 服务端并刷新主机列表，否则对端仍按旧地址找本机。
+                // 切网后已登录则立即同步一次：重报信任并刷新账号机器列表
+                // （手机不注册设备行、不上报本机地址）。失败记入账号摘要透出。
                 if rt_clone.account.snapshot().signed_in {
-                    let dev_name = rt_clone.current_device_name();
-                    let local_addr = rt_clone.transport_hub.local_peer_address();
-                    let _ = rt_clone
-                        .account
-                        .sync_devices_internal(&dev_name, &local_addr)
-                        .await;
+                    let _ = rt_clone.account.sync_devices_internal().await;
                 }
                 for sess in rt_clone.live_sessions() {
                     let _ = sess.trigger_network_reconnect().await;
@@ -97,110 +92,23 @@ impl MobileCoreRuntime {
         });
     }
 
-    /// 聚合本地 SQLite 设备簿与账号同步主机（只读内存列表）。
-    /// 同步主机套用本地覆盖名单（改名/收藏/隐藏）；本地旧记录与同步主机同自定义 ID
-    /// 但 endpoint 不同（主机删配置重生成前的旧机）：收藏迁移到覆盖名单后删旧行，
-    /// 退出登录不再幽灵复活。同 endpoint 本地记录保留（同一台机，退出后合法回显）。
+    /// 聚合账号同步机器（只读内存列表，全部显示）与本地「其他设备」。
+    /// 本地隐藏只用于其他设备：本地行与同步机器同 endpoint 时隐藏本地行
+    /// （同一台机不双卡）；不跟 alias 走——同 alias 不同 endpoint 的本地行
+    /// 仍作为其他设备显示，由用户自行删除，不自动迁移/删除。
     pub(crate) async fn collect_merged_devices(
         &self,
     ) -> Result<Vec<MobileDeviceItem>, MobileError> {
         let local_ep = self.transport_hub.local_peer_address().endpoint_id;
         let saved = self.device_repo.list_devices().await?;
         let synced = self.account.synced_devices();
-
-        // 别名接管迁移：旧行收藏 -> 同步覆盖名单，随后删旧行。
-        let mut overrides = self
-            .extra_prefs
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .synced_overrides
-            .clone();
-        let mut overrides_changed = false;
-        let mut stale_rows = Vec::new();
-        for dev in &synced {
-            let Some(alias) = dev
-                .custom_alias
-                .as_deref()
-                .map(str::trim)
-                .filter(|a| !a.is_empty())
-            else {
-                continue;
-            };
-            let key = synced_override_key(Some(alias), dev.endpoint_id.as_str());
-            for old in saved.iter().filter(|old| {
-                old.endpoint_id != dev.endpoint_id
-                    && old
-                        .custom_alias
-                        .as_deref()
-                        .is_some_and(|a| a.eq_ignore_ascii_case(alias))
-            }) {
-                // 旧 endpoint 键下的覆盖项（无别名时期）一并迁到别名键。
-                let old_key = synced_override_key(None, old.endpoint_id.as_str());
-                if let Some(old_override) = overrides.remove(&old_key) {
-                    let entry = overrides.entry(key.clone()).or_default();
-                    if entry.name.is_none() {
-                        entry.name = old_override.name;
-                    }
-                    if entry.favorite.is_none() {
-                        entry.favorite = old_override.favorite;
-                    }
-                    entry.hidden |= old_override.hidden;
-                    overrides_changed = true;
-                }
-                if old.favorite {
-                    let entry = overrides.entry(key.clone()).or_default();
-                    if entry.favorite.is_none() {
-                        entry.favorite = Some(true);
-                        overrides_changed = true;
-                    }
-                }
-                stale_rows.push(old.id);
-            }
-        }
-        if overrides_changed {
-            // 覆盖名单落盘成功才删旧行；失败则保留旧行下次重试，收藏不丢。
-            if self.persist_synced_overrides(overrides.clone()).is_ok() {
-                for id in stale_rows {
-                    let _ = self.device_repo.delete_device(id).await;
-                }
-            }
-        } else {
-            for id in stale_rows {
-                let _ = self.device_repo.delete_device(id).await;
-            }
-        }
-
-        let synced_eps: Vec<String> = synced
+        let synced_eps: std::collections::HashSet<String> = synced
             .iter()
             .map(|d| d.endpoint_id.as_str().to_owned())
             .collect();
-        let synced_aliases: Vec<String> = synced
-            .iter()
-            .filter_map(|d| d.custom_alias.as_ref().map(|a| a.to_ascii_lowercase()))
-            .collect();
-        let mut list: Vec<Device> = Vec::new();
-        for mut dev in synced {
-            let key = synced_override_key(dev.custom_alias.as_deref(), dev.endpoint_id.as_str());
-            if let Some(ov) = overrides.get(&key) {
-                if ov.hidden {
-                    continue;
-                }
-                if let Some(name) = ov.name.as_deref().filter(|n| !n.trim().is_empty()) {
-                    dev.name = name.to_owned();
-                }
-                if let Some(favorite) = ov.favorite {
-                    dev.favorite = favorite;
-                }
-            }
-            list.push(dev);
-        }
+        let mut list: Vec<Device> = synced;
         list.extend(saved.into_iter().filter(|dev| {
-            dev.endpoint_id != local_ep
-                && !synced_eps.contains(&dev.endpoint_id.as_str().to_owned())
-                && !dev
-                    .custom_alias
-                    .as_ref()
-                    .is_some_and(|a| synced_aliases.contains(&a.to_ascii_lowercase()))
+            dev.endpoint_id != local_ep && !synced_eps.contains(dev.endpoint_id.as_str())
         }));
         list.sort_by(|a, b| {
             b.favorite
@@ -219,52 +127,10 @@ impl MobileCoreRuntime {
             .collect())
     }
 
-    /// 同步覆盖名单落盘（先写文件成功再换内存，失败不报成功）。
-    fn persist_synced_overrides(
-        &self,
-        overrides: std::collections::BTreeMap<String, SyncedDeviceOverride>,
-    ) -> Result<(), MobileError> {
-        let mut next = self
-            .extra_prefs
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .clone();
-        next.synced_overrides = overrides;
-        next.save(self.layout.root())?;
-        *self.extra_prefs.lock().unwrap_or_else(|p| p.into_inner()) = next;
-        Ok(())
-    }
-
-    /// 更新单个同步主机的本地覆盖项并落盘。
-    fn update_synced_override(
-        &self,
-        dev: &Device,
-        update: impl FnOnce(&mut SyncedDeviceOverride),
-    ) -> Result<SyncedDeviceOverride, MobileError> {
-        let key = synced_override_key(dev.custom_alias.as_deref(), dev.endpoint_id.as_str());
-        let mut overrides = self
-            .extra_prefs
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .synced_overrides
-            .clone();
-        let entry = overrides.entry(key).or_default();
-        update(entry);
-        let applied = entry.clone();
-        self.persist_synced_overrides(overrides)?;
-        Ok(applied)
-    }
-
-    /// 同步主机套覆盖项后转卡片 DTO。
-    fn synced_item(&self, mut dev: Device, ov: &SyncedDeviceOverride) -> MobileDeviceItem {
-        if let Some(name) = ov.name.as_deref().filter(|n| !n.trim().is_empty()) {
-            dev.name = name.to_owned();
-        }
-        if let Some(favorite) = ov.favorite {
-            dev.favorite = favorite;
-        }
+    /// 同步机器转卡片 DTO（带账号寻址提示与免密标记）。
+    fn synced_item(&self, dev: &Device) -> MobileDeviceItem {
         let (hint, trusted) = self.account.lookup_peer_context(dev.endpoint_id.as_str());
-        MobileDeviceItem::from_domain(&dev, hint.and_then(|h| h.relay_url), trusted)
+        MobileDeviceItem::from_domain(dev, hint.and_then(|h| h.relay_url), trusted)
     }
 
     pub(crate) async fn rename_device_inner(
@@ -272,14 +138,23 @@ impl MobileCoreRuntime {
         device_id: &str,
         new_name: String,
     ) -> Result<MobileDeviceItem, MobileError> {
-        // 同步卡不在本地设备库：改名存本地覆盖名单，不再必失败。
-        if let Some(dev) = self.account.synced_device_by_id(device_id) {
+        // 同步卡改名回写服务端（PATCH 按指纹），失败上抛不假报；其他设备改本地库。
+        if self.account.synced_device_by_id(device_id).is_some() {
             let name = new_name.trim().to_owned();
             if name.is_empty() {
                 return Err(MobileError::invalid_arg("电脑名称不能为空"));
             }
-            let ov = self.update_synced_override(&dev, |ov| ov.name = Some(name))?;
-            return Ok(self.synced_item(dev, &ov));
+            let updated = self
+                .account
+                .patch_synced_machine(
+                    device_id,
+                    MachinePatch {
+                        name: Some(name),
+                        ..Default::default()
+                    },
+                )
+                .await?;
+            return Ok(self.synced_item(&updated));
         }
         let id = parse_device_uuid(device_id)?;
         let updated = self.directory.rename_device(id, new_name).await?;
@@ -298,9 +173,18 @@ impl MobileCoreRuntime {
         device_id: &str,
         favorite: bool,
     ) -> Result<MobileDeviceItem, MobileError> {
-        if let Some(dev) = self.account.synced_device_by_id(device_id) {
-            let ov = self.update_synced_override(&dev, |ov| ov.favorite = Some(favorite))?;
-            return Ok(self.synced_item(dev, &ov));
+        if self.account.synced_device_by_id(device_id).is_some() {
+            let updated = self
+                .account
+                .patch_synced_machine(
+                    device_id,
+                    MachinePatch {
+                        favorite: Some(favorite),
+                        ..Default::default()
+                    },
+                )
+                .await?;
+            return Ok(self.synced_item(&updated));
         }
         let id = parse_device_uuid(device_id)?;
         let updated = self.directory.set_favorite(id, favorite).await?;
@@ -315,55 +199,34 @@ impl MobileCoreRuntime {
     }
 
     pub(crate) async fn delete_device_inner(&self, device_id: &str) -> Result<bool, MobileError> {
-        // 同步卡删除 = 本地隐藏名单（手动输自定义 ID 连接可恢复显示）；
-        // 本地卡按库删除结果如实返回，不存在返回 false，UI 不得假报成功。
-        if let Some(dev) = self.account.synced_device_by_id(device_id) {
-            self.update_synced_override(&dev, |ov| ov.hidden = true)?;
-            return Ok(true);
+        // 同步卡删除 = 服务端真删（DELETE 按指纹），失败上抛；
+        // 其他设备按本地库删除结果如实返回，不存在返回 false，UI 不得假报成功。
+        if self.account.synced_device_by_id(device_id).is_some() {
+            return self.account.delete_synced_machine(device_id).await;
         }
         let id = parse_device_uuid(device_id)?;
         Ok(self.directory.delete_device(id).await?)
     }
 
-    /// 手动按自定义 ID 连接即恢复被隐藏的同步主机显示。
-    pub(crate) fn unhide_synced_alias(&self, alias: &str) {
-        let key = synced_override_key(Some(alias), "");
-        let mut overrides = self
-            .extra_prefs
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .synced_overrides
-            .clone();
-        if let Some(ov) = overrides.get_mut(&key)
-            && ov.hidden
-        {
-            ov.hidden = false;
-            let _ = self.persist_synced_overrides(overrides);
-        }
-    }
-
-    /// 登录自建服账号：先完成鉴权与 `/api/v1/health` 证书采集，立即重绑自定义中继，
-    /// 再采样重绑后的最新本地 UDP 端口与 QAD 公网地址执行设备注册与同步。
+    /// 登录自建服账号：鉴权后重绑自定义中继，再上报信任并只读同步机器列表。
+    /// 空访问密钥时不发同步请求（填好密钥保存后自动同步）；同步失败上抛界面报错。
     pub(crate) async fn login_account_inner(
         &self,
         server_url: &str,
         username: &str,
         password: &str,
     ) -> Result<MobileAccountSnapshot, MobileError> {
-        let dev_name = self.current_device_name();
         self.account
             .authenticate_login(server_url, username, password)
             .await?;
         self.reapply_custom_relay_if_needed().await;
-        let local_addr = self.transport_hub.local_peer_address();
-        self.account
-            .sync_devices_internal(&dev_name, &local_addr)
-            .await?;
+        if self.account.access_key_configured() {
+            self.account.sync_devices_internal().await?;
+        }
         Ok(self.account.snapshot())
     }
 
-    /// 注册自建服新账号：先完成鉴权与 `/api/v1/health` 证书采集，立即重绑自定义中继，
-    /// 再采样重绑后的最新本地 UDP 端口与 QAD 公网地址执行设备注册与同步。
+    /// 注册自建服新账号：鉴权后重绑自定义中继，再上报信任并只读同步机器列表。
     pub(crate) async fn register_account_inner(
         &self,
         server_url: &str,
@@ -371,19 +234,17 @@ impl MobileCoreRuntime {
         password: &str,
         invite_code: Option<&str>,
     ) -> Result<MobileAccountSnapshot, MobileError> {
-        let dev_name = self.current_device_name();
         self.account
             .authenticate_register(server_url, username, password, invite_code)
             .await?;
         self.reapply_custom_relay_if_needed().await;
-        let local_addr = self.transport_hub.local_peer_address();
-        self.account
-            .sync_devices_internal(&dev_name, &local_addr)
-            .await?;
+        if self.account.access_key_configured() {
+            self.account.sync_devices_internal().await?;
+        }
         Ok(self.account.snapshot())
     }
 
-    /// 退出自建服账号并重置底层中继策略：先吊销服务端主控信任与本地凭据，
+    /// 退出自建服账号并重置底层中继策略：先撤销服务端信任与本地凭据，
     /// 再立即调用 `reapply_custom_relay_if_needed` 解除端点对已退出服务器中继及 QAD 证书的绑定。
     pub(crate) async fn logout_account_inner(&self) -> Result<(), MobileError> {
         self.account.logout().await?;
@@ -391,18 +252,14 @@ impl MobileCoreRuntime {
         Ok(())
     }
 
-    /// 刷新已登录账号设备列表：先尝试刷新健康证书元数据并热重绑自定义中继，
-    /// 再采样重绑后的最新 UDP 端口与 QAD 地址上报服务端，避免上报旧套接字端口。
+    /// 刷新已登录账号机器列表：先刷新健康证书元数据并热重绑自定义中继，
+    /// 再上报信任并只读拉列表；失败上抛，界面报错不吞。
     pub(crate) async fn sync_account_devices_inner(
         &self,
     ) -> Result<Vec<MobileDeviceItem>, MobileError> {
-        let dev_name = self.current_device_name();
         self.account.refresh_health_metadata_if_signed_in().await;
         self.reapply_custom_relay_if_needed().await;
-        let local_addr = self.transport_hub.local_peer_address();
-        self.account
-            .sync_devices_internal(&dev_name, &local_addr)
-            .await?;
+        self.account.sync_devices_internal().await?;
         self.collect_merged_devices().await
     }
 
@@ -478,12 +335,8 @@ impl MobileCoreRuntime {
             {
                 let rt = Arc::clone(&self);
                 self.tokio_rt.spawn(async move {
-                    let dev_name = rt.current_device_name();
-                    let local_addr = rt.transport_hub.local_peer_address();
-                    let _ = rt
-                        .account
-                        .sync_devices_internal(&dev_name, &local_addr)
-                        .await;
+                    // 自动同步失败记入账号摘要透出界面，不静默吞掉。
+                    let _ = rt.account.sync_devices_internal().await;
                 });
             }
         }

@@ -109,7 +109,9 @@ class RustMobileCoreBackend(
         _state.update { it.copy(refreshingDevices = true) }
         scope.launch {
             if (runtime.accountSnapshot().signedIn) {
+                // 同步失败界面报错不吞：保留现有列表并弹横幅。
                 runCatching { runtime.syncAccountDevices() }
+                    .onFailure { emitBanner(readableError(it), isError = true) }
             }
             reloadSnapshotFromCore(autoSelectFirstOnline = false)
             _state.update { it.copy(refreshingDevices = false) }

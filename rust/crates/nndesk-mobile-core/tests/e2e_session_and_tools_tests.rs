@@ -1,4 +1,4 @@
-//! 流式双向文件传输（64KiB 分块 + 增量 BLAKE3 强校验 + 旧版服务端 400 降级）集成测试。
+//! 流式双向文件传输（64KiB 分块 + 增量 BLAKE3 强校验 + 新同步协议错误上抛）集成测试。
 //!
 //! @author kongweiguang
 
@@ -13,7 +13,7 @@ use std::{
 use nndesk_application::{AppError, ports::transport::BulkStream};
 use nndesk_domain::{TransferId, TransferState};
 use nndesk_mobile_core::{
-    server_client::{ControllerRegisterOutcome, MobileServerClient, RegisterControllerRequest},
+    server_client::MobileServerClient,
     tools::{
         file_transfer_workers::{
             execute_transfer_with_one_reconnect, is_recoverable_transport_error,
@@ -70,62 +70,52 @@ impl BulkStream for MemoryDuplexBulkStream {
 }
 
 #[test]
-fn legacy_server_400_and_422_on_mobile_register_fall_back_gracefully() {
+fn sync_protocol_errors_surface_instead_of_silent_fallback() {
     let rt = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .unwrap();
     rt.block_on(async {
-        let cases = [
+        let client = MobileServerClient::new(&[]).expect("client");
+        // trust/report 与 machines 的服务端错误必须原样上抛，界面报错不吞，
+        // 不再有旧协议 400/422 优雅降级把失败伪装成只读列表。
+        for (status_line, body) in [
             (
                 "400 Bad Request",
-                "application/json",
-                r#"{"error":{"code":"invalid_input","message":"unknown os android"}}"#,
-                "android",
+                r#"{"error":{"code":"invalid_input","message":"endpoint_id 不合法"}}"#,
             ),
             (
                 "422 Unprocessable Entity",
-                "text/plain; charset=utf-8",
-                "Failed to deserialize the JSON body into the target type: os: unknown variant `ios`, expected one of `windows`, `macos`, `linux`, `unknown`",
-                "ios",
+                r#"{"error":{"code":"invalid_input","message":"请求体不合法"}}"#,
             ),
-        ];
-
-        let client = MobileServerClient::new(&[]).expect("client");
-        for (status_line, content_type, body, os_label) in cases {
+        ] {
             let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
             let addr = listener.local_addr().unwrap();
             let status_owned = status_line.to_owned();
-            let ct_owned = content_type.to_owned();
             let body_owned = body.to_owned();
             tokio::spawn(async move {
                 if let Ok((mut sock, _)) = listener.accept().await {
                     let mut buf = [0u8; 2048];
                     let _ = sock.read(&mut buf).await;
                     let resp = format!(
-                        "HTTP/1.1 {status_owned}\r\nContent-Type: {ct_owned}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body_owned}",
+                        "HTTP/1.1 {status_owned}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body_owned}",
                         body_owned.len()
                     );
                     let _ = sock.write_all(resp.as_bytes()).await;
                 }
             });
-
-            let outcome = client
-                .register_controller_device(
+            let err = client
+                .report_trust(
                     &format!("http://{addr}"),
-                    "tok_legacy",
-                    &RegisterControllerRequest {
-                        endpoint_id: "11223344556677889900aabbccddeeff".to_owned(),
-                        name: "Mobile Test".to_owned(),
-                        os: os_label.to_owned(),
-                        role: "controller".to_owned(),
-                        relay_url: None,
-                        direct_addrs: Vec::new(),
-                    },
+                    "tok",
+                    "11223344556677889900aabbccddeeff",
                 )
                 .await
-                .expect("must gracefully downgrade on HTTP 400/422 instead of failing");
-            assert_eq!(outcome, ControllerRegisterOutcome::LegacyServerFallback);
+                .expect_err("trust/report error must surface");
+            assert!(
+                format!("{err}").contains("不合法"),
+                "error detail must be preserved, got: {err}"
+            );
         }
     });
 }

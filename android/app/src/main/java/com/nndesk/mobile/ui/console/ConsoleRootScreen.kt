@@ -59,7 +59,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nndesk.mobile.bridge.ConnectSessionParams
 import com.nndesk.mobile.bridge.ConsoleBridge
-import com.nndesk.mobile.bridge.DiscoverySourceUi
 import com.nndesk.mobile.theme.NnDeskTheme
 import com.nndesk.mobile.ui.components.NnDeskBrandMark
 import com.nndesk.mobile.ui.components.StableTopBanner
@@ -134,7 +133,6 @@ fun ConsoleRootScreen(
                     activeSessionPeerName = state.activeSessionPeerName,
                     activeSessionEndpointId = state.activeSessionEndpointId,
                     cachedCredential = cachedDeviceCredentials[credentialKey],
-                    legacyServerMode = state.account.isLegacyServerMode && activeDetail.discoverySource == DiscoverySourceUi.SAVED,
                     onCacheCredential = { cred ->
                         bridge.deviceCredentials.remember(activeDetail, cred)
                     },

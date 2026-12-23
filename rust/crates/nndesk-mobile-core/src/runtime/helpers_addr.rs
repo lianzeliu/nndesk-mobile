@@ -104,26 +104,24 @@ impl MobileCoreRuntime {
         // 不能直接当 endpoint_id 校验（短 ID 会被 8–128 长度规则拦下）。
         // 真实 endpoint_id 远长于 20 位，不会误判。
         let trimmed = ticket_or_endpoint.trim();
-        // 设备列表点选传的是缓存 endpoint：主机删配置重生成后 endpoint 已变，
-        // 死磕缓存永远连不上。本地记录带自定义 ID 时先按 ID 重新解析拿新 endpoint，
-        // 解析失败才回退缓存 endpoint（离线/旧服务端不阻断原有路径）。
+        // 账号同步机器点选：直接用同步下发的 endpoint + direct_addrs 直连优先，
+        // 不再按 alias 重新解析（指纹主键下 endpoint 以同步列表为准）。
+        // 其他设备本地记录带自定义 ID 时才按 ID 重新解析拿新 endpoint，
+        // 解析失败回退缓存 endpoint。
         let cached_alias = if !trimmed.starts_with("nnd1:")
             && normalize_custom_alias(trimmed).is_none()
+            && !self.account.is_synced_endpoint(trimmed)
         {
-            match self.account.synced_alias_for_endpoint(trimmed) {
-                Some(alias) => normalize_custom_alias(&alias),
-                None => self
-                    .device_repo
-                    .list_devices()
-                    .await
-                    .ok()
-                    .and_then(|devs| {
-                        devs.into_iter()
-                            .find(|d| d.endpoint_id.as_str() == trimmed)
-                            .and_then(|d| d.custom_alias)
-                    })
-                    .and_then(|a| normalize_custom_alias(&a)),
-            }
+            self.device_repo
+                .list_devices()
+                .await
+                .ok()
+                .and_then(|devs| {
+                    devs.into_iter()
+                        .find(|d| d.endpoint_id.as_str() == trimmed)
+                        .and_then(|d| d.custom_alias)
+                })
+                .and_then(|a| normalize_custom_alias(&a))
         } else {
             None
         };
@@ -146,8 +144,7 @@ impl MobileCoreRuntime {
         } else if !trimmed.starts_with("nnd1:")
             && let Some(alias) = normalize_custom_alias(trimmed)
         {
-            // 手动输自定义 ID 连接 = 重新添加：恢复被本地隐藏的同步主机显示。
-            self.unhide_synced_alias(&alias);
+            // 手动输自定义 ID：先 resolve 拿 endpoint + direct_addrs + relay_url。
             let fallback = self
                 .extra_prefs
                 .lock()
@@ -234,11 +231,6 @@ impl MobileCoreRuntime {
     /// 返回当前账号管理器对外通告的自建中继 URL 与 QAD 证书提示（仅 Rust 侧测试/诊断观测，不导出至 UniFFI）。
     pub fn advertised_custom_relay(&self) -> (Option<String>, CustomRelayHint) {
         self.account.advertised_custom_relay()
-    }
-
-    /// 返回当前账号是否处于兼容旧版服务端只读降级模式（仅 Rust 侧测试/诊断观测，不导出至 UniFFI）。
-    pub fn is_legacy_server_mode(&self) -> bool {
-        self.account.is_legacy_server_mode()
     }
 
     /// 返回当前底层传输端点生效的 `CustomRelayHint` 快照（仅 Rust 侧测试/诊断观测，不导出至 UniFFI）。

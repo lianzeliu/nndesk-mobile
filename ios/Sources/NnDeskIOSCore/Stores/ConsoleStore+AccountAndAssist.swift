@@ -176,6 +176,9 @@ extension ConsoleStore {
             onToast?("已安全退出并解绑免密凭证", .info)
             return true
         } catch {
+            // 登录后同步失败时会话已建立：刷新账号态并保留错误，不假装未登录。
+            account = backend.accountSnapshot()
+            devices = (try? backend.listDevices()) ?? devices
             accountError = LiveRustTypeMappers.describeError(error)
             return false
         }

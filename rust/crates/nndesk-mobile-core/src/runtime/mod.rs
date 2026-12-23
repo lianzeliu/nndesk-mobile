@@ -172,7 +172,7 @@ impl MobileCoreRuntime {
             .await
     }
 
-    /// 登录自建服务器账号并自动同步受控主机列表与中继配置。
+    /// 登录自建服务器账号并自动同步账号机器列表与中继配置。
     pub async fn login_account(
         self: Arc<Self>,
         server_url: String,
@@ -187,7 +187,7 @@ impl MobileCoreRuntime {
         .await
     }
 
-    /// 注册自建服务器账号并自动同步受控主机列表。
+    /// 注册自建服务器账号并自动同步账号机器列表。
     pub async fn register_account(
         self: Arc<Self>,
         server_url: String,
@@ -203,14 +203,14 @@ impl MobileCoreRuntime {
         .await
     }
 
-    /// 退出账号登录并立即从服务端吊销本机免密主控信任。
+    /// 退出账号登录并立即从服务端撤销本机免密信任。
     pub async fn logout_account(self: Arc<Self>) -> Result<(), MobileError> {
         let rt = Arc::clone(&self);
         self.spawn_on_tokio(async move { rt.logout_account_inner().await })
             .await
     }
 
-    /// 立即向自建服刷新本机主控状态并拉取最新受控电脑列表。
+    /// 立即上报信任并拉取最新账号机器列表（只读同步）。
     pub async fn sync_account_devices(
         self: Arc<Self>,
     ) -> Result<Vec<MobileDeviceItem>, MobileError> {

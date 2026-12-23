@@ -1,6 +1,6 @@
 //! 移动端自建服务器账号会话管理与受控主机同步协调器（`MobileAccountManager`）：
 //! - 通过 `EncryptedSecretVault` 加密保存与恢复 Bearer Token 及 QAD 证书固定信息；
-//! - 登录/同步时自动上报 `os = "ios" | "android", role = "controller"`（遇旧版服务端 400 平滑降级）；
+//! - 手机只读同步：登录后上报信任（`trust/report`）再拉账号机器列表（`GET /machines`），不注册设备行；
 //! - 设备列表同步、过滤与 Vault 凭据持久化辅助逻辑拆入 `account_manager/device_sync.rs`，保持单文件 <= 490 行。
 //!
 //! @author kongweiguang
@@ -14,7 +14,7 @@ use std::{
 
 use nndesk_application::ports::{storage::SecretVault, transport::PeerAddress};
 use nndesk_domain::{Device, EndpointIdentity};
-use nndesk_infrastructure::{EncryptedSecretVault, SqliteDeviceRepository};
+use nndesk_infrastructure::EncryptedSecretVault;
 use nndesk_transport::CustomRelayHint;
 use serde::{Deserialize, Serialize};
 
@@ -39,10 +39,6 @@ pub(super) struct StoredMobileAccount {
     #[serde(default)]
     pub(super) relay_quic_cert_pem: Option<String>,
     #[serde(default)]
-    pub(super) legacy_server_mode: bool,
-    #[serde(default)]
-    pub(super) synced_host_count: usize,
-    #[serde(default)]
     pub(super) last_synced_unix_secs: Option<i64>,
     #[serde(default)]
     pub(super) trusted_host_endpoints: Vec<String>,
@@ -56,8 +52,8 @@ pub(super) struct AccountMemoryState {
     pub(super) discovered_stun_ports: Option<[u16; 2]>,
     pub(super) discovered_cert_pem: Option<String>,
     pub(super) last_synced_unix_secs: Option<i64>,
-    pub(super) synced_host_count: usize,
-    pub(super) legacy_server_mode: bool,
+    /// 最近一次同步失败原因（界面摘要透出，不吞后台同步失败）；成功后清空。
+    pub(super) last_sync_error: Option<String>,
     pub(super) peer_hints: HashMap<String, PeerAddress>,
     pub(super) trusted_host_endpoints: HashSet<String>,
     /// 只读同步的账号主机列表（内存态，不落本地设备库）。
@@ -87,9 +83,7 @@ fn apply_legacy_qad(hint: &mut CustomRelayHint, relay_url: Option<&str>, port: O
 pub struct MobileAccountManager {
     pub(super) api: MobileServerClient,
     pub(super) vault: Arc<EncryptedSecretVault>,
-    pub(super) device_repo: Arc<SqliteDeviceRepository>,
     pub(super) local_endpoint: EndpointIdentity,
-    pub(super) client_os: String,
     pub(super) state: Mutex<AccountMemoryState>,
     /// 同步单飞锁：并发同步串行执行，避免后发先至互相覆盖。
     pub(super) sync_lock: tokio::sync::Mutex<()>,
@@ -98,19 +92,15 @@ pub struct MobileAccountManager {
 }
 
 impl MobileAccountManager {
-    /// 创建绑定指定主控操作系统标签（`"ios"` 或 `"android"`）的账号管理器实例。
+    /// 创建账号管理器实例（本机 endpoint 仅用于信任上报/撤销，不注册设备行）。
     pub fn new(
         vault: Arc<EncryptedSecretVault>,
-        device_repo: Arc<SqliteDeviceRepository>,
         local_endpoint: EndpointIdentity,
-        client_os: String,
     ) -> Result<Self, MobileError> {
         Ok(Self {
             api: MobileServerClient::new(&[])?,
             vault,
-            device_repo,
             local_endpoint,
-            client_os,
             state: Mutex::new(AccountMemoryState::default()),
             sync_lock: tokio::sync::Mutex::new(()),
             persist_lock: tokio::sync::Mutex::new(()),
@@ -155,17 +145,13 @@ impl MobileAccountManager {
         guard.discovered_quic_port = stored.relay_quic_port;
         guard.discovered_stun_ports = stored.relay_stun_ports;
         guard.discovered_cert_pem = stored.relay_quic_cert_pem.clone();
-        guard.legacy_server_mode = stored.legacy_server_mode;
-        guard.synced_host_count = stored.synced_host_count;
         guard.last_synced_unix_secs = stored.last_synced_unix_secs;
         guard.trusted_host_endpoints.clear();
-        if !stored.legacy_server_mode {
-            for ep in &stored.trusted_host_endpoints {
-                if let Ok(parsed) = EndpointIdentity::parse(ep) {
-                    guard
-                        .trusted_host_endpoints
-                        .insert(parsed.as_str().to_owned());
-                }
+        for ep in &stored.trusted_host_endpoints {
+            if let Ok(parsed) = EndpointIdentity::parse(ep) {
+                guard
+                    .trusted_host_endpoints
+                    .insert(parsed.as_str().to_owned());
             }
         }
         guard.session = Some(stored);
@@ -240,17 +226,18 @@ impl MobileAccountManager {
         let Some(sess) = &guard.session else {
             return MobileAccountSnapshot::default();
         };
-        let mode_note = if guard.legacy_server_mode {
-            "兼容旧服只读列表"
-        } else {
-            "同账号免密已就绪"
+        // 计数只认当前同步列表长度，与设备卡片数恒一致，不用持久化旧计数。
+        let synced_count = guard.synced_devices.len();
+        let sync_summary = match &guard.last_sync_error {
+            Some(err) => format!("已同步 {synced_count} 台电脑 · 同步失败：{err}"),
+            None => format!("已同步 {synced_count} 台电脑 · 同账号免密已就绪"),
         };
         MobileAccountSnapshot {
             signed_in: true,
             username: Some(sess.username.clone()),
             server_url: sess.server_url.clone(),
-            sync_summary: format!("已同步 {} 台电脑 · {}", guard.synced_host_count, mode_note),
-            synced_host_count: guard.synced_host_count as i32,
+            sync_summary,
+            synced_host_count: synced_count as i32,
             last_synced_unix_secs: guard.last_synced_unix_secs,
             advertised_relay_url: sess
                 .relay_url
@@ -263,12 +250,19 @@ impl MobileAccountManager {
         }
     }
 
-    /// 查询当前账号是否处于兼容旧版服务端的只读列表降级模式。
-    pub fn is_legacy_server_mode(&self) -> bool {
+    /// 是否已填写访问密钥（空密钥不发同步/resolve/回写请求）。
+    pub fn access_key_configured(&self) -> bool {
+        self.api.access_key().is_some()
+    }
+
+    /// 某 endpoint 是否为当前账号同步机器（连接时直用 endpoint+直连地址，不再按 alias 重解析）。
+    pub fn is_synced_endpoint(&self, endpoint_id: &str) -> bool {
         self.state
             .lock()
             .unwrap_or_else(|p| p.into_inner())
-            .legacy_server_mode
+            .synced_devices
+            .iter()
+            .any(|d| d.endpoint_id.as_str() == endpoint_id)
     }
 
     /// 提取自建服务器通告的自定义中继 URL 与 QAD 证书提示，供 Iroh 端点热切换使用。
@@ -301,9 +295,7 @@ impl MobileAccountManager {
     pub fn lookup_peer_context(&self, endpoint_id: &str) -> (Option<PeerAddress>, bool) {
         let guard = self.state.lock().unwrap_or_else(|p| p.into_inner());
         let hint = guard.peer_hints.get(endpoint_id).cloned();
-        let trusted = guard.session.is_some()
-            && !guard.legacy_server_mode
-            && guard.trusted_host_endpoints.contains(endpoint_id);
+        let trusted = guard.session.is_some() && guard.trusted_host_endpoints.contains(endpoint_id);
         (hint, trusted)
     }
 
@@ -335,20 +327,8 @@ impl MobileAccountManager {
         guard.synced_devices.clear();
         guard.peer_hints.clear();
         guard.trusted_host_endpoints.clear();
-        guard.synced_host_count = 0;
         guard.last_synced_unix_secs = None;
-        guard.legacy_server_mode = false;
-    }
-
-    /// 按缓存 endpoint 查同步列表里的自定义 ID（连接前重新解析用）。
-    pub fn synced_alias_for_endpoint(&self, endpoint_id: &str) -> Option<String> {
-        self.state
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .synced_devices
-            .iter()
-            .find(|d| d.endpoint_id.as_str() == endpoint_id)
-            .and_then(|d| d.custom_alias.clone())
+        guard.last_sync_error = None;
     }
 
     /// 探测自建服务器 `/api/v1/health` 连通性与延迟，并缓存及按需持久化发现的中继证书提示。
@@ -402,17 +382,20 @@ impl MobileAccountManager {
         self.finish_authenticate_and_persist(&clean_url, auth).await
     }
 
-    /// 退出账号登录：先调用 `DELETE /api/v1/devices/{local_endpoint}` 撤销服务端免密信任白名单，
+    /// 退出账号登录：先调用 `DELETE /api/v1/trust/{local_endpoint}` 撤销服务端免密信任，
     /// 再吊销 Bearer 令牌并清除本地 `EncryptedSecretVault` 凭据。
+    /// 空访问密钥时不发任何请求，只清本地会话。
     pub async fn logout(&self) -> Result<(), MobileError> {
         let maybe_sess = {
             let guard = self.state.lock().unwrap_or_else(|p| p.into_inner());
             guard.session.clone()
         };
-        if let Some(sess) = maybe_sess {
+        if let Some(sess) = maybe_sess
+            && self.access_key_configured()
+        {
             let client = self.client_for_current_certs();
             let _ = client
-                .delete_device(&sess.server_url, &sess.token, self.local_endpoint.as_str())
+                .delete_trust(&sess.server_url, &sess.token, self.local_endpoint.as_str())
                 .await;
             let _ = client.logout(&sess.server_url, &sess.token).await;
         }

@@ -1,8 +1,11 @@
-//! 移动端自建 `nndesk-server` 异步 HTTP/JSON 客户端：
+//! 移动端自建 `nndesk-server` 异步 HTTP/JSON 客户端（新同步协议，旧协议不兼容）：
 //! - 统一采用 `rustls`（`ring` 加密引擎 + `webpki-roots` Mozilla 根证书库 + 可选服务器自签 PEM 固定）构造 `tls_backend_preconfigured`，
 //!   彻底根治 Android 无 `rustls-platform-verifier` Java 类导致的 HTTPS 握手崩溃；
-//! - 原生对接 `@server-auth` 的 `os = "ios" | "android", role = "controller"` 绑定与 `DELETE /api/v1/devices/{endpoint_id}` 退出吊销，
-//!   同时对未升级旧版 `nndesk-server` 返回的 HTTP 400 / 422 实现自动优雅降级（仅拉取主机列表不阻断登录）。
+//! - 手机只读同步：登录后 `POST /api/v1/trust/report` 上报本机 endpoint 供同账号免密，
+//!   再 `GET /api/v1/machines` 拉账号机器列表；手机不注册设备行、不写回列表。
+//!   改名/收藏/删除走 `PATCH|DELETE /api/v1/machines/{fingerprint}`，输自定义 ID 走
+//!   `GET /api/v1/resolve/{alias}`（访问密钥），退出走 `DELETE /api/v1/trust/{endpoint_id}`。
+//! - 单台机器 DTO 异常只跳过该台，绝不整表解析失败变空；信封本身损坏才报错上抛。
 //!
 //! @author kongweiguang
 
@@ -19,7 +22,7 @@ use rustls::{
     ClientConfig, RootCertStore,
     pki_types::{CertificateDer, pem::PemObject},
 };
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::error::MobileError;
 
@@ -100,53 +103,199 @@ pub struct ServerMeDto {
     pub device_count: u64,
 }
 
-/// 服务端返回的设备视图（兼容 v1 与 v2 `role` 扩展字段）。
-#[derive(Clone, Debug, Deserialize)]
-pub struct ServerDeviceDto {
+// ---- 容错字段解析：单台 DTO 字段类型漂移（数字 alias、字符串 bool 等）不拖垮整表 ----
+
+fn de_lossy_string<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Ok(match serde_json::Value::deserialize(deserializer)? {
+        serde_json::Value::String(s) => s,
+        serde_json::Value::Number(n) => n.to_string(),
+        serde_json::Value::Bool(b) => b.to_string(),
+        _ => String::new(),
+    })
+}
+
+fn de_opt_lossy_string<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Ok(match serde_json::Value::deserialize(deserializer)? {
+        serde_json::Value::String(s) => {
+            let trimmed = s.trim().to_owned();
+            (!trimmed.is_empty()).then_some(trimmed)
+        }
+        serde_json::Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    })
+}
+
+fn de_lossy_bool<'de, D>(deserializer: D) -> Result<bool, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Ok(match serde_json::Value::deserialize(deserializer)? {
+        serde_json::Value::Bool(b) => b,
+        serde_json::Value::Number(n) => n.as_f64().is_some_and(|v| v != 0.0),
+        serde_json::Value::String(s) => matches!(s.trim(), "true" | "1" | "yes"),
+        _ => false,
+    })
+}
+
+fn de_lossy_string_vec<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Ok(match serde_json::Value::deserialize(deserializer)? {
+        serde_json::Value::Array(items) => items
+            .into_iter()
+            .filter_map(|item| match item {
+                serde_json::Value::String(s) if !s.trim().is_empty() => Some(s.trim().to_owned()),
+                serde_json::Value::Number(n) => Some(n.to_string()),
+                _ => None,
+            })
+            .collect(),
+        serde_json::Value::String(s) if !s.trim().is_empty() => vec![s.trim().to_owned()],
+        _ => Vec::new(),
+    })
+}
+
+fn de_opt_lossy_u32<'de, D>(deserializer: D) -> Result<Option<u32>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Ok(match serde_json::Value::deserialize(deserializer)? {
+        serde_json::Value::Number(n) => n
+            .as_f64()
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .map(|v| v.min(f64::from(u32::MAX)) as u32),
+        serde_json::Value::String(s) => s.trim().parse::<u32>().ok(),
+        _ => None,
+    })
+}
+
+/// 账号机器视图（`GET /api/v1/machines` 单台；主键为 `fingerprint`）。
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct ServerMachineDto {
+    #[serde(default, deserialize_with = "de_lossy_string")]
+    pub fingerprint: String,
+    #[serde(default, deserialize_with = "de_lossy_string")]
     pub endpoint_id: String,
+    #[serde(default, deserialize_with = "de_lossy_string")]
     pub name: String,
+    #[serde(default, deserialize_with = "de_lossy_string")]
     pub os: String,
-    #[serde(default)]
-    pub role: Option<String>,
-    /// 服务端绑定的自定义 ID（alias），无则为 `None`；旧服务端不返回该字段。
-    #[serde(default)]
+    #[serde(default, deserialize_with = "de_opt_lossy_string")]
     pub alias: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "de_lossy_bool")]
     pub favorite: bool,
+    #[serde(default, deserialize_with = "de_opt_lossy_string")]
+    pub wol_mac: Option<String>,
+    #[serde(default, deserialize_with = "de_opt_lossy_string")]
+    pub wol_broadcast: Option<String>,
+    #[serde(default, deserialize_with = "de_opt_lossy_string")]
     pub relay_url: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "de_lossy_string_vec")]
     pub direct_addrs: Vec<String>,
-    #[serde(default)]
-    pub last_seen_at: String,
+    #[serde(default, deserialize_with = "de_opt_lossy_u32")]
+    pub latency_ms: Option<u32>,
+    /// RFC3339 字符串或 Unix 秒数字，统一归一为字符串后由上层解析。
+    #[serde(default, deserialize_with = "de_opt_lossy_string")]
+    pub last_seen_at: Option<String>,
+    #[serde(default, deserialize_with = "de_lossy_bool")]
     pub online: bool,
 }
 
-/// `GET /api/v1/devices` 响应外层信封。
-#[derive(Clone, Debug, Deserialize)]
-pub struct ServerDevicesEnvelope {
-    #[serde(default)]
-    pub devices: Vec<ServerDeviceDto>,
-    #[serde(default)]
-    pub controller_endpoint_ids: Vec<String>,
+/// `GET /api/v1/machines` 响应信封；`skipped` 为单台 DTO 异常被跳过的台数。
+#[derive(Clone, Debug, Default)]
+pub struct ServerMachinesEnvelope {
+    pub machines: Vec<ServerMachineDto>,
+    pub trusted_endpoint_ids: Vec<String>,
+    pub skipped: usize,
 }
 
-/// 移动端 `POST /api/v1/devices/register` 请求体（上报 `os = "ios" | "android", role = "controller"`）。
-#[derive(Clone, Debug, Serialize)]
-pub struct RegisterControllerRequest {
+impl ServerMachinesEnvelope {
+    /// 逐台容错解析：某台 DTO 不是对象/字段异常只跳过该台并计数，
+    /// 信封不是对象或 `machines` 不是数组才整体报错（同步失败上抛，不假装空表）。
+    pub fn parse(raw: &[u8]) -> Result<Self, MobileError> {
+        let value: serde_json::Value =
+            serde_json::from_slice(raw).map_err(|err| MobileError::Protocol {
+                reason: format!("解析机器列表响应 JSON 失败：{err}"),
+            })?;
+        let obj = value.as_object().ok_or_else(|| MobileError::Protocol {
+            reason: "机器列表响应不是 JSON 对象".to_owned(),
+        })?;
+        let items = obj
+            .get("machines")
+            .and_then(serde_json::Value::as_array)
+            .ok_or_else(|| MobileError::Protocol {
+                reason: "机器列表响应缺少 machines 数组".to_owned(),
+            })?;
+        let mut machines = Vec::with_capacity(items.len());
+        let mut skipped = 0usize;
+        for item in items {
+            match serde_json::from_value::<ServerMachineDto>(item.clone()) {
+                Ok(dto) if item.is_object() => machines.push(dto),
+                _ => skipped += 1,
+            }
+        }
+        let trusted_endpoint_ids = obj
+            .get("trusted_endpoint_ids")
+            .and_then(serde_json::Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|item| match item {
+                        serde_json::Value::String(s) if !s.trim().is_empty() => {
+                            Some(s.trim().to_owned())
+                        }
+                        serde_json::Value::Number(n) => Some(n.to_string()),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        Ok(Self {
+            machines,
+            trusted_endpoint_ids,
+            skipped,
+        })
+    }
+}
+
+/// `GET /api/v1/resolve/{alias}` 响应（免登录，访问密钥）。
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct ServerResolveDto {
+    #[serde(default, deserialize_with = "de_opt_lossy_string")]
+    pub alias: Option<String>,
+    #[serde(default, deserialize_with = "de_lossy_string")]
     pub endpoint_id: String,
+    #[serde(default, deserialize_with = "de_lossy_string")]
     pub name: String,
+    #[serde(default, deserialize_with = "de_lossy_string")]
     pub os: String,
-    pub role: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, deserialize_with = "de_opt_lossy_string")]
     pub relay_url: Option<String>,
+    #[serde(default, deserialize_with = "de_lossy_string_vec")]
     pub direct_addrs: Vec<String>,
+    #[serde(default, deserialize_with = "de_lossy_bool")]
+    pub online: bool,
+    #[serde(default, deserialize_with = "de_opt_lossy_string")]
+    pub last_seen_at: Option<String>,
 }
 
-/// 移动端注册为主控节点的结果：区分新版服务端成功绑定与旧版服务端 400/422 优雅降级。
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ControllerRegisterOutcome {
-    Registered,
-    LegacyServerFallback,
+/// `PATCH /api/v1/machines/{fingerprint}` 请求体（只带要改的字段）。
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct MachinePatch {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub favorite: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wol_mac: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wol_broadcast: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -155,6 +304,11 @@ struct AuthBody<'a> {
     password: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     invite_code: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+struct TrustReportBody<'a> {
+    endpoint_id: &'a str,
 }
 
 #[derive(Deserialize)]
@@ -167,6 +321,20 @@ struct ErrorBody {
     code: String,
     message: String,
     retry_after_secs: Option<u64>,
+}
+
+/// 路径段百分号编码（fingerprint/alias/endpoint 只保留 unreserved 字符原样）。
+fn encode_path_segment(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    for byte in raw.trim().bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char);
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
 }
 
 /// 面向自建 `nndesk-server` 的移动端异步 HTTP 客户端。
@@ -186,7 +354,10 @@ impl MobileServerClient {
             .timeout(DEFAULT_REQUEST_TIMEOUT)
             .build()
             .map_err(|err| MobileError::network(format!("构建 HTTP 客户端失败：{err}")))?;
-        Ok(Self { http, access_key: std::sync::Arc::new(std::sync::RwLock::new(None)) })
+        Ok(Self {
+            http,
+            access_key: std::sync::Arc::new(std::sync::RwLock::new(None)),
+        })
     }
 
     /// 读取当前访问密钥（新建带证书客户端时继承，避免丢密钥）。
@@ -203,29 +374,12 @@ impl MobileServerClient {
         *self.access_key.write().unwrap_or_else(|p| p.into_inner()) = clean;
     }
 
-    /// 给任意请求统一附加 `X-Access-Key` 头（所有 `/api/v1/*` 请求都必须走这里，
-    /// 包括不经 `send_json` 的设备注册/解绑，否则服务端按缺密钥拒绝）。
+    /// 给任意请求统一附加 `X-Access-Key` 头（所有 `/api/v1/*` 请求都必须走这里）。
     fn with_access_key(&self, req: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
         match self.access_key() {
             Some(key) => req.header("X-Access-Key", key),
             None => req,
         }
-    }
-
-    /// 解析自定义 ID：`GET /api/v1/resolve/{alias}`，返回目标 endpoint 与中继信息。
-    pub async fn resolve_alias(
-        &self,
-        server_url: &str,
-        alias: &str,
-    ) -> Result<ServerDeviceDto, MobileError> {
-        let base = Self::normalize_base_url(server_url)?;
-        self.send_json::<(), _>(
-            Method::GET,
-            &format!("{base}/api/v1/resolve/{}", alias.trim()),
-            None,
-            None,
-        )
-        .await
     }
 
     /// 校验并规范化服务器 URL（要求 `http://` 或 `https://`，自动裁剪末尾 `/`）。
@@ -312,96 +466,129 @@ impl MobileServerClient {
         .await
     }
 
-    /// 将本移动设备以 `os = "ios" | "android", role = "controller"` 幂等注册至自建服以注入同账号免 PIN 信任。
-    ///
-    /// 设计原因与约束：
-    /// - 尚未升级支持移动端枚举的旧版 `nndesk-server`（如 v0.1.0）在 Axum 反序列化或字段校验阶段拒绝
-    ///   `os = "ios" | "android"` 或 `role = "controller"` 时，会返回 `422 Unprocessable Entity` 或指向
-    ///   `os`/`role` 的 `400 Bad Request`；
-    /// - 仅对此类明确的旧服兼容拒绝优雅降级返回 `LegacyServerFallback`，避免把新版服务端因其他参数错误
-    ///   返回的 `400` 误吞为旧服降级而掩盖真实故障。
-    pub async fn register_controller_device(
-        &self,
-        server_url: &str,
-        token: &str,
-        req: &RegisterControllerRequest,
-    ) -> Result<ControllerRegisterOutcome, MobileError> {
-        let base = Self::normalize_base_url(server_url)?;
-        let url = format!("{base}/api/v1/devices/register");
-        let json_bytes = serde_json::to_vec(req).map_err(|err| MobileError::Protocol {
-            reason: format!("序列化设备注册请求失败：{err}"),
-        })?;
-        let resp = self
-            .with_access_key(self.http.request(Method::POST, &url))
-            .header(AUTHORIZATION, format!("Bearer {token}"))
-            .header(CONTENT_TYPE, "application/json")
-            .body(json_bytes)
-            .send()
-            .await
-            .map_err(|err| MobileError::network(format!("请求自建服务器失败：{err}")))?;
-
-        let status = resp.status();
-        if status.is_success() {
-            return Ok(ControllerRegisterOutcome::Registered);
-        }
-        let body = resp.bytes().await.unwrap_or_default();
-        if is_legacy_controller_register_error(status, &body) {
-            return Ok(ControllerRegisterOutcome::LegacyServerFallback);
-        }
-        Err(decode_api_error(status, &body))
-    }
-
-    /// 拉取 `GET /api/v1/devices` 账号名下受控电脑列表。
-    pub async fn list_host_devices(
-        &self,
-        server_url: &str,
-        token: &str,
-    ) -> Result<ServerDevicesEnvelope, MobileError> {
-        let base = Self::normalize_base_url(server_url)?;
-        self.send_json::<(), _>(
-            Method::GET,
-            &format!("{base}/api/v1/devices"),
-            Some(token),
-            None,
-        )
-        .await
-    }
-
-    /// 退出账号时调用 `DELETE /api/v1/devices/{endpoint_id}` 立即解绑本移动主控端（忽略 404 幂等成功）。
-    pub async fn delete_device(
+    /// 上报本机 endpoint 为同账号受信任主控：`POST /api/v1/trust/report`。
+    /// 手机不注册设备行，只报信任；被控端据此免密放行。
+    pub async fn report_trust(
         &self,
         server_url: &str,
         token: &str,
         endpoint_id: &str,
     ) -> Result<(), MobileError> {
         let base = Self::normalize_base_url(server_url)?;
-        let url = format!("{base}/api/v1/devices/{endpoint_id}");
-        let resp = self
-            .with_access_key(self.http.request(Method::DELETE, &url))
-            .header(AUTHORIZATION, format!("Bearer {token}"))
-            .send()
-            .await
-            .map_err(|err| MobileError::network(format!("请求解绑设备失败：{err}")))?;
-        let status = resp.status();
-        if status.is_success() || status == StatusCode::NOT_FOUND {
-            return Ok(());
-        }
-        let body = resp.bytes().await.unwrap_or_default();
-        Err(decode_api_error(status, &body))
+        self.send_ok(
+            Method::POST,
+            &format!("{base}/api/v1/trust/report"),
+            Some(token),
+            Some(&TrustReportBody {
+                endpoint_id: endpoint_id.trim(),
+            }),
+        )
+        .await
+    }
+
+    /// 撤销本机信任：`DELETE /api/v1/trust/{endpoint_id}`（404 视为已撤销，幂等成功）。
+    pub async fn delete_trust(
+        &self,
+        server_url: &str,
+        token: &str,
+        endpoint_id: &str,
+    ) -> Result<(), MobileError> {
+        let base = Self::normalize_base_url(server_url)?;
+        self.send_ok_allow_not_found(
+            Method::DELETE,
+            &format!("{base}/api/v1/trust/{}", encode_path_segment(endpoint_id)),
+            Some(token),
+            None::<&()>,
+        )
+        .await
+    }
+
+    /// 拉取账号机器列表：`GET /api/v1/machines`（只读，不写回）。
+    pub async fn list_machines(
+        &self,
+        server_url: &str,
+        token: &str,
+    ) -> Result<ServerMachinesEnvelope, MobileError> {
+        let base = Self::normalize_base_url(server_url)?;
+        let raw = self
+            .request_bytes::<()>(
+                Method::GET,
+                &format!("{base}/api/v1/machines"),
+                Some(token),
+                None,
+            )
+            .await?;
+        ServerMachinesEnvelope::parse(&raw)
+    }
+
+    /// 改名/收藏/WoL 回写：`PATCH /api/v1/machines/{fingerprint}`，失败如实上抛。
+    pub async fn patch_machine(
+        &self,
+        server_url: &str,
+        token: &str,
+        fingerprint: &str,
+        patch: &MachinePatch,
+    ) -> Result<(), MobileError> {
+        let base = Self::normalize_base_url(server_url)?;
+        self.send_ok(
+            Method::PATCH,
+            &format!(
+                "{base}/api/v1/machines/{}",
+                encode_path_segment(fingerprint)
+            ),
+            Some(token),
+            Some(patch),
+        )
+        .await
+    }
+
+    /// 真删账号机器：`DELETE /api/v1/machines/{fingerprint}`
+    /// （404 表示服务端已无此机，目标状态已达成，幂等成功；其余失败上抛不假报）。
+    pub async fn delete_machine(
+        &self,
+        server_url: &str,
+        token: &str,
+        fingerprint: &str,
+    ) -> Result<(), MobileError> {
+        let base = Self::normalize_base_url(server_url)?;
+        self.send_ok_allow_not_found(
+            Method::DELETE,
+            &format!(
+                "{base}/api/v1/machines/{}",
+                encode_path_segment(fingerprint)
+            ),
+            Some(token),
+            None::<&()>,
+        )
+        .await
+    }
+
+    /// 按自定义 ID 解析目标寻址：`GET /api/v1/resolve/{alias}`（访问密钥，免登录）。
+    pub async fn resolve_alias(
+        &self,
+        server_url: &str,
+        alias: &str,
+    ) -> Result<ServerResolveDto, MobileError> {
+        let base = Self::normalize_base_url(server_url)?;
+        self.send_json::<(), _>(
+            Method::GET,
+            &format!("{base}/api/v1/resolve/{}", encode_path_segment(alias)),
+            None,
+            None,
+        )
+        .await
     }
 
     /// 调用 `POST /api/v1/auth/logout` 吊销服务端会话令牌。
     pub async fn logout(&self, server_url: &str, token: &str) -> Result<(), MobileError> {
         let base = Self::normalize_base_url(server_url)?;
-        let _: serde_json::Value = self
-            .send_json::<(), _>(
-                Method::POST,
-                &format!("{base}/api/v1/auth/logout"),
-                Some(token),
-                None,
-            )
-            .await?;
-        Ok(())
+        self.send_ok(
+            Method::POST,
+            &format!("{base}/api/v1/auth/logout"),
+            Some(token),
+            None::<&()>,
+        )
+        .await
     }
 
     async fn send_json<B, R>(
@@ -414,6 +601,55 @@ impl MobileServerClient {
     where
         B: Serialize + ?Sized,
         R: for<'de> Deserialize<'de>,
+    {
+        let raw = self.request_bytes(method, url, token, body).await?;
+        serde_json::from_slice(&raw).map_err(|err| MobileError::Protocol {
+            reason: format!("解析服务器响应 JSON 失败：{err}"),
+        })
+    }
+
+    /// 只关心成败的请求（响应体可空/任意 JSON，不解析）。
+    async fn send_ok<B>(
+        &self,
+        method: Method,
+        url: &str,
+        token: Option<&str>,
+        body: Option<&B>,
+    ) -> Result<(), MobileError>
+    where
+        B: Serialize + ?Sized,
+    {
+        self.request_bytes(method, url, token, body)
+            .await
+            .map(|_| ())
+    }
+
+    async fn send_ok_allow_not_found<B>(
+        &self,
+        method: Method,
+        url: &str,
+        token: Option<&str>,
+        body: Option<&B>,
+    ) -> Result<(), MobileError>
+    where
+        B: Serialize + ?Sized,
+    {
+        match self.request_bytes(method, url, token, body).await {
+            Ok(_) => Ok(()),
+            Err(MobileError::NotFound { .. }) => Ok(()),
+            Err(err) => Err(err),
+        }
+    }
+
+    async fn request_bytes<B>(
+        &self,
+        method: Method,
+        url: &str,
+        token: Option<&str>,
+        body: Option<&B>,
+    ) -> Result<Vec<u8>, MobileError>
+    where
+        B: Serialize + ?Sized,
     {
         let mut req = self.with_access_key(self.http.request(method, url));
         if let Some(bearer) = token {
@@ -435,52 +671,11 @@ impl MobileServerClient {
             .await
             .map_err(|err| MobileError::network(format!("读取服务器响应失败：{err}")))?;
         if status.is_success() {
-            serde_json::from_slice(&raw).map_err(|err| MobileError::Protocol {
-                reason: format!("解析服务器响应 JSON 失败：{err}"),
-            })
+            Ok(raw.to_vec())
         } else {
             Err(decode_api_error(status, &raw))
         }
     }
-}
-
-/// 判定 `POST /api/v1/devices/register` 的非 2xx 响应是否属于旧版服务端不支持移动端 `os`/`role` 枚举的兼容拒绝。
-///
-/// 设计原因与约束：
-/// - `422 Unprocessable Entity` 是旧版 Axum JSON 反序列化拒绝 `ios` / `android` / `controller` 的典型特征，直接判定为旧服降级；
-/// - `400 Bad Request` 仅在非结构化旧响应体，或错误内容明确涉及 `os` / `role` / `ios` / `android` / `controller` 时才视为旧服降级，
-///   避免新版服务端因其他参数错误（如非法中继 URL 或过多直连地址）返回 `400` 时被静默误判为“兼容旧服只读列表”。
-pub(crate) fn is_legacy_controller_register_error(status: StatusCode, raw: &[u8]) -> bool {
-    if status == StatusCode::UNPROCESSABLE_ENTITY {
-        return true;
-    }
-    if status != StatusCode::BAD_REQUEST {
-        return false;
-    }
-    let Ok(env) = serde_json::from_slice::<ErrorEnvelope>(raw) else {
-        return true;
-    };
-    let haystack = format!("{} {}", env.error.code, env.error.message).to_ascii_lowercase();
-    // 严禁使用裸 `"os"` 子串（会误命中 `"empty host"` / `"invalid host"`），只匹配精确字段/枚举词元。
-    [
-        "invalid_os",
-        "unsupported os",
-        "\"os\"",
-        "`os`",
-        " os ",
-        "invalid_role",
-        "\"role\"",
-        "`role`",
-        " role ",
-        "ios",
-        "android",
-        "controller",
-        "unknown variant",
-        "不支持的操作系统",
-        "不支持的设备角色",
-    ]
-    .iter()
-    .any(|kw| haystack.contains(kw))
 }
 
 /// 将服务端标准错误信封转换为语义明确的 `MobileError`。
@@ -504,5 +699,46 @@ fn decode_api_error(status: StatusCode, raw: &[u8]) -> MobileError {
     }
     MobileError::Network {
         reason: format!("服务器返回 HTTP {}", status.as_u16()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn machines_envelope_skips_single_broken_dto_not_whole_table() {
+        let raw = br#"{"machines":[
+            {"fingerprint":"fp1","endpoint_id":"ep1","name":"a","os":"windows","alias":666,"online":true,"direct_addrs":["1.2.3.4:9",42,null],"latency_ms":12.9,"last_seen_at":1767225600},
+            "garbage",
+            42,
+            {"fingerprint":"fp2","endpoint_id":"ep2","name":"b","os":"windows","favorite":"true","online":0}
+        ],"trusted_endpoint_ids":["ep1",7,null]}"#;
+        let env = ServerMachinesEnvelope::parse(raw).unwrap();
+        assert_eq!(env.machines.len(), 2);
+        assert_eq!(env.skipped, 2);
+        assert_eq!(env.machines[0].alias.as_deref(), Some("666"));
+        assert_eq!(env.machines[0].direct_addrs, vec!["1.2.3.4:9", "42"]);
+        assert_eq!(env.machines[0].latency_ms, Some(12));
+        assert_eq!(env.machines[0].last_seen_at.as_deref(), Some("1767225600"));
+        assert!(env.machines[1].favorite);
+        assert!(!env.machines[1].online);
+        assert_eq!(env.trusted_endpoint_ids, vec!["ep1", "7"]);
+    }
+
+    #[test]
+    fn machines_envelope_broken_shape_is_error_not_empty_table() {
+        assert!(ServerMachinesEnvelope::parse(br#"{"devices":[]}"#).is_err());
+        assert!(ServerMachinesEnvelope::parse(br#"[]"#).is_err());
+        assert!(ServerMachinesEnvelope::parse(b"not json").is_err());
+        let env =
+            ServerMachinesEnvelope::parse(br#"{"machines":[],"trusted_endpoint_ids":[]}"#).unwrap();
+        assert!(env.machines.is_empty());
+    }
+
+    #[test]
+    fn path_segment_encoding_keeps_unreserved() {
+        assert_eq!(encode_path_segment("abc-DEF_123.~"), "abc-DEF_123.~");
+        assert_eq!(encode_path_segment("a/b c"), "a%2Fb%20c");
     }
 }

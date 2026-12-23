@@ -69,9 +69,9 @@ public struct AccountSnapshot: Equatable, Sendable {
         self.relayQuicPort = relayQuicPort
     }
 
-    /// 是否处于旧版自建服只读降级模式（服务端尚未支持移动端 `controller` 注册，无法下发免密白名单）。
-    public var isLegacyServerMode: Bool {
-        signedIn && syncSummary.contains("兼容旧服")
+    /// 最近一次同步是否失败（内核摘要透出，后台同步失败也不吞）。
+    public var hasSyncError: Bool {
+        signedIn && syncSummary.contains("同步失败")
     }
 
     /// 面向「我的」账号卡片展示的去重同步状态文案：直接复用内核已拼好的完整摘要，避免重复出现「已同步 N 台」。

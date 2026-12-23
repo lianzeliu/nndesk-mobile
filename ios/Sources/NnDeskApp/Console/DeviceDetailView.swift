@@ -146,7 +146,6 @@ public struct DeviceDetailView: View {
             DeviceCredentialPromptSheet(
                 deviceName: device.name,
                 pendingAction: authAction,
-                legacyServerMode: consoleStore.account.isLegacyServerMode && device.discoverySource == .saved,
                 credentialDraft: $credentialDraft,
                 onCancel: { pendingAuthAction = nil },
                 onConfirm: { enteredCredential in

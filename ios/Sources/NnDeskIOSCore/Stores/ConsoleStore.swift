@@ -118,10 +118,15 @@ public final class ConsoleStore {
         defer { isRefreshing = false }
 
         if account.signedIn {
-            if let synced = try? await backend.syncAccountDevices() {
-                devices = synced
+            do {
+                devices = try await backend.syncAccountDevices()
                 account = backend.accountSnapshot()
                 return
+            } catch {
+                // 同步失败界面报错不吞：保留现有列表，错误透出账号区与 Toast。
+                let message = LiveRustTypeMappers.describeError(error)
+                accountError = message
+                onToast?(message, .error)
             }
         }
         if let local = try? backend.listDevices() {

@@ -57,7 +57,11 @@ final class LiveFullStackE2ETests: XCTestCase {
             }
         }
 
-        // 1. 登录自建服上报 `os = "ios", role = "controller"`，校验 `/api/v1/devices` 返回 `controller_endpoint_ids` 含本机 ID
+        // 1. 登录自建服上报信任并只读同步机器列表，校验 `/api/v1/machines`
+        //    返回 `trusted_endpoint_ids` 含本机 ID（手机不注册设备行）
+        if let accessKey = env["NNDESK_IOS_LIVE_E2E_ACCESS_KEY"], !accessKey.isEmpty {
+            container.consoleStore.updateSettings { $0.accessKey = accessKey }
+        }
         container.consoleStore.serverUrlDraft = rawServerURL
         container.consoleStore.usernameDraft = username
         container.consoleStore.passwordDraft = password
@@ -69,7 +73,7 @@ final class LiveFullStackE2ETests: XCTestCase {
         XCTAssertTrue(signedIn, "自建服务器登录/注册失败：\(container.consoleStore.accountError ?? "unknown")")
 
         let myEndpointId = liveBackend.localEndpointId()
-        try await verifyServerControllerEndpointRegistered(
+        try await verifyServerTrustReported(
             serverURL: rawServerURL,
             username: username,
             password: password,
@@ -186,7 +190,7 @@ final class LiveFullStackE2ETests: XCTestCase {
     }
 
     @MainActor
-    private func verifyServerControllerEndpointRegistered(
+    private func verifyServerTrustReported(
         serverURL: String,
         username: String,
         password: String,
@@ -201,6 +205,10 @@ final class LiveFullStackE2ETests: XCTestCase {
             "username": username,
             "password": password,
         ])
+        let accessKey = ProcessInfo.processInfo.environment["NNDESK_IOS_LIVE_E2E_ACCESS_KEY"]
+        if let accessKey, !accessKey.isEmpty {
+            loginReq.setValue(accessKey, forHTTPHeaderField: "X-Access-Key")
+        }
         let (loginData, _) = try await URLSession.shared.data(for: loginReq)
         let loginJson = try XCTUnwrap(JSONSerialization.jsonObject(with: loginData) as? [String: Any])
         let token = try XCTUnwrap(
@@ -208,14 +216,17 @@ final class LiveFullStackE2ETests: XCTestCase {
             "未能从登录响应提取 token"
         )
 
-        let devicesURL = try XCTUnwrap(URL(string: "\(base)/api/v1/devices"))
-        var devReq = URLRequest(url: devicesURL)
-        devReq.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        let (devData, _) = try await URLSession.shared.data(for: devReq)
-        let rawBody = String(data: devData, encoding: .utf8) ?? ""
+        let machinesURL = try XCTUnwrap(URL(string: "\(base)/api/v1/machines"))
+        var machinesReq = URLRequest(url: machinesURL)
+        machinesReq.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if let accessKey, !accessKey.isEmpty {
+            machinesReq.setValue(accessKey, forHTTPHeaderField: "X-Access-Key")
+        }
+        let (machinesData, _) = try await URLSession.shared.data(for: machinesReq)
+        let rawBody = String(data: machinesData, encoding: .utf8) ?? ""
         XCTAssertTrue(
             rawBody.contains(expectedControllerEndpointId),
-            "服务端 /api/v1/devices 响应未包含当前 iOS 主控节点 ID \(expectedControllerEndpointId)：\(rawBody)"
+            "服务端 /api/v1/machines 的 trusted_endpoint_ids 未包含当前 iOS 主控节点 ID \(expectedControllerEndpointId)：\(rawBody)"
         )
     }
 }

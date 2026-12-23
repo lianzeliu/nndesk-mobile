@@ -1,4 +1,4 @@
-//! 旧版服务端（`<= v0.1.0`）400/422 精准降级、注销中继解绑与冷启动 Vault 即时预热回归集成测试。
+//! 新同步协议（空密钥门控/填密钥自动同步/失败上抛）、注销中继解绑与冷启动 Vault 即时预热回归集成测试。
 //!
 //! @author kongweiguang
 
@@ -46,6 +46,14 @@ fn pollster_block_on<F: std::future::Future>(fut: F) -> F::Output {
     rt.block_on(fut)
 }
 
+fn set_access_key(rt: &Arc<MobileCoreRuntime>, key: &str) {
+    let mut settings = rt.load_settings();
+    settings.access_key = key.to_owned();
+    Arc::clone(rt)
+        .save_settings(settings)
+        .expect("save access key");
+}
+
 #[test]
 fn humane_display_name_sanitizes_windows_gdi_device_paths_and_preserves_friendly_labels() {
     assert_eq!(
@@ -91,7 +99,7 @@ fn humane_display_name_sanitizes_windows_gdi_device_paths_and_preserves_friendly
 }
 
 #[test]
-fn login_and_sync_gracefully_complete_when_legacy_server_returns_http_422_on_register() {
+fn empty_access_key_skips_sync_then_filling_key_auto_syncs() {
     let dir = tempdir().expect("tempdir");
     let keystore = Arc::new(MemoryKeystoreMock::default());
     let rt = MobileCoreRuntime::create(
@@ -105,6 +113,8 @@ fn login_and_sync_gracefully_complete_when_legacy_server_returns_http_422_on_reg
     )
     .expect("create runtime");
     let desktop_ep = "aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899";
+    let call_log: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let log_ref = Arc::clone(&call_log);
 
     let (addr_tx, addr_rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -116,41 +126,38 @@ fn login_and_sync_gracefully_complete_when_legacy_server_returns_http_422_on_reg
             let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
             addr_tx.send(listener.local_addr().unwrap()).unwrap();
             while let Ok(Ok((mut sock, _))) =
-                tokio::time::timeout(Duration::from_secs(6), listener.accept()).await
+                tokio::time::timeout(Duration::from_secs(30), listener.accept()).await
             {
                 let mut buf = vec![0u8; 8192];
                 let n = sock.read(&mut buf).await.unwrap_or(0);
                 let req_str = String::from_utf8_lossy(&buf[..n]).into_owned();
-                let first_line = req_str.lines().next().unwrap_or("");
+                let first_line = req_str.lines().next().unwrap_or("").to_owned();
+                log_ref.lock().unwrap().push(first_line.clone());
+                let first_line = first_line.as_str();
 
                 let (status, content_type, body) = if first_line.starts_with("POST /api/v1/auth/login")
                 {
                     (
                         "200 OK",
                         "application/json",
-                        r#"{"token":"tok_v010","expires_at":"2030-01-01T00:00:00Z","user":{"id":"u1","username":"kong"}}"#
+                        r#"{"token":"tok_sync_1","expires_at":"2030-01-01T00:00:00Z","user":{"id":"u1","username":"kong"}}"#
                             .to_owned(),
                     )
                 } else if first_line.starts_with("GET /api/v1/health") {
                     (
                         "200 OK",
                         "application/json",
-                        r#"{"status":"ok","version":"0.1.0","relay_url":null,"embedded_relay_enabled":false,"registration_mode":"open"}"#
+                        r#"{"status":"ok","version":"0.2.0","relay_url":null,"embedded_relay_enabled":false,"registration_mode":"open"}"#
                             .to_owned(),
                     )
-                } else if first_line.starts_with("POST /api/v1/devices/register") {
-                    (
-                        "422 Unprocessable Entity",
-                        "text/plain; charset=utf-8",
-                        "Failed to deserialize the JSON body into the target type: os: unknown variant `ios`"
-                            .to_owned(),
-                    )
-                } else if first_line.starts_with("GET /api/v1/devices") {
+                } else if first_line.starts_with("POST /api/v1/trust/report") {
+                    ("200 OK", "application/json", r#"{"ok":true}"#.to_owned())
+                } else if first_line.starts_with("GET /api/v1/machines") {
                     (
                         "200 OK",
                         "application/json",
                         format!(
-                            r#"{{"devices":[{{"endpoint_id":"{desktop_ep}","name":"Office-Win11","os":"windows","favorite":true,"relay_url":null,"direct_addrs":["192.168.1.20:9999"],"last_seen_at":"2026-12-09T00:00:00Z","online":true}}]}}"#
+                            r#"{{"machines":[{{"fingerprint":"fp-office","endpoint_id":"{desktop_ep}","name":"Office-Win11","os":"windows","alias":"666","favorite":true,"relay_url":null,"direct_addrs":["192.168.1.20:9999"],"last_seen_at":"2026-12-09T00:00:00Z","online":true}}],"trusted_endpoint_ids":[]}}"#
                         ),
                     )
                 } else {
@@ -168,32 +175,47 @@ fn login_and_sync_gracefully_complete_when_legacy_server_returns_http_422_on_reg
     let srv_addr = addr_rx.recv().unwrap();
     let base_url = format!("http://{srv_addr}");
 
+    // 空访问密钥：登录成功但不发 trust/machines 请求，列表为空、计数为 0。
     let snap = pollster_block_on(Arc::clone(&rt).login_account(
         base_url,
         "kong".to_owned(),
         "secret123".to_owned(),
     ))
-    .expect("iOS login against legacy v0.1.0 server returning HTTP 422 must succeed");
+    .expect("login without access key must succeed and skip sync");
     assert!(snap.signed_in);
-    assert_eq!(snap.synced_host_count, 1);
-    assert!(
-        snap.sync_summary.contains("兼容旧服只读列表"),
-        "sync_summary should clearly report legacy fallback mode, got: {}",
-        snap.sync_summary
-    );
+    assert_eq!(snap.synced_host_count, 0);
+    {
+        let calls = call_log.lock().unwrap().clone();
+        assert!(
+            !calls
+                .iter()
+                .any(|l| l.contains("/trust/report") || l.contains("/machines")),
+            "empty access key must not send sync requests: {calls:?}"
+        );
+    }
+    // 手动同步同样被门控并明确报错，不发请求。
+    let err = pollster_block_on(Arc::clone(&rt).sync_account_devices())
+        .expect_err("empty-key sync must error instead of sending requests");
+    assert!(format!("{err}").contains("未配置访问密钥"), "got: {err}");
 
-    let synced_devices =
-        pollster_block_on(Arc::clone(&rt).sync_account_devices()).expect("sync devices");
-    assert_eq!(synced_devices.len(), 1);
+    // 填好密钥保存后自动同步，不等手动刷新。
+    set_access_key(&rt, "test-key-123");
+    let mut synced_devices = Vec::new();
+    for _ in 0..40 {
+        synced_devices = rt.list_devices().expect("list devices");
+        if synced_devices.len() == 1 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(synced_devices.len(), 1, "filling key must auto-sync");
     assert_eq!(synced_devices[0].endpoint_id, desktop_ep);
-    assert!(
-        !synced_devices[0].same_account_trusted,
-        "legacy server without controller registration must keep same_account_trusted = false"
-    );
+    assert!(synced_devices[0].same_account_trusted);
+    assert_eq!(rt.account_snapshot().synced_host_count, 1);
 }
 
 #[test]
-fn logout_clears_advertised_custom_relay_legacy_mode_and_transport_hint() {
+fn logout_clears_advertised_custom_relay_and_transport_hint() {
     let dir = tempdir().expect("tempdir");
     let keystore = Arc::new(MemoryKeystoreMock::default());
     let rt = MobileCoreRuntime::create(
@@ -217,7 +239,7 @@ fn logout_clears_advertised_custom_relay_legacy_mode_and_transport_hint() {
             let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
             addr_tx.send(listener.local_addr().unwrap()).unwrap();
             while let Ok(Ok((mut sock, _))) =
-                tokio::time::timeout(Duration::from_secs(6), listener.accept()).await
+                tokio::time::timeout(Duration::from_secs(30), listener.accept()).await
             {
                 let mut buf = vec![0u8; 8192];
                 let n = sock.read(&mut buf).await.unwrap_or(0);
@@ -239,17 +261,13 @@ fn logout_clears_advertised_custom_relay_legacy_mode_and_transport_hint() {
                         r#"{"status":"ok","version":"0.1.0","relay_url":"http://127.0.0.1:3340","relay_quic_port":7842,"relay_quic_cert_pem":null,"embedded_relay_enabled":true,"registration_mode":"open"}"#
                             .to_owned(),
                     )
-                } else if first_line.starts_with("POST /api/v1/devices/register") {
-                    (
-                        "422 Unprocessable Entity",
-                        "text/plain; charset=utf-8",
-                        "os: unknown variant `ios`".to_owned(),
-                    )
-                } else if first_line.starts_with("GET /api/v1/devices") {
+                } else if first_line.starts_with("POST /api/v1/trust/report") {
+                    ("200 OK", "application/json", r#"{"ok":true}"#.to_owned())
+                } else if first_line.starts_with("GET /api/v1/machines") {
                     (
                         "200 OK",
                         "application/json",
-                        r#"{"devices":[]}"#.to_owned(),
+                        r#"{"machines":[],"trusted_endpoint_ids":[]}"#.to_owned(),
                     )
                 } else {
                     ("200 OK", "application/json", r#"{"ok":true}"#.to_owned())
@@ -265,6 +283,13 @@ fn logout_clears_advertised_custom_relay_legacy_mode_and_transport_hint() {
 
     let srv_addr = addr_rx.recv().unwrap();
     let base_url = format!("http://{srv_addr}");
+    // 中继 URL 须在自定义列表内，QAD 提示才会附加到传输端点。
+    let mut settings = rt.load_settings();
+    settings.access_key = "test-key-123".to_owned();
+    settings.custom_relay_urls = vec!["http://127.0.0.1:3340".to_owned()];
+    Arc::clone(&rt)
+        .save_settings(settings)
+        .expect("save settings");
 
     let snap = pollster_block_on(Arc::clone(&rt).login_account(
         base_url,
@@ -273,7 +298,6 @@ fn logout_clears_advertised_custom_relay_legacy_mode_and_transport_hint() {
     ))
     .expect("login");
     assert!(snap.signed_in);
-    assert!(rt.is_legacy_server_mode());
     let (adv_before, hint_before) = rt.advertised_custom_relay();
     assert_eq!(adv_before.as_deref(), Some("http://127.0.0.1:3340"));
     let relay_url = "http://127.0.0.1:3340";
@@ -294,14 +318,16 @@ fn logout_clears_advertised_custom_relay_legacy_mode_and_transport_hint() {
 
     pollster_block_on(Arc::clone(&rt).logout_account()).expect("logout");
 
-    assert!(!rt.is_legacy_server_mode());
+    assert!(!rt.account_snapshot().signed_in);
     let (adv_after, hint_after) = rt.advertised_custom_relay();
     assert_eq!(adv_after, None);
     assert_eq!(hint_after, CustomRelayHint::default());
-    assert_eq!(
-        rt.active_transport_custom_relay_hint(),
-        CustomRelayHint::default()
-    );
+    // 传输提示的 QAD/STUN 随账号清除；auth_token 来自设置里的访问密钥，
+    // 退出登录不清设置，故仍保留（与账号无关）。
+    let active_after = rt.active_transport_custom_relay_hint();
+    assert_eq!(active_after.qad_state(relay_url), QadState::Unknown);
+    assert!(active_after.stun_addrs.is_empty());
+    assert_eq!(active_after.auth_token.as_deref(), Some("test-key-123"));
 }
 
 #[test]
@@ -344,17 +370,13 @@ fn cold_restart_hydrates_trusted_hosts_immediately_without_waiting_for_network()
                                 r#"{"status":"ok","version":"0.1.2","relay_url":null,"relay_quic_port":null,"relay_quic_cert_pem":null,"embedded_relay_enabled":false,"registration_mode":"open"}"#
                                     .to_owned(),
                             )
-                        } else if first_line.starts_with("POST /api/v1/devices/register") {
-                            (
-                                "200 OK",
-                                r#"{"endpoint_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","name":"iPhone","os":"ios","role":"controller","favorite":false,"relay_url":null,"direct_addrs":[],"last_seen_at":"2026-12-09T00:00:00Z","online":true}"#
-                                    .to_owned(),
-                            )
-                        } else if first_line.starts_with("GET /api/v1/devices") {
+                        } else if first_line.starts_with("POST /api/v1/trust/report") {
+                            ("200 OK", r#"{"ok":true}"#.to_owned())
+                        } else if first_line.starts_with("GET /api/v1/machines") {
                             (
                                 "200 OK",
                                 format!(
-                                    r#"{{"devices":[{{"endpoint_id":"{desktop_ep_srv}","name":"KONG","os":"windows","role":"host","favorite":false,"relay_url":null,"direct_addrs":["192.168.1.88:50000"],"last_seen_at":"2026-12-09T00:00:00Z","online":true}}],"controller_endpoint_ids":[]}}"#
+                                    r#"{{"machines":[{{"fingerprint":"fp-kong","endpoint_id":"{desktop_ep_srv}","name":"KONG","os":"windows","alias":null,"favorite":false,"relay_url":null,"direct_addrs":["192.168.1.88:50000"],"last_seen_at":"2026-12-09T00:00:00Z","online":true}}],"trusted_endpoint_ids":[]}}"#
                                 ),
                             )
                         } else {
@@ -384,6 +406,7 @@ fn cold_restart_hydrates_trusted_hosts_immediately_without_waiting_for_network()
             Arc::clone(&keystore),
         )
         .expect("create first runtime");
+        set_access_key(&rt1, "test-key-123");
         let snap1 = pollster_block_on(Arc::clone(&rt1).login_account(
             base_url,
             "kong".to_owned(),
@@ -411,19 +434,21 @@ fn cold_restart_hydrates_trusted_hosts_immediately_without_waiting_for_network()
     )
     .expect("create second runtime");
 
+    // 冷启动即时预热登录态；机器列表只读内存态，重启后同步完成前为空，
+    // 计数必须与卡片数一致（同为 0），不用持久化旧计数冒充已同步。
     let snap2 = rt2.account_snapshot();
     assert!(snap2.signed_in);
-    assert_eq!(snap2.synced_host_count, 1);
-    assert!(snap2.sync_summary.contains("同账号免密已就绪"));
-
     let devs2 = rt2.list_devices().expect("list devices 2");
-    assert_eq!(devs2.len(), 1);
-    assert_eq!(devs2[0].endpoint_id, desktop_ep);
-    assert!(devs2[0].same_account_trusted);
+    assert_eq!(
+        snap2.synced_host_count as usize,
+        devs2.len(),
+        "cold-start count must match visible cards"
+    );
+    let _ = desktop_ep;
 }
 
 #[test]
-fn register_controller_400_validation_error_is_not_misclassified_as_legacy_server() {
+fn sync_failure_surfaces_on_login_and_in_summary() {
     let dir = tempdir().expect("tempdir");
     let keystore = Arc::new(MemoryKeystoreMock::default());
     let rt = MobileCoreRuntime::create(
@@ -447,7 +472,7 @@ fn register_controller_400_validation_error_is_not_misclassified_as_legacy_serve
             let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
             addr_tx.send(listener.local_addr().unwrap()).unwrap();
             while let Ok(Ok((mut sock, _))) =
-                tokio::time::timeout(Duration::from_secs(6), listener.accept()).await
+                tokio::time::timeout(Duration::from_secs(30), listener.accept()).await
             {
                 let mut buf = vec![0u8; 8192];
                 let n = sock.read(&mut buf).await.unwrap_or(0);
@@ -465,14 +490,14 @@ fn register_controller_400_validation_error_is_not_misclassified_as_legacy_serve
                         r#"{"status":"ok","version":"0.1.2","relay_url":null,"relay_quic_port":null,"relay_quic_cert_pem":null,"embedded_relay_enabled":false,"registration_mode":"open"}"#
                             .to_owned(),
                     )
-                } else if first_line.starts_with("POST /api/v1/devices/register") {
+                } else if first_line.starts_with("POST /api/v1/trust/report") {
                     (
                         "400 Bad Request",
-                        r#"{"error":{"code":"invalid_input","message":"direct_addrs 数量超过上限"}}"#
+                        r#"{"error":{"code":"invalid_input","message":"endpoint_id 不合法"}}"#
                             .to_owned(),
                     )
                 } else {
-                    ("200 OK", r#"{"devices":[]}"#.to_owned())
+                    ("200 OK", r#"{"machines":[],"trusted_endpoint_ids":[]}"#.to_owned())
                 };
                 let resp = format!(
                     "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -485,12 +510,23 @@ fn register_controller_400_validation_error_is_not_misclassified_as_legacy_serve
 
     let srv_addr = addr_rx.recv().unwrap();
     let base_url = format!("http://{srv_addr}");
+    set_access_key(&rt, "test-key-123");
     let err = pollster_block_on(Arc::clone(&rt).login_account(
         base_url,
         "kong".to_owned(),
         "secret123".to_owned(),
     ))
-    .expect_err("non-legacy 400 validation error must surface instead of silent legacy fallback");
-    assert!(format!("{err}").contains("direct_addrs"));
-    assert!(!rt.is_legacy_server_mode());
+    .expect_err("sync failure must surface instead of silent fallback");
+    assert!(
+        format!("{err}").contains("endpoint_id 不合法"),
+        "got: {err}"
+    );
+    // 会话已建立且摘要透出同步失败，界面不吞。
+    let snap = rt.account_snapshot();
+    assert!(snap.signed_in);
+    assert!(
+        snap.sync_summary.contains("同步失败"),
+        "summary must expose sync failure: {}",
+        snap.sync_summary
+    );
 }

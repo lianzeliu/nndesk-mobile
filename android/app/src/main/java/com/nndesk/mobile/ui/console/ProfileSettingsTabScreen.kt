@@ -121,11 +121,11 @@ fun ProfileSettingsTabScreen(
                     Text(
                         text = account.displaySyncStatusLine,
                         style = NnDeskTheme.typography.xs,
-                        color = if (account.isLegacyServerMode) colors.warning else colors.success,
+                        color = if (account.hasSyncError) colors.warning else colors.success,
                     )
-                    if (account.isLegacyServerMode) {
+                    if (account.hasSyncError) {
                         Text(
-                            text = "服务端版本偏旧，暂不支持同账号免密直连；升级 nndesk-server 至 v0.1.1+ 后点击「立即同步」即可开启。",
+                            text = "同步失败，请检查服务器地址与访问密钥后点击「立即同步」重试。",
                             style = NnDeskTheme.typography.micro,
                             color = colors.muted,
                         )

@@ -1,5 +1,5 @@
-//! `MobileCoreRuntime` 组合根安全存储、纯主控入站阻断、自建服账号同步（含 `os = "android", role = "controller"`、
-//! 注销 `DELETE` 吊销顺序与旧版服务端 400 降级）外置集成测试。
+//! `MobileCoreRuntime` 组合根安全存储、纯主控入站阻断、自建服账号同步
+//! （信任上报 + 机器列表只读、PATCH/DELETE 回写、注销撤信任顺序）外置集成测试。
 //!
 //! @author kongweiguang
 
@@ -121,8 +121,16 @@ fn runtime_persists_ed25519_identity_and_settings_with_keystore_provider() {
     assert_eq!(loaded.default_quality_preset, MobileQualityPreset::Ultra);
 }
 
+fn set_access_key(rt: &Arc<MobileCoreRuntime>, key: &str) {
+    let mut settings = rt.load_settings();
+    settings.access_key = key.to_owned();
+    Arc::clone(rt)
+        .save_settings(settings)
+        .expect("save access key");
+}
+
 #[test]
-fn account_sync_registers_android_controller_filters_hosts_and_revokes_on_logout() {
+fn account_sync_reports_trust_lists_all_machines_and_revokes_on_logout() {
     let dir = tempdir().expect("tempdir");
     let keystore = Arc::new(MemoryKeystoreMock::default());
     let rt = MobileCoreRuntime::create(
@@ -135,14 +143,18 @@ fn account_sync_registers_android_controller_filters_hosts_and_revokes_on_logout
         keystore,
     )
     .expect("create runtime");
+    set_access_key(&rt, "test-key-123");
     let mobile_ep = rt.local_endpoint_id();
     let desktop_ep = "99887766554433221100ffeeddccbbaa99887766554433221100ffeeddccbbaa";
+    let second_ep = "11223344556677889900aabbccddeeff11223344556677889900aabbccddeeff";
+    let third_ep = "ffeeddccbbaa00998877665544332211ffeeddccbbaa00998877665544332211";
 
     let call_log: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
     let log_ref = Arc::clone(&call_log);
     let mobile_ep_srv = mobile_ep.clone();
+    let fail_machines = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let fail_machines_srv = Arc::clone(&fail_machines);
 
-    // 在独立线程运行最小 HTTP 桩模拟 nndesk-server v2 与旧版 400 行为
     let (addr_tx, addr_rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let sys = tokio::runtime::Builder::new_current_thread()
@@ -153,7 +165,7 @@ fn account_sync_registers_android_controller_filters_hosts_and_revokes_on_logout
             let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
             addr_tx.send(listener.local_addr().unwrap()).unwrap();
             while let Ok(Ok((mut sock, _))) =
-                tokio::time::timeout(Duration::from_secs(5), listener.accept()).await
+                tokio::time::timeout(Duration::from_secs(30), listener.accept()).await
             {
                 let mut buf = vec![0u8; 8192];
                 let n = sock.read(&mut buf).await.unwrap_or(0);
@@ -173,22 +185,28 @@ fn account_sync_registers_android_controller_filters_hosts_and_revokes_on_logout
                         r#"{"status":"ok","version":"0.2.0","relay_url":null,"embedded_relay_enabled":false,"registration_mode":"open"}"#
                             .to_owned(),
                     )
-                } else if first_line.starts_with("POST /api/v1/devices/register") {
-                    assert!(req_str.contains(r#""os":"android""#));
-                    assert!(req_str.contains(r#""role":"controller""#));
-                    (
-                        "200 OK",
-                        format!(
-                            r#"{{"endpoint_id":"{mobile_ep_srv}","name":"Pixel 8","os":"android","role":"controller","favorite":false,"relay_url":null,"direct_addrs":[],"last_seen_at":"2026-12-05T00:00:00Z","online":true}}"#
-                        ),
-                    )
-                } else if first_line.starts_with("GET /api/v1/devices") {
-                    (
-                        "200 OK",
-                        format!(
-                            r#"{{"devices":[{{"endpoint_id":"{desktop_ep}","name":"Studio-PC","os":"windows","role":"host","favorite":true,"relay_url":null,"direct_addrs":["192.168.1.50:9999"],"last_seen_at":"2026-12-05T00:00:00Z","online":true}},{{"endpoint_id":"{mobile_ep_srv}","name":"Pixel 8","os":"android","role":"controller","favorite":false,"relay_url":null,"direct_addrs":[],"last_seen_at":"2026-12-05T00:00:00Z","online":true}}],"controller_endpoint_ids":["{mobile_ep_srv}"]}}"#
-                        ),
-                    )
+                } else if first_line.starts_with("POST /api/v1/trust/report") {
+                    assert!(
+                        req_str.contains(&format!(r#""endpoint_id":"{mobile_ep_srv}""#)),
+                        "trust/report must carry own endpoint: {req_str}"
+                    );
+                    ("200 OK", r#"{"ok":true}"#.to_owned())
+                } else if first_line.starts_with("GET /api/v1/machines") {
+                    if fail_machines_srv.load(std::sync::atomic::Ordering::SeqCst) {
+                        (
+                            "500 Internal Server Error",
+                            r#"{"error":{"code":"internal","message":"机器列表暂时不可用"}}"#
+                                .to_owned(),
+                        )
+                    } else {
+                        // 3 台全显示不按 os 过滤；混入坏 DTO 与缺指纹行只跳过单台。
+                        (
+                            "200 OK",
+                            format!(
+                                r#"{{"machines":[{{"fingerprint":"fp-desktop","endpoint_id":"{desktop_ep}","name":"Studio-PC","os":"windows","alias":"666","favorite":true,"wol_mac":"AA:BB:CC:DD:EE:FF","wol_broadcast":"192.168.1.255","relay_url":null,"direct_addrs":["192.168.1.50:9999"],"latency_ms":5,"last_seen_at":"2026-12-05T00:00:00Z","online":true}},{{"fingerprint":"fp-second","endpoint_id":"{second_ep}","name":"家里","os":"windows","alias":"888","favorite":false,"relay_url":null,"direct_addrs":[],"online":false}},"broken-row",{{"endpoint_id":"{third_ep}","name":"缺指纹","os":"windows","online":true}},{{"fingerprint":"fp-third","endpoint_id":"{third_ep}","name":"温州","os":"android","alias":null,"favorite":false,"relay_url":null,"direct_addrs":[],"online":true}}],"trusted_endpoint_ids":["{mobile_ep_srv}"]}}"#
+                            ),
+                        )
+                    }
                 } else {
                     ("200 OK", r#"{"ok":true}"#.to_owned())
                 };
@@ -204,38 +222,106 @@ fn account_sync_registers_android_controller_filters_hosts_and_revokes_on_logout
     let srv_addr = addr_rx.recv().unwrap();
     let base_url = format!("http://{srv_addr}");
 
-    let rt_login = Arc::clone(&rt);
-    let base_login = base_url.clone();
-    let snap = pollster_block_on(rt_login.login_account(
-        base_login,
+    let snap = pollster_block_on(Arc::clone(&rt).login_account(
+        base_url,
         "kong".to_owned(),
         "secret123".to_owned(),
     ))
     .expect("login account");
     assert!(snap.signed_in);
-    assert_eq!(
-        snap.synced_host_count, 1,
-        "mobile controller must be excluded from host list"
-    );
+    assert_eq!(snap.synced_host_count, 3, "3 machines must all show");
 
     let devices = rt.list_devices().expect("list devices");
-    assert_eq!(devices.len(), 1);
-    assert_eq!(devices[0].endpoint_id, desktop_ep);
-    assert!(devices[0].same_account_trusted);
+    assert_eq!(devices.len(), 3, "count must match cards");
+    let desktop = devices
+        .iter()
+        .find(|d| d.endpoint_id == desktop_ep)
+        .expect("desktop machine");
+    assert!(desktop.same_account_trusted);
+    assert_eq!(desktop.custom_alias.as_deref(), Some("666"));
+    assert_eq!(desktop.lan_addresses, vec!["192.168.1.50:9999".to_owned()]);
+
+    // 同步卡改名/收藏走 PATCH 按指纹，成功才更新卡片。
+    let renamed = pollster_block_on(
+        Arc::clone(&rt).rename_device(desktop.device_id.clone(), "厂里".to_owned()),
+    )
+    .expect("rename synced machine");
+    assert_eq!(renamed.name, "厂里");
+    let unfaved =
+        pollster_block_on(Arc::clone(&rt).set_device_favorite(desktop.device_id.clone(), false))
+            .expect("favorite synced machine");
+    assert!(!unfaved.favorite);
+
+    // 同步卡删除走 DELETE 真删，计数随卡片一起减。
+    let second = devices
+        .iter()
+        .find(|d| d.endpoint_id == second_ep)
+        .expect("second machine")
+        .clone();
+    assert!(
+        pollster_block_on(Arc::clone(&rt).delete_device(second.device_id.clone()))
+            .expect("delete synced machine")
+    );
+    assert_eq!(rt.list_devices().expect("list after delete").len(), 2);
+    assert_eq!(rt.account_snapshot().synced_host_count, 2);
+
+    // 同步失败上抛且摘要透出，旧列表保留不假装空表。
+    fail_machines.store(true, std::sync::atomic::Ordering::SeqCst);
+    let err = pollster_block_on(Arc::clone(&rt).sync_account_devices())
+        .expect_err("sync failure must surface");
+    assert!(
+        format!("{err}").contains("机器列表暂时不可用"),
+        "got: {err}"
+    );
+    assert!(
+        rt.account_snapshot().sync_summary.contains("同步失败"),
+        "summary must expose sync failure: {}",
+        rt.account_snapshot().sync_summary
+    );
+    assert_eq!(rt.list_devices().expect("list after failed sync").len(), 2);
+    fail_machines.store(false, std::sync::atomic::Ordering::SeqCst);
 
     pollster_block_on(Arc::clone(&rt).logout_account()).expect("logout");
     let calls = call_log.lock().unwrap().clone();
+    assert!(
+        !calls.iter().any(|l| l.contains("/devices/register")),
+        "phone must not register a device row: {calls:?}"
+    );
+    let trust_idx = calls
+        .iter()
+        .position(|l| l.starts_with("POST /api/v1/trust/report"))
+        .expect("must report trust");
+    let machines_idx = calls
+        .iter()
+        .position(|l| l.starts_with("GET /api/v1/machines"))
+        .expect("must list machines");
+    assert!(
+        trust_idx < machines_idx,
+        "trust/report must precede machines"
+    );
+    assert!(
+        calls
+            .iter()
+            .any(|l| l.starts_with("PATCH /api/v1/machines/fp-desktop")),
+        "rename/favorite must PATCH by fingerprint: {calls:?}"
+    );
+    assert!(
+        calls
+            .iter()
+            .any(|l| l.starts_with("DELETE /api/v1/machines/fp-second")),
+        "delete must DELETE by fingerprint: {calls:?}"
+    );
     let del_idx = calls
         .iter()
-        .position(|l| l.starts_with(&format!("DELETE /api/v1/devices/{mobile_ep}")))
-        .expect("must call DELETE device before logout");
+        .position(|l| l.starts_with(&format!("DELETE /api/v1/trust/{mobile_ep}")))
+        .expect("must delete trust before logout");
     let logout_idx = calls
         .iter()
         .position(|l| l.starts_with("POST /api/v1/auth/logout"))
         .expect("must call POST logout");
     assert!(
         del_idx < logout_idx,
-        "DELETE controller device must precede token logout"
+        "DELETE trust must precede token logout"
     );
 
     let reject_err = pollster_block_on(async {
@@ -350,6 +436,7 @@ fn refreshed_health_qad_metadata_persists_to_vault_across_sync() {
         client_os: Some("android".to_owned()),
     };
     let rt = MobileCoreRuntime::create(cfg.clone(), keystore.clone()).expect("create rt");
+    set_access_key(&rt, "test-key-123");
     let mobile_ep = rt.local_endpoint_id();
 
     let health_port = Arc::new(std::sync::atomic::AtomicU16::new(7842));
@@ -365,7 +452,7 @@ fn refreshed_health_qad_metadata_persists_to_vault_across_sync() {
             let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
             addr_tx.send(listener.local_addr().unwrap()).unwrap();
             while let Ok(Ok((mut sock, _))) =
-                tokio::time::timeout(Duration::from_secs(6), listener.accept()).await
+                tokio::time::timeout(Duration::from_secs(30), listener.accept()).await
             {
                 let mut buf = vec![0u8; 8192];
                 let n = sock.read(&mut buf).await.unwrap_or(0);
@@ -382,12 +469,11 @@ fn refreshed_health_qad_metadata_persists_to_vault_across_sync() {
                     )
                 } else if first_line.starts_with("GET /api/v1/auth/me") {
                     r#"{"id":"u_qad","username":"kong"}"#.to_owned()
-                } else if first_line.starts_with("POST /api/v1/devices/register") {
-                    format!(
-                        r#"{{"endpoint_id":"{mobile_ep_srv}","name":"Pixel QAD","os":"android","role":"controller","favorite":false,"relay_url":null,"direct_addrs":[],"last_seen_at":"2026-12-09T00:00:00Z","online":true}}"#
-                    )
-                } else if first_line.starts_with("GET /api/v1/devices") {
-                    r#"{"devices":[],"controller_endpoint_ids":[]}"#.to_owned()
+                } else if first_line.starts_with("POST /api/v1/trust/report") {
+                    let _ = &mobile_ep_srv;
+                    r#"{"ok":true}"#.to_owned()
+                } else if first_line.starts_with("GET /api/v1/machines") {
+                    r#"{"machines":[],"trusted_endpoint_ids":[]}"#.to_owned()
                 } else {
                     r#"{"ok":true}"#.to_owned()
                 };

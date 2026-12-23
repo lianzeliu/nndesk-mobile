@@ -86,14 +86,15 @@ impl MobileSessionListener for NoopSessionListener {
     fn on_session_error(&self, _message: String) {}
 }
 
-/// 启动模拟 `nndesk-server` 登录与设备注册同步的最小本地 HTTP 桩。
+/// 启动模拟 `nndesk-server` 登录、信任上报与机器列表同步的最小本地 HTTP 桩。
+/// 返回的捕获串为 `POST /api/v1/trust/report` 请求原文（手机不注册设备行）。
 pub fn spawn_mock_ios_account_server(
     ios_ep_srv: String,
     mac_host_ep: &'static str,
     android_peer_ep: &'static str,
 ) -> (SocketAddr, Arc<Mutex<String>>) {
-    let captured_register_body = Arc::new(Mutex::new(String::new()));
-    let body_ref = Arc::clone(&captured_register_body);
+    let captured_trust_body = Arc::new(Mutex::new(String::new()));
+    let body_ref = Arc::clone(&captured_trust_body);
     let (addr_tx, addr_rx) = std::sync::mpsc::channel();
 
     std::thread::spawn(move || {
@@ -105,7 +106,7 @@ pub fn spawn_mock_ios_account_server(
             let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
             addr_tx.send(listener.local_addr().unwrap()).unwrap();
             while let Ok(Ok((mut sock, _))) =
-                tokio::time::timeout(Duration::from_secs(5), listener.accept()).await
+                tokio::time::timeout(Duration::from_secs(30), listener.accept()).await
             {
                 let mut buf = vec![0u8; 8192];
                 let n = sock.read(&mut buf).await.unwrap_or(0);
@@ -118,14 +119,13 @@ pub fn spawn_mock_ios_account_server(
                 } else if first_line.starts_with("GET /api/v1/health") {
                     r#"{"status":"ok","version":"0.2.0","relay_url":null,"embedded_relay_enabled":false,"registration_mode":"open"}"#
                         .to_owned()
-                } else if first_line.starts_with("POST /api/v1/devices/register") {
+                } else if first_line.starts_with("POST /api/v1/trust/report") {
                     *body_ref.lock().unwrap() = req_str.clone();
+                    r#"{"ok":true}"#.to_owned()
+                } else if first_line.starts_with("GET /api/v1/machines") {
+                    // 不按 os 过滤：android 机器也应全显示。
                     format!(
-                        r#"{{"endpoint_id":"{ios_ep_srv}","name":"nnDesk iOS","os":"ios","role":"controller","favorite":false,"relay_url":null,"direct_addrs":[],"last_seen_at":"2026-12-06T00:00:00Z","online":true}}"#
-                    )
-                } else if first_line.starts_with("GET /api/v1/devices") {
-                    format!(
-                        r#"{{"devices":[{{"endpoint_id":"{mac_host_ep}","name":"Mac-Studio","os":"macos","role":"host","favorite":true,"relay_url":null,"direct_addrs":["192.168.1.88:9999"],"last_seen_at":"2026-12-06T00:00:00Z","online":true}},{{"endpoint_id":"{ios_ep_srv}","name":"nnDesk iOS","os":"ios","role":"controller","favorite":false,"relay_url":null,"direct_addrs":[],"last_seen_at":"2026-12-06T00:00:00Z","online":true}},{{"endpoint_id":"{android_peer_ep}","name":"Pixel","os":"android","role":"controller","favorite":false,"relay_url":null,"direct_addrs":[],"last_seen_at":"2026-12-06T00:00:00Z","online":true}}],"controller_endpoint_ids":["{ios_ep_srv}","{android_peer_ep}"]}}"#
+                        r#"{{"machines":[{{"fingerprint":"fp-mac","endpoint_id":"{mac_host_ep}","name":"Mac-Studio","os":"macos","alias":"666","favorite":true,"wol_mac":null,"wol_broadcast":null,"relay_url":null,"direct_addrs":["192.168.1.88:9999"],"latency_ms":8,"last_seen_at":"2026-12-06T00:00:00Z","online":true}},{{"fingerprint":"fp-android","endpoint_id":"{android_peer_ep}","name":"Pixel","os":"android","alias":null,"favorite":false,"wol_mac":null,"wol_broadcast":null,"relay_url":null,"direct_addrs":[],"latency_ms":null,"last_seen_at":"2026-12-06T00:00:00Z","online":false}}],"trusted_endpoint_ids":["{ios_ep_srv}"]}}"#
                     )
                 } else {
                     r#"{"ok":true}"#.to_owned()
@@ -140,7 +140,7 @@ pub fn spawn_mock_ios_account_server(
         });
     });
 
-    (addr_rx.recv().unwrap(), captured_register_body)
+    (addr_rx.recv().unwrap(), captured_trust_body)
 }
 
 /// 启动本地 `127.0.0.1` Loopback Iroh QUIC 模拟被控端，最多接纳 `max_accepts` 次会话或重连握手。

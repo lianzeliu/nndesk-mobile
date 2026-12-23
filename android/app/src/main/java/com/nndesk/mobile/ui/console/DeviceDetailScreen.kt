@@ -50,7 +50,6 @@ internal fun DeviceDetailScreen(
     modifier: Modifier = Modifier,
     activeSessionEndpointId: String? = null,
     cachedCredential: String? = null,
-    legacyServerMode: Boolean = false,
     onCacheCredential: (String) -> Unit = {},
 ) {
     val colors = NnDeskTheme.colors
@@ -241,7 +240,6 @@ internal fun DeviceDetailScreen(
             deviceName = device.name,
             initialCredential = cachedCredential.orEmpty(),
             actionTitle = action.confirmLabel(),
-            legacyServerMode = legacyServerMode,
             onDismiss = { pendingCredentialAction = null },
             onConfirm = { enteredCredential ->
                 onCacheCredential(enteredCredential)

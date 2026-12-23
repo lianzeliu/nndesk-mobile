@@ -73,8 +73,13 @@ internal class RustAccountCoordinator(
                     emitBanner("登录成功，已同步 ${snap.syncedHostCount} 台受控电脑", false)
                 }
                 .onFailure { err ->
+                    // 登录后同步失败时会话已建立：先刷新账号态再保留错误，不假装未登录。
+                    val snap = runtime.accountSnapshot()
                     state.update {
-                        it.copy(account = it.account.copy(authenticating = false, errorMessage = readableError(err)))
+                        it.copy(
+                            account = snap.toUiAccount(it.account)
+                                .copy(authenticating = false, errorMessage = readableError(err)),
+                        )
                     }
                 }
         }
@@ -96,8 +101,12 @@ internal class RustAccountCoordinator(
                 reloadSnapshot(true)
                 emitBanner("注册并登录成功", false)
             }.onFailure { err ->
+                val snap = runtime.accountSnapshot()
                 state.update {
-                    it.copy(account = it.account.copy(authenticating = false, errorMessage = readableError(err)))
+                    it.copy(
+                        account = snap.toUiAccount(it.account)
+                            .copy(authenticating = false, errorMessage = readableError(err)),
+                    )
                 }
             }
         }

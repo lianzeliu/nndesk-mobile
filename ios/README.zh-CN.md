@@ -44,7 +44,7 @@ ios/
 ## 二、核心技术亮点与根因保障
 
 1. **共享 Rust 内核与同账号 `os="ios"` 免 PIN 信任闭环**：
-   - 登录自建 `nndesk-server` 自动上报 `os = "ios", role = "controller"`，服务端 `/api/v1/devices` 下发 `controller_endpoint_ids` 白名单至桌面受控端，实现跨网/局域网 `iroh 1.5` QUIC P2P 同账号免 PIN 秒连；
+   - 登录自建 `nndesk-server` 后上报信任（`POST /api/v1/trust/report`）并只读同步账号机器列表（`GET /api/v1/machines`），不注册设备行，实现跨网/局域网 `iroh 1.5` QUIC P2P 同账号免 PIN 秒连；
    - 握手严格遵循协议 v3 移动端能力集（`supports_yuv444 = false`、`supports_hdr10 = false`、`supports_opus_audio = true`、`supports_true_opus = true`）。
 2. **零死锁视频投递 + iOS 17+ `sampleBufferRenderer` 零拷贝硬解**：
    - Rust `SessionMediaEngine` 在锁内补齐 `VPS/SPS/PPS` 后先释放互斥锁再回调 `MobileVideoFrameSink`，杜绝跨 FFI 重入死锁；

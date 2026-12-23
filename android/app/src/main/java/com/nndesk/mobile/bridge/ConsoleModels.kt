@@ -115,11 +115,9 @@ data class AccountStateUi(
     val syncing: Boolean = false,
     val errorMessage: String? = null,
 ) {
-    /**
-     * 是否处于旧版自建服只读降级模式（服务端拒绝移动端 `controller` 注册，无法下发同账号免密白名单）。
-     */
-    val isLegacyServerMode: Boolean
-        get() = loggedIn && syncSummary.contains("兼容旧服")
+    /** 最近一次同步是否失败（内核摘要透出，后台同步失败也不吞）。 */
+    val hasSyncError: Boolean
+        get() = loggedIn && syncSummary.contains("同步失败")
 
     /**
      * 面向「我的」账号卡片展示的去重同步状态文案，直接透出内核真实模式而非硬编码免密就绪。

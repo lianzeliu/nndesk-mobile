@@ -58,7 +58,6 @@ internal fun DeviceCredentialSheet(
     deviceName: String,
     initialCredential: String = "",
     actionTitle: String = "连接远程桌面",
-    legacyServerMode: Boolean = false,
     onDismiss: () -> Unit,
     onConfirm: (credential: String) -> Unit,
 ) {
@@ -96,11 +95,7 @@ internal fun DeviceCredentialSheet(
                     color = colors.foreground,
                 )
                 Text(
-                    text = if (legacyServerMode) {
-                        "当前自建服务端版本偏旧，暂不支持同账号免密直连。请先输入「$deviceName」的 6 位临时验证码或无人值守密码以继续（升级服务端至 v0.1.1+ 后可免密）。"
-                    } else {
-                        "「$deviceName」非同账号免密设备，请输入 6 位临时验证码或无人值守密码以继续。"
-                    },
+                    text = "「$deviceName」非同账号免密设备，请输入 6 位临时验证码或无人值守密码以继续。",
                     style = NnDeskTheme.typography.xs,
                     color = colors.muted,
                 )

@@ -50,7 +50,6 @@ public struct DeviceCredentialPromptSheet: View {
 
     public let deviceName: String
     public let pendingAction: PendingAuthenticatedDeviceAction
-    public let legacyServerMode: Bool
     @Binding public var credentialDraft: String
     public let onCancel: () -> Void
     public let onConfirm: (String) -> Void
@@ -61,14 +60,12 @@ public struct DeviceCredentialPromptSheet: View {
     public init(
         deviceName: String,
         pendingAction: PendingAuthenticatedDeviceAction,
-        legacyServerMode: Bool = false,
         credentialDraft: Binding<String>,
         onCancel: @escaping () -> Void,
         onConfirm: @escaping (String) -> Void
     ) {
         self.deviceName = deviceName
         self.pendingAction = pendingAction
-        self.legacyServerMode = legacyServerMode
         self._credentialDraft = credentialDraft
         self.onCancel = onCancel
         self.onConfirm = onConfirm
@@ -83,11 +80,7 @@ public struct DeviceCredentialPromptSheet: View {
 
         NavigationStack {
             VStack(alignment: .leading, spacing: 14) {
-                Text(
-                    legacyServerMode
-                        ? "当前自建服务端版本偏旧，暂不支持同账号免密直连。请先输入「\(deviceName)」显示的 6 位临时验证码或无人值守密码以继续（升级服务端至 v0.1.1+ 后可免密）。"
-                        : "「\(deviceName)」不属于当前同账号免密设备，请输入被控端显示的 6 位临时验证码或无人值守安全密码以继续。"
-                )
+                Text("「\(deviceName)」不属于当前同账号免密设备，请输入被控端显示的 6 位临时验证码或无人值守安全密码以继续。")
                     .font(.system(size: 13))
                     .foregroundStyle(colors.muted)
                     .fixedSize(horizontal: false, vertical: true)

@@ -3,7 +3,6 @@
 //! @author kongweiguang
 
 use std::{
-    collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
     sync::Arc,
@@ -85,27 +84,6 @@ impl MasterKeyProvider for ForeignKeystoreMasterKeyAdapter {
     }
 }
 
-/// 账号同步主机（只读内存列表，不落本地设备库）的本地覆盖项：
-/// 改名/收藏/删除（隐藏）只能存本机，服务端与本地设备库都不写。
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SyncedDeviceOverride {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub favorite: Option<bool>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub hidden: bool,
-}
-
-/// 同步覆盖项键：优先自定义 ID（主机删配置重生成换 endpoint 后改名/收藏/隐藏仍跟随），
-/// 无自定义 ID 时退回 endpoint。
-pub fn synced_override_key(custom_alias: Option<&str>, endpoint_id: &str) -> String {
-    match custom_alias.map(str::trim).filter(|a| !a.is_empty()) {
-        Some(alias) => format!("alias:{}", alias.to_ascii_lowercase()),
-        None => format!("ep:{}", endpoint_id.trim().to_ascii_lowercase()),
-    }
-}
-
 /// 补充保存移动端专属 UI 偏好（不改动桌面共享 `settings.toml` schema，避免双端 schema 分叉）。
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct MobileExtraPrefs {
@@ -116,9 +94,6 @@ pub struct MobileExtraPrefs {
     pub custom_relay_urls: Vec<String>,
     #[serde(default)]
     pub access_key: String,
-    /// 同步主机本地覆盖名单（键见 `synced_override_key`）。
-    #[serde(default)]
-    pub synced_overrides: BTreeMap<String, SyncedDeviceOverride>,
 }
 
 impl Default for MobileExtraPrefs {
@@ -130,7 +105,6 @@ impl Default for MobileExtraPrefs {
             auto_read_clipboard_assist: false,
             custom_relay_urls: Vec::new(),
             access_key: String::new(),
-            synced_overrides: BTreeMap::new(),
         }
     }
 }
@@ -213,16 +187,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn override_key_prefers_alias_case_insensitive() {
-        assert_eq!(synced_override_key(Some(" AbC "), "ep1"), "alias:abc");
-        assert_eq!(synced_override_key(Some("  "), "EP1"), "ep:ep1");
-        assert_eq!(synced_override_key(None, "ep1"), "ep:ep1");
-    }
-
-    #[test]
-    fn prefs_without_overrides_field_still_load() {
+    fn prefs_without_optional_fields_still_load() {
         let raw = r#"{"default_interaction_mode":"mouse_pointer","default_quality_preset":"auto","default_landscape":true,"auto_read_clipboard_assist":false,"custom_relay_urls":[],"access_key":"k"}"#;
         let prefs: MobileExtraPrefs = serde_json::from_str(raw).unwrap();
-        assert!(prefs.synced_overrides.is_empty());
+        assert_eq!(prefs.access_key, "k");
     }
 }

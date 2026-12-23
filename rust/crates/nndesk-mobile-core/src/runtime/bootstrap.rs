@@ -110,9 +110,7 @@ impl MobileCoreRuntime {
             .await?;
             let acct = Arc::new(MobileAccountManager::new(
                 vault.clone(),
-                device_repo.clone(),
                 hub.local_peer_address().endpoint_id,
-                client_os.clone(),
             )?);
             // 同步预热加密 Vault 中上次已验证的账号态与同账号免密白名单（纯本地 I/O），
             // 消除冷启动首屏竞态与启动瞬间弱网/局域网场景下的免密误判。
@@ -141,17 +139,11 @@ impl MobileCoreRuntime {
         });
 
         let bg_rt = Arc::clone(&runtime);
-        let dev_name = app_settings.device_name;
         tokio_rt.spawn(async move {
             if bg_rt.account.restore_and_verify_saved_session().await {
                 bg_rt.reapply_custom_relay_if_needed().await;
-                let local_addr = bg_rt.transport_hub.local_peer_address();
-                if bg_rt
-                    .account
-                    .sync_devices_internal(&dev_name, &local_addr)
-                    .await
-                    .is_ok()
-                {}
+                // 后台同步失败记入账号摘要透出界面；空密钥时不发请求。
+                let _ = bg_rt.account.sync_devices_internal().await;
             }
         });
 
