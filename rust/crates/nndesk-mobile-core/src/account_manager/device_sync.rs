@@ -128,14 +128,8 @@ impl MobileAccountManager {
         device_id: &str,
         patch: MachinePatch,
     ) -> Result<Device, MobileError> {
-        let (stored, generation, mut device) = self.synced_machine_context(device_id)?;
-        let fingerprint =
-            device
-                .machine_fingerprint
-                .clone()
-                .ok_or_else(|| MobileError::NotFound {
-                    reason: "同步机器缺少指纹，无法回写".to_owned(),
-                })?;
+        let (stored, generation, mut device, fingerprint) =
+            self.synced_machine_context(device_id)?;
         let client = self.client_for_current_certs();
         if client.access_key().is_none() {
             return Err(MobileError::AuthFailed {
@@ -170,18 +164,12 @@ impl MobileAccountManager {
     /// 同步卡真删服务端机器（DELETE 按指纹），成功才从内存列表移除；
     /// 失败原样上抛。卡片已不在同步列表时返回 `false`，不假报。
     pub async fn delete_synced_machine(&self, device_id: &str) -> Result<bool, MobileError> {
-        let (stored, generation, device) = match self.synced_machine_context(device_id) {
-            Ok(ctx) => ctx,
-            Err(MobileError::NotFound { .. }) => return Ok(false),
-            Err(err) => return Err(err),
-        };
-        let fingerprint =
-            device
-                .machine_fingerprint
-                .clone()
-                .ok_or_else(|| MobileError::NotFound {
-                    reason: "同步机器缺少指纹，无法删除".to_owned(),
-                })?;
+        let (stored, generation, device, fingerprint) =
+            match self.synced_machine_context(device_id) {
+                Ok(ctx) => ctx,
+                Err(MobileError::NotFound { .. }) => return Ok(false),
+                Err(err) => return Err(err),
+            };
         let client = self.client_for_current_certs();
         if client.access_key().is_none() {
             return Err(MobileError::AuthFailed {
@@ -228,7 +216,7 @@ impl MobileAccountManager {
     fn synced_machine_context(
         &self,
         device_id: &str,
-    ) -> Result<(StoredMobileAccount, u64, Device), MobileError> {
+    ) -> Result<(StoredMobileAccount, u64, Device, String), MobileError> {
         let guard = self.state.lock().unwrap_or_else(|p| p.into_inner());
         let session = guard
             .session
@@ -244,7 +232,14 @@ impl MobileAccountManager {
             .ok_or_else(|| MobileError::NotFound {
                 reason: "同步机器不存在或已移除".to_owned(),
             })?;
-        Ok((session, guard.state_generation, device))
+        let fingerprint = guard
+            .synced_fingerprints
+            .get(device_id)
+            .cloned()
+            .ok_or_else(|| MobileError::NotFound {
+                reason: "同步机器缺少指纹，无法回写".to_owned(),
+            })?;
+        Ok((session, guard.state_generation, device, fingerprint))
     }
 
     fn generation_is_current(&self, generation: u64) -> bool {
@@ -283,6 +278,7 @@ impl MobileAccountManager {
             guard.peer_hints.clear();
             guard.trusted_host_endpoints.clear();
             guard.synced_devices.clear();
+            guard.synced_fingerprints.clear();
             guard.session = Some(record.clone());
             guard.state_generation = guard.state_generation.wrapping_add(1);
             record
@@ -311,6 +307,7 @@ impl MobileAccountManager {
             guard.peer_hints.clear();
             guard.trusted_host_endpoints.clear();
             guard.synced_devices.clear();
+            guard.synced_fingerprints.clear();
             guard.state_generation = guard.state_generation.wrapping_add(1);
         }
         let _persist = self.persist_lock.lock().await;
@@ -338,7 +335,6 @@ impl MobileAccountManager {
             bytes[i % 16] = bytes[i % 16].wrapping_mul(31).wrapping_add(b);
         }
         device.id = nndesk_domain::DeviceId(uuid::Uuid::from_bytes(bytes));
-        device.machine_fingerprint = Some(dto.fingerprint.trim().to_owned());
         device.favorite = dto.favorite;
         device.discovery_source = DeviceDiscoverySource::Saved;
         device.status = if dto.online {
@@ -536,6 +532,10 @@ fn apply_sync_result(
         }
     }
     state.synced_devices = synced.iter().map(|(_, _, device)| device.clone()).collect();
+    state.synced_fingerprints = synced
+        .iter()
+        .map(|(_, dto, device)| (device.id.to_string(), dto.fingerprint.trim().to_owned()))
+        .collect();
     for (ep, dto, _) in synced {
         let ep_str = ep.as_str().to_owned();
         state.trusted_host_endpoints.insert(ep_str.clone());

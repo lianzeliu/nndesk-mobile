@@ -56,8 +56,10 @@ pub(super) struct AccountMemoryState {
     pub(super) last_sync_error: Option<String>,
     pub(super) peer_hints: HashMap<String, PeerAddress>,
     pub(super) trusted_host_endpoints: HashSet<String>,
-    /// 只读同步的账号主机列表（内存态，不落本地设备库）。
+    /// 只读同步的账号机器列表（内存态，不落本地设备库）。
     pub(super) synced_devices: Vec<Device>,
+    /// 同步机器 device_id -> 服务端指纹（PATCH/DELETE 主键；不依赖领域层字段）。
+    pub(super) synced_fingerprints: HashMap<String, String>,
     /// 会话/同步态代次：登录、退出、清同步态时递增。
     /// 在途同步开始时捕获代次，写回前校验，旧账号结果不进新会话。
     pub(super) state_generation: u64,
@@ -325,6 +327,7 @@ impl MobileAccountManager {
         let mut guard = self.state.lock().unwrap_or_else(|p| p.into_inner());
         guard.state_generation = guard.state_generation.wrapping_add(1);
         guard.synced_devices.clear();
+        guard.synced_fingerprints.clear();
         guard.peer_hints.clear();
         guard.trusted_host_endpoints.clear();
         guard.last_synced_unix_secs = None;
