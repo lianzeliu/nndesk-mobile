@@ -13,7 +13,7 @@ use std::{
 };
 
 use nndesk_application::ports::{storage::SecretVault, transport::PeerAddress};
-use nndesk_domain::EndpointIdentity;
+use nndesk_domain::{Device, EndpointIdentity};
 use nndesk_infrastructure::{EncryptedSecretVault, SqliteDeviceRepository};
 use nndesk_transport::CustomRelayHint;
 use serde::{Deserialize, Serialize};
@@ -60,6 +60,8 @@ pub(super) struct AccountMemoryState {
     pub(super) legacy_server_mode: bool,
     pub(super) peer_hints: HashMap<String, PeerAddress>,
     pub(super) trusted_host_endpoints: HashSet<String>,
+    /// 只读同步的账号主机列表（内存态，不落本地设备库）。
+    pub(super) synced_devices: Vec<Device>,
 }
 
 /// 旧版健康接口仅通告单一 QAD 端口，迁移为绑定当前中继 URL 的逐中继状态；
@@ -293,6 +295,26 @@ impl MobileAccountManager {
             && !guard.legacy_server_mode
             && guard.trusted_host_endpoints.contains(endpoint_id);
         (hint, trusted)
+    }
+
+    /// 只读同步的账号主机列表（内存态）。
+    pub fn synced_devices(&self) -> Vec<Device> {
+        self.state
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .synced_devices
+            .clone()
+    }
+
+    /// 按缓存 endpoint 查同步列表里的自定义 ID（连接前重新解析用）。
+    pub fn synced_alias_for_endpoint(&self, endpoint_id: &str) -> Option<String> {
+        self.state
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .synced_devices
+            .iter()
+            .find(|d| d.endpoint_id.as_str() == endpoint_id)
+            .and_then(|d| d.custom_alias.clone())
     }
 
     /// 探测自建服务器 `/api/v1/health` 连通性与延迟，并缓存及按需持久化发现的中继证书提示。

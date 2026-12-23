@@ -4,7 +4,7 @@
 
 use chrono::Utc;
 use nndesk_application::ports::{
-    storage::{DeviceRepository, SecretVault},
+    storage::SecretVault,
     transport::PeerAddress,
 };
 use nndesk_domain::{Device, DeviceDiscoverySource, DeviceOs, DeviceStatus, EndpointIdentity};
@@ -79,27 +79,13 @@ impl MobileAccountManager {
             }
         }
 
-        for (ep, dto) in &synced_hosts {
-            self.upsert_synced_host_device(ep, dto).await?;
-        }
-
-        // 自动清理：上一轮账号同步集里、本轮云端已消失的主机（服务端按指纹删旧机、
-        // 解绑等）连本地副本一起删，不用手动删、也不残留进「其他设备」。
-        // 手动保存的其他设备从未进过同步集，不受影响。
-        let previous_synced: Vec<String> = {
-            let guard = self.state.lock().unwrap_or_else(|p| p.into_inner());
-            guard.trusted_host_endpoints.iter().cloned().collect()
-        };
-        for prev in previous_synced {
-            if synced_hosts.iter().any(|(ep, _)| ep.as_str() == prev) {
-                continue;
-            }
-            if let Ok(ep) = EndpointIdentity::parse(&prev)
-                && let Some(stale) = self.device_repo.find_by_endpoint(&ep).await?
-            {
-                let _ = self.device_repo.delete_device(stale.id).await;
-            }
-        }
+        // 只读同步：账号主机列表只进内存，不写本地设备库。手机不被控、
+        // 不注册主机，落库只会和旧记录撞 custom_alias 唯一约束。
+        // 本地库只保留手动保存的「其他设备」。
+        let memory_devices: Vec<Device> = synced_hosts
+            .iter()
+            .filter_map(|(ep, dto)| Self::memory_device(ep, dto))
+            .collect();
 
         let legacy_mode = outcome == ControllerRegisterOutcome::LegacyServerFallback;
 
@@ -112,6 +98,8 @@ impl MobileAccountManager {
             guard.last_synced_unix_secs = Some(now_secs);
             guard.peer_hints.clear();
             guard.trusted_host_endpoints.clear();
+            guard.synced_devices.clear();
+            guard.synced_devices = memory_devices;
             let mut persisted_trusted = Vec::new();
             for (ep, dto) in synced_hosts {
                 let ep_str = ep.as_str().to_owned();
@@ -179,6 +167,7 @@ impl MobileAccountManager {
             guard.last_synced_unix_secs = None;
             guard.peer_hints.clear();
             guard.trusted_host_endpoints.clear();
+            guard.synced_devices.clear();
             guard.session = Some(record.clone());
             record
         };
@@ -205,6 +194,7 @@ impl MobileAccountManager {
             guard.legacy_server_mode = false;
             guard.peer_hints.clear();
             guard.trusted_host_endpoints.clear();
+            guard.synced_devices.clear();
         }
         self.vault.delete_secret(MOBILE_ACCOUNT_VAULT_KEY).await?;
         Ok(())
@@ -229,11 +219,8 @@ impl MobileAccountManager {
         )
     }
 
-    async fn upsert_synced_host_device(
-        &self,
-        ep: &EndpointIdentity,
-        dto: &ServerDeviceDto,
-    ) -> Result<(), MobileError> {
+    /// 服务端 DTO 转内存设备视图（确定性 ID，同一 endpoint 每次同步一致）。
+    fn memory_device(ep: &EndpointIdentity, dto: &ServerDeviceDto) -> Option<Device> {
         let now = Utc::now();
         let os = match dto.os.trim().to_ascii_lowercase().as_str() {
             "windows" => DeviceOs::Windows,
@@ -241,15 +228,19 @@ impl MobileAccountManager {
             "linux" => DeviceOs::Linux,
             _ => DeviceOs::Unknown,
         };
-        let mut device = match self.device_repo.find_by_endpoint(ep).await? {
-            Some(existing) => existing,
-            None => Device::new(dto.name.clone(), ep.clone(), os, now)?,
+        let name = if dto.name.trim().is_empty() {
+            "未命名设备".to_owned()
+        } else {
+            dto.name.clone()
         };
-        if !dto.name.trim().is_empty() {
-            let _ = device.rename(dto.name.clone(), now);
+        let mut device = Device::new(name, ep.clone(), os, now).ok()?;
+        // 确定性 ID：endpoint 哈希前 16 字节，避免每次同步 UI 选中态丢失。
+        let mut bytes = [0u8; 16];
+        for (i, b) in ep.as_str().bytes().enumerate() {
+            bytes[i % 16] = bytes[i % 16].wrapping_mul(31).wrapping_add(b);
         }
-        device.os = os;
-        device.favorite = dto.favorite || device.favorite;
+        device.id = nndesk_domain::DeviceId(uuid::Uuid::from_bytes(bytes));
+        device.favorite = dto.favorite;
         device.discovery_source = DeviceDiscoverySource::Saved;
         device.status = if dto.online {
             DeviceStatus::Online
@@ -260,35 +251,13 @@ impl MobileAccountManager {
         if dto.online {
             device.last_seen_at = Some(now);
         }
-        // 同步服务端自定义 ID 到本地记录，设备卡片据此在电脑名下显示 ID。
-        // 本函数只处理账号同步集内的设备，alias 以服务端为准：服务端为空
-        // （ID 已被清除）时本地旧 ID 一并清掉，避免仍显示旧 ID。
         device.custom_alias = dto
             .alias
             .as_deref()
             .map(str::trim)
             .filter(|alias| !alias.is_empty())
             .map(str::to_owned);
-        // 本地 custom_alias 有唯一索引：同一 ID 若还挂在别的本地记录上
-        // （如「其他设备」旧条目），先清掉旧持有者，否则保存撞唯一约束、
-        // 整次同步失败。服务端已确认该 ID 归本设备，旧记录显示应让位。
-        if let Some(alias) = device.custom_alias.clone() {
-            for mut other in self.device_repo.list_devices().await? {
-                if other.endpoint_id != device.endpoint_id
-                    && other
-                        .custom_alias
-                        .as_deref()
-                        .is_some_and(|held| held.eq_ignore_ascii_case(&alias))
-                {
-                    other.custom_alias = None;
-                    self.device_repo.save_device_details(&other).await?;
-                }
-            }
-        }
-        self.device_repo
-            .save_cloud_synced_device_details(&device)
-            .await?;
-        Ok(())
+        Some(device)
     }
 
     /// 直接覆盖可选端口，使旧服务器或撤销的 STUN 通告能清空旧值。

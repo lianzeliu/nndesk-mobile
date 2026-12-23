@@ -102,10 +102,27 @@ impl MobileCoreRuntime {
     ) -> Result<Vec<MobileDeviceItem>, MobileError> {
         let local_ep = self.transport_hub.local_peer_address().endpoint_id;
         let saved = self.device_repo.list_devices().await?;
-        let mut list: Vec<Device> = saved
-            .into_iter()
-            .filter(|dev| dev.endpoint_id != local_ep)
+        // 只读同步：账号主机来自内存同步列表；本地库只剩手动保存的其他设备。
+        // 本地旧记录若与同步主机同别名不同 endpoint（删配置重生成前的旧机），
+        // 隐藏旧记录，列表只剩新机。
+        let synced = self.account.synced_devices();
+        let synced_aliases: Vec<String> = synced
+            .iter()
+            .filter_map(|d| d.custom_alias.as_ref().map(|a| a.to_ascii_lowercase()))
             .collect();
+        let synced_eps: Vec<String> = synced
+            .iter()
+            .map(|d| d.endpoint_id.as_str().to_owned())
+            .collect();
+        let mut list: Vec<Device> = synced;
+        list.extend(saved.into_iter().filter(|dev| {
+            dev.endpoint_id != local_ep
+                && !synced_eps.contains(&dev.endpoint_id.as_str().to_owned())
+                && !dev
+                    .custom_alias
+                    .as_ref()
+                    .is_some_and(|a| synced_aliases.contains(&a.to_ascii_lowercase()))
+        }));
         list.sort_by(|a, b| {
             b.favorite
                 .cmp(&a.favorite)

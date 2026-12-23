@@ -104,7 +104,46 @@ impl MobileCoreRuntime {
         // 不能直接当 endpoint_id 校验（短 ID 会被 8–128 长度规则拦下）。
         // 真实 endpoint_id 远长于 20 位，不会误判。
         let trimmed = ticket_or_endpoint.trim();
-        let mut addr = if !trimmed.starts_with("nnd1:")
+        // 设备列表点选传的是缓存 endpoint：主机删配置重生成后 endpoint 已变，
+        // 死磕缓存永远连不上。本地记录带自定义 ID 时先按 ID 重新解析拿新 endpoint，
+        // 解析失败才回退缓存 endpoint（离线/旧服务端不阻断原有路径）。
+        let cached_alias = if !trimmed.starts_with("nnd1:")
+            && normalize_custom_alias(trimmed).is_none()
+        {
+            match self.account.synced_alias_for_endpoint(trimmed) {
+                Some(alias) => normalize_custom_alias(&alias),
+                None => self
+                    .device_repo
+                    .list_devices()
+                    .await
+                    .ok()
+                    .and_then(|devs| {
+                        devs.into_iter()
+                            .find(|d| d.endpoint_id.as_str() == trimmed)
+                            .and_then(|d| d.custom_alias)
+                    })
+                    .and_then(|a| normalize_custom_alias(&a)),
+            }
+        } else {
+            None
+        };
+        let mut addr = if let Some(alias) = cached_alias {
+            let fallback = self
+                .extra_prefs
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .custom_relay_urls
+                .first()
+                .cloned();
+            match self
+                .account
+                .resolve_alias_peer(&alias, fallback.as_deref())
+                .await
+            {
+                Ok(resolved) => resolved,
+                Err(_) => parse_share_ticket(trimmed)?.address,
+            }
+        } else if !trimmed.starts_with("nnd1:")
             && let Some(alias) = normalize_custom_alias(trimmed)
         {
             let fallback = self
