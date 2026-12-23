@@ -146,6 +146,8 @@ impl MobileCoreRuntime {
         } else if !trimmed.starts_with("nnd1:")
             && let Some(alias) = normalize_custom_alias(trimmed)
         {
+            // 手动输自定义 ID 连接 = 重新添加：恢复被本地隐藏的同步主机显示。
+            self.unhide_synced_alias(&alias);
             let fallback = self
                 .extra_prefs
                 .lock()

@@ -17,6 +17,8 @@ public struct DeviceCredentialKey: Hashable, Sendable {
 /// 只驻留当前主控台内存。nil 表示需要人工输入，空字符串表示使用会话或同账号授权。
 public struct DeviceAuthorization: Sendable {
     private var credentials: [DeviceCredentialKey: String] = [:]
+    /// 每条凭据对应的自定义 ID（别名接管迁移用，不参与索引）。
+    private var aliases: [DeviceCredentialKey: String] = [:]
 
     /// 空缓存不会将未信任主机视为已授权。
     public init() {}
@@ -33,6 +35,34 @@ public struct DeviceAuthorization: Sendable {
         let key = DeviceCredentialKey(device)
         guard !key.endpoint.isEmpty && !key.deviceId.isEmpty else { return }
         credentials[key] = cleaned.isEmpty ? nil : cleaned
+        let alias = device.customAlias?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        aliases[key] = (cleaned.isEmpty || alias?.isEmpty != false) ? nil : alias
+    }
+
+    /// 列表变化时回收消失设备的凭据；同自定义 ID 的新主机接管（删配置重生成）时密码迁移到新卡。
+    public mutating func reconcile(previous: [DeviceItem], current: [DeviceItem]) {
+        let currentKeys = Set(current.map(DeviceCredentialKey.init))
+        var byAlias: [String: DeviceItem] = [:]
+        for device in current {
+            if let alias = device.customAlias?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+               !alias.isEmpty {
+                byAlias[alias] = device
+            }
+        }
+        for old in previous where !currentKeys.contains(DeviceCredentialKey(old)) {
+            let oldKey = DeviceCredentialKey(old)
+            if let value = credentials[oldKey],
+               let alias = aliases[oldKey] ?? old.customAlias?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+               let target = byAlias[alias] {
+                let targetKey = DeviceCredentialKey(target)
+                if credentials[targetKey] == nil {
+                    credentials[targetKey] = value
+                    aliases[targetKey] = alias
+                }
+            }
+            credentials[oldKey] = nil
+            aliases[oldKey] = nil
+        }
     }
 
     /// 只撤销该次请求提交的值，避免迟到的认证失败删除已更换的凭据。
@@ -41,6 +71,7 @@ public struct DeviceAuthorization: Sendable {
         guard credentials[key] == submitted.trimmingCharacters(in: .whitespacesAndNewlines),
               Self.isAuthenticationFailure(error) else { return }
         credentials[key] = nil
+        aliases[key] = nil
     }
 
     /// UniFFI 握手抛出结构化错误，异步快照和旧服务仅返回拒绝原因文本。

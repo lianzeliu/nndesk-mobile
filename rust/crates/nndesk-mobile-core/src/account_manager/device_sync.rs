@@ -3,13 +3,12 @@
 //! @author kongweiguang
 
 use chrono::Utc;
-use nndesk_application::ports::{
-    storage::SecretVault,
-    transport::PeerAddress,
-};
+use nndesk_application::ports::{storage::SecretVault, transport::PeerAddress};
 use nndesk_domain::{Device, DeviceDiscoverySource, DeviceOs, DeviceStatus, EndpointIdentity};
 
-use super::{MOBILE_ACCOUNT_VAULT_KEY, MobileAccountManager, StoredMobileAccount};
+use super::{
+    AccountMemoryState, MOBILE_ACCOUNT_VAULT_KEY, MobileAccountManager, StoredMobileAccount,
+};
 use crate::{
     error::MobileError,
     server_client::{
@@ -21,19 +20,22 @@ use crate::{
 
 impl MobileAccountManager {
     /// 手动刷新本机主控绑定与账号名下电脑列表。
+    /// 单飞串行 + 代次校验：同步途中换账号/退出/清密钥，旧结果整批丢弃，不进新会话。
     pub async fn sync_devices_internal(
         &self,
         device_name: &str,
         local_addr: &PeerAddress,
     ) -> Result<(), MobileError> {
-        let stored = {
+        let _singleflight = self.sync_lock.lock().await;
+        let (stored, generation) = {
             let guard = self.state.lock().unwrap_or_else(|p| p.into_inner());
-            guard
+            let session = guard
                 .session
                 .clone()
                 .ok_or_else(|| MobileError::AuthFailed {
                     reason: "尚未登录自建服务器账号".to_owned(),
-                })?
+                })?;
+            (session, guard.state_generation)
         };
         let client = self.client_for_current_certs();
         if client.access_key().is_none() {
@@ -64,6 +66,9 @@ impl MobileAccountManager {
                 },
             )
             .await?;
+        if !self.generation_is_current(generation) {
+            return Ok(());
+        }
 
         let env = client
             .list_host_devices(&stored.server_url, &stored.token)
@@ -86,47 +91,23 @@ impl MobileAccountManager {
             .iter()
             .filter_map(|(ep, dto)| Self::memory_device(ep, dto))
             .collect();
-
         let legacy_mode = outcome == ControllerRegisterOutcome::LegacyServerFallback;
-
         let now_secs = Utc::now().timestamp();
-        let synced_count = synced_hosts.len();
+
+        // 代次校验与写回、落盘同临界区：与登录/退出落盘串行，旧凭据不复活。
+        let _persist = self.persist_lock.lock().await;
         let updated_to_persist = {
             let mut guard = self.state.lock().unwrap_or_else(|p| p.into_inner());
-            guard.legacy_server_mode = legacy_mode;
-            guard.synced_host_count = synced_count;
-            guard.last_synced_unix_secs = Some(now_secs);
-            guard.peer_hints.clear();
-            guard.trusted_host_endpoints.clear();
-            guard.synced_devices.clear();
-            guard.synced_devices = memory_devices;
-            let mut persisted_trusted = Vec::new();
-            for (ep, dto) in synced_hosts {
-                let ep_str = ep.as_str().to_owned();
-                if !legacy_mode {
-                    guard.trusted_host_endpoints.insert(ep_str.clone());
-                    persisted_trusted.push(ep_str.clone());
-                }
-                guard.peer_hints.insert(
-                    ep_str,
-                    PeerAddress {
-                        endpoint_id: ep,
-                        direct_addrs: dto.direct_addrs,
-                        relay_url: dto.relay_url.or_else(|| stored.relay_url.clone()),
-                    },
-                );
-            }
-            if let Some(sess) = guard.session.as_mut() {
-                sess.legacy_server_mode = legacy_mode;
-                sess.synced_host_count = synced_count;
-                sess.last_synced_unix_secs = Some(now_secs);
-                sess.trusted_host_endpoints = persisted_trusted;
-                Some(sess.clone())
-            } else {
-                None
-            }
+            apply_sync_result(
+                &mut guard,
+                generation,
+                legacy_mode,
+                synced_hosts,
+                memory_devices,
+                stored.relay_url.as_deref(),
+                now_secs,
+            )
         };
-
         if let Some(updated) = updated_to_persist
             && let Ok(encoded) = serde_json::to_vec(&updated)
             && let Err(_) = self
@@ -135,6 +116,14 @@ impl MobileAccountManager {
                 .await
         {}
         Ok(())
+    }
+
+    fn generation_is_current(&self, generation: u64) -> bool {
+        self.state
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .state_generation
+            == generation
     }
 
     /// 将本次发现的中继端口随账号写入 Vault，供离线启动时使用。
@@ -169,10 +158,12 @@ impl MobileAccountManager {
             guard.trusted_host_endpoints.clear();
             guard.synced_devices.clear();
             guard.session = Some(record.clone());
+            guard.state_generation = guard.state_generation.wrapping_add(1);
             record
         };
         let encoded = serde_json::to_vec(&stored)
             .map_err(|err| MobileError::storage(format!("序列化账号凭据失败：{err}")))?;
+        let _persist = self.persist_lock.lock().await;
         self.vault
             .store_secret(MOBILE_ACCOUNT_VAULT_KEY, &encoded)
             .await?;
@@ -195,7 +186,9 @@ impl MobileAccountManager {
             guard.peer_hints.clear();
             guard.trusted_host_endpoints.clear();
             guard.synced_devices.clear();
+            guard.state_generation = guard.state_generation.wrapping_add(1);
         }
+        let _persist = self.persist_lock.lock().await;
         self.vault.delete_secret(MOBILE_ACCOUNT_VAULT_KEY).await?;
         Ok(())
     }
@@ -275,8 +268,17 @@ impl MobileAccountManager {
         health: &ServerHealthDto,
         expected_server_url: Option<&str>,
     ) {
+        let generation = self
+            .state
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .state_generation;
+        let _persist = self.persist_lock.lock().await;
         let updated_to_persist = {
             let mut guard = self.state.lock().unwrap_or_else(|p| p.into_inner());
+            if guard.state_generation != generation {
+                return;
+            }
             guard.discovered_relay_url = health.relay_url.clone();
             guard.discovered_quic_port = health.relay_quic_port;
             guard.discovered_stun_ports = health.relay_stun_ports;
@@ -332,6 +334,12 @@ impl MobileAccountManager {
         alias: &str,
         fallback_server_url: Option<&str>,
     ) -> Result<PeerAddress, MobileError> {
+        if self.api.access_key().is_none() {
+            // 与同步统一门控：未填访问密钥不发 resolve，避免空密钥被服务端拒刷屏。
+            return Err(MobileError::AuthFailed {
+                reason: "未配置访问密钥，已跳过自定义 ID 解析（填好密钥后重试）".to_owned(),
+            });
+        }
         let server_url = {
             let guard = self.state.lock().unwrap_or_else(|p| p.into_inner());
             guard
@@ -356,5 +364,104 @@ impl MobileAccountManager {
             direct_addrs: dto.direct_addrs,
             relay_url: dto.relay_url,
         })
+    }
+}
+
+/// 代次匹配才把同步结果写回内存态并返回待落盘会话；代次已变（换账号/退出/清密钥）
+/// 整批丢弃返回 `None`，旧账号主机不进新会话、旧凭据不落盘。
+fn apply_sync_result(
+    state: &mut AccountMemoryState,
+    generation: u64,
+    legacy_mode: bool,
+    synced_hosts: Vec<(EndpointIdentity, ServerDeviceDto)>,
+    memory_devices: Vec<Device>,
+    fallback_relay_url: Option<&str>,
+    now_secs: i64,
+) -> Option<StoredMobileAccount> {
+    if state.state_generation != generation || state.session.is_none() {
+        return None;
+    }
+    let synced_count = synced_hosts.len();
+    state.legacy_server_mode = legacy_mode;
+    state.synced_host_count = synced_count;
+    state.last_synced_unix_secs = Some(now_secs);
+    state.peer_hints.clear();
+    state.trusted_host_endpoints.clear();
+    state.synced_devices = memory_devices;
+    let mut persisted_trusted = Vec::new();
+    for (ep, dto) in synced_hosts {
+        let ep_str = ep.as_str().to_owned();
+        if !legacy_mode {
+            state.trusted_host_endpoints.insert(ep_str.clone());
+            persisted_trusted.push(ep_str.clone());
+        }
+        state.peer_hints.insert(
+            ep_str,
+            PeerAddress {
+                endpoint_id: ep,
+                direct_addrs: dto.direct_addrs,
+                relay_url: dto
+                    .relay_url
+                    .or_else(|| fallback_relay_url.map(str::to_owned)),
+            },
+        );
+    }
+    let sess = state.session.as_mut()?;
+    sess.legacy_server_mode = legacy_mode;
+    sess.synced_host_count = synced_count;
+    sess.last_synced_unix_secs = Some(now_secs);
+    sess.trusted_host_endpoints = persisted_trusted;
+    Some(sess.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn state_with_session(generation: u64) -> AccountMemoryState {
+        AccountMemoryState {
+            session: Some(StoredMobileAccount {
+                server_url: "http://example.invalid:21116".to_owned(),
+                username: "new-account".to_owned(),
+                token: "token".to_owned(),
+                relay_url: None,
+                relay_quic_port: None,
+                relay_stun_ports: None,
+                relay_quic_cert_pem: None,
+                legacy_server_mode: false,
+                synced_host_count: 0,
+                last_synced_unix_secs: None,
+                trusted_host_endpoints: Vec::new(),
+            }),
+            state_generation: generation,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn stale_generation_sync_result_is_discarded() {
+        // 旧账号同步在途时已换新账号（代次递增）：结果不写回、不落盘。
+        let mut state = state_with_session(2);
+        let applied = apply_sync_result(&mut state, 1, false, Vec::new(), Vec::new(), None, 42);
+        assert!(applied.is_none());
+        assert_eq!(state.synced_host_count, 0);
+        assert_eq!(state.last_synced_unix_secs, None);
+    }
+
+    #[test]
+    fn current_generation_sync_result_applies() {
+        let mut state = state_with_session(3);
+        let applied = apply_sync_result(&mut state, 3, false, Vec::new(), Vec::new(), None, 42);
+        assert!(applied.is_some());
+        assert_eq!(state.last_synced_unix_secs, Some(42));
+    }
+
+    #[test]
+    fn logged_out_state_discards_sync_result() {
+        let mut state = state_with_session(1);
+        state.session = None;
+        assert!(
+            apply_sync_result(&mut state, 1, false, Vec::new(), Vec::new(), None, 42).is_none()
+        );
     }
 }

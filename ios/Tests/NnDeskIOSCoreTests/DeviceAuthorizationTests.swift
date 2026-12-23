@@ -61,8 +61,23 @@ final class DeviceAuthorizationTests: XCTestCase {
         XCTAssertNil(store.deviceAuthorization.credential(for: previous, activeSession: false))
     }
 
+    /// 别名接管：旧卡消失、同自定义 ID 新卡出现时密码迁移；无接替者回收。
+    @MainActor
+    func testCredentialMigratesToSameAliasReplacement() {
+        let store = ConsoleStore(backend: nil)
+        let previous = device("desk", "abc", alias: "666")
+        store.devices = [previous]
+        store.deviceAuthorization.remember("secret", for: previous)
+        let replacement = device("new-desk", "def", alias: "666")
+        store.devices = [replacement]
+        XCTAssertEqual(store.deviceAuthorization.credential(for: replacement, activeSession: false), "secret")
+        XCTAssertNil(store.deviceAuthorization.credential(for: previous, activeSession: false))
+        store.devices = [device("x", "y", alias: "777")]
+        XCTAssertNil(store.deviceAuthorization.credential(for: replacement, activeSession: false))
+    }
+
     /// 固定非身份字段，让测试只比较设备记录与端点。
-    private func device(_ id: String, _ endpoint: String) -> DeviceItem {
-        DeviceItem(deviceId: id, name: "Desk", endpointId: endpoint, shortEndpointId: endpoint)
+    private func device(_ id: String, _ endpoint: String, alias: String? = nil) -> DeviceItem {
+        DeviceItem(deviceId: id, name: "Desk", customAlias: alias, endpointId: endpoint, shortEndpointId: endpoint)
     }
 }

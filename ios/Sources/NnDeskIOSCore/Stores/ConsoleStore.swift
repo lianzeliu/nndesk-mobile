@@ -10,10 +10,7 @@ public final class ConsoleStore {
     public var selectedTab: ConsoleTab = .devices
     public internal(set) var devices: [DeviceItem] = [] {
         didSet {
-            let identities = Set(devices.map(DeviceCredentialKey.init))
-            for previous in oldValue where !identities.contains(DeviceCredentialKey(previous)) {
-                deviceAuthorization.remember("", for: previous)
-            }
+            deviceAuthorization.reconcile(previous: oldValue, current: devices)
         }
     }
     public internal(set) var isRefreshing: Bool = false
@@ -170,6 +167,9 @@ public final class ConsoleStore {
             if removed {
                 devices.removeAll { $0.deviceId == deviceId }
                 onToast?("已从设备列表移除", .info)
+            } else {
+                // 删除未生效不得假报成功。
+                onToast?("设备不存在或已移除", .error)
             }
             return removed
         } catch {

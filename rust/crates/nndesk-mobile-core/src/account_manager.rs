@@ -62,6 +62,9 @@ pub(super) struct AccountMemoryState {
     pub(super) trusted_host_endpoints: HashSet<String>,
     /// 只读同步的账号主机列表（内存态，不落本地设备库）。
     pub(super) synced_devices: Vec<Device>,
+    /// 会话/同步态代次：登录、退出、清同步态时递增。
+    /// 在途同步开始时捕获代次，写回前校验，旧账号结果不进新会话。
+    pub(super) state_generation: u64,
 }
 
 /// 旧版健康接口仅通告单一 QAD 端口，迁移为绑定当前中继 URL 的逐中继状态；
@@ -88,6 +91,10 @@ pub struct MobileAccountManager {
     pub(super) local_endpoint: EndpointIdentity,
     pub(super) client_os: String,
     pub(super) state: Mutex<AccountMemoryState>,
+    /// 同步单飞锁：并发同步串行执行，避免后发先至互相覆盖。
+    pub(super) sync_lock: tokio::sync::Mutex<()>,
+    /// Vault 落盘锁：串行化「代次校验+写回」与登录/退出落盘，防旧会话凭据复活。
+    pub(super) persist_lock: tokio::sync::Mutex<()>,
 }
 
 impl MobileAccountManager {
@@ -105,6 +112,8 @@ impl MobileAccountManager {
             local_endpoint,
             client_os,
             state: Mutex::new(AccountMemoryState::default()),
+            sync_lock: tokio::sync::Mutex::new(()),
+            persist_lock: tokio::sync::Mutex::new(()),
         })
     }
 
@@ -160,6 +169,7 @@ impl MobileAccountManager {
             }
         }
         guard.session = Some(stored);
+        guard.state_generation = guard.state_generation.wrapping_add(1);
         true
     }
 
@@ -304,6 +314,30 @@ impl MobileAccountManager {
             .unwrap_or_else(|p| p.into_inner())
             .synced_devices
             .clone()
+    }
+
+    /// 按确定性 device_id 查同步列表主机（改名/收藏/删除走本地覆盖名单时判定归属）。
+    pub fn synced_device_by_id(&self, device_id: &str) -> Option<Device> {
+        self.state
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .synced_devices
+            .iter()
+            .find(|d| d.id.to_string() == device_id)
+            .cloned()
+    }
+
+    /// 清空同步态但保留登录会话（访问密钥变更/清空时用）：
+    /// 递增代次使在途旧同步结果作废，旧主机/信任/提示不残留。
+    pub fn clear_synced_state(&self) {
+        let mut guard = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        guard.state_generation = guard.state_generation.wrapping_add(1);
+        guard.synced_devices.clear();
+        guard.peer_hints.clear();
+        guard.trusted_host_endpoints.clear();
+        guard.synced_host_count = 0;
+        guard.last_synced_unix_secs = None;
+        guard.legacy_server_mode = false;
     }
 
     /// 按缓存 endpoint 查同步列表里的自定义 ID（连接前重新解析用）。

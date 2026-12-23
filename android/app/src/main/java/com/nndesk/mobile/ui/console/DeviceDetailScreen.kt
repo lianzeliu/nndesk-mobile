@@ -224,7 +224,7 @@ internal fun DeviceDetailScreen(
     if (showDeleteConfirm && !activeSessionForThisPeer) {
         ConfirmActionDialog(
             title = "删除设备",
-            message = "确定将「${device.name}」从设备列表中移除吗？移除后仍可通过账号同步或协助口令重新添加。",
+            message = "确定将「${device.name}」从设备列表中移除吗？账号同步的电脑只在本机隐藏，手动输入其自定义 ID 连接可恢复显示。",
             confirmLabel = "删除",
             onConfirm = {
                 showDeleteConfirm = false

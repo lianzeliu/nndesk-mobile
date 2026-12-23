@@ -146,9 +146,14 @@ class RustMobileCoreBackend(
         }
         scope.launch {
             runCatching { runtime.deleteDevice(deviceId) }
-                .onSuccess {
-                    reloadSnapshotFromCore(autoSelectFirstOnline = true)
-                    emitBanner("已移除设备", isError = false)
+                .onSuccess { deleted ->
+                    // 删除未生效（设备不存在）不得假报成功。
+                    if (deleted) {
+                        reloadSnapshotFromCore(autoSelectFirstOnline = true)
+                        emitBanner("已移除设备", isError = false)
+                    } else {
+                        emitBanner("设备不存在或已移除", isError = true)
+                    }
                 }
                 .onFailure { emitBanner(readableError(it), isError = true) }
         }
