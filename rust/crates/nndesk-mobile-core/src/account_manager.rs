@@ -56,8 +56,12 @@ pub(super) struct AccountMemoryState {
     pub(super) last_sync_error: Option<String>,
     pub(super) peer_hints: HashMap<String, PeerAddress>,
     pub(super) trusted_host_endpoints: HashSet<String>,
-    /// 只读同步的账号机器列表（内存态，不落本地设备库）。
+    /// 只读同步的账号机器列表（内存态，不落本地设备库）：仅 `logged_in=true` 的机器，
+    /// 进「我的设备」并同账号免密。
     pub(super) synced_devices: Vec<Device>,
+    /// 已退出账号但设了自定义 ID 的机器（内存态）：进「其他设备」，
+    /// 连接走 ID resolve + 密码，不免密、不进信任集合；重新登录后自动回我的设备。
+    pub(super) logged_out_devices: Vec<Device>,
     /// 同步机器 device_id -> 服务端指纹（PATCH/DELETE 主键；不依赖领域层字段）。
     pub(super) synced_fingerprints: HashMap<String, String>,
     /// 会话/同步态代次：登录、退出、清同步态时递增。
@@ -310,6 +314,26 @@ impl MobileAccountManager {
             .clone()
     }
 
+    /// 已退出账号但有自定义 ID 的机器（内存态，进「其他设备」，不免密）。
+    pub fn logged_out_devices(&self) -> Vec<Device> {
+        self.state
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .logged_out_devices
+            .clone()
+    }
+
+    /// 已退出机器按 endpoint 查其自定义 ID：连接时走其他设备的 ID resolve 路径拿新 endpoint。
+    pub fn logged_out_alias_for_endpoint(&self, endpoint_id: &str) -> Option<String> {
+        self.state
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .logged_out_devices
+            .iter()
+            .find(|d| d.endpoint_id.as_str() == endpoint_id)
+            .and_then(|d| d.custom_alias.clone())
+    }
+
     /// 按确定性 device_id 查同步列表主机（改名/收藏/删除走本地覆盖名单时判定归属）。
     pub fn synced_device_by_id(&self, device_id: &str) -> Option<Device> {
         self.state
@@ -327,6 +351,7 @@ impl MobileAccountManager {
         let mut guard = self.state.lock().unwrap_or_else(|p| p.into_inner());
         guard.state_generation = guard.state_generation.wrapping_add(1);
         guard.synced_devices.clear();
+        guard.logged_out_devices.clear();
         guard.synced_fingerprints.clear();
         guard.peer_hints.clear();
         guard.trusted_host_endpoints.clear();

@@ -104,24 +104,28 @@ impl MobileCoreRuntime {
         // 不能直接当 endpoint_id 校验（短 ID 会被 8–128 长度规则拦下）。
         // 真实 endpoint_id 远长于 20 位，不会误判。
         let trimmed = ticket_or_endpoint.trim();
-        // 账号同步机器点选：直接用同步下发的 endpoint + direct_addrs 直连优先，
+        // 已登录同步机器点选：直接用同步下发的 endpoint + direct_addrs 直连优先，
         // 不再按 alias 重新解析（指纹主键下 endpoint 以同步列表为准）。
-        // 其他设备本地记录带自定义 ID 时才按 ID 重新解析拿新 endpoint，
-        // 解析失败回退缓存 endpoint。
+        // 其他设备（本地记录或已退出账号的内存条目）带自定义 ID 时按 ID 重新解析
+        // 拿新 endpoint，解析失败回退缓存 endpoint；密码鉴权由上层按非免密处理。
         let cached_alias = if !trimmed.starts_with("nnd1:")
             && normalize_custom_alias(trimmed).is_none()
             && !self.account.is_synced_endpoint(trimmed)
         {
-            self.device_repo
-                .list_devices()
-                .await
-                .ok()
-                .and_then(|devs| {
-                    devs.into_iter()
-                        .find(|d| d.endpoint_id.as_str() == trimmed)
-                        .and_then(|d| d.custom_alias)
-                })
-                .and_then(|a| normalize_custom_alias(&a))
+            match self.account.logged_out_alias_for_endpoint(trimmed) {
+                Some(alias) => normalize_custom_alias(&alias),
+                None => self
+                    .device_repo
+                    .list_devices()
+                    .await
+                    .ok()
+                    .and_then(|devs| {
+                        devs.into_iter()
+                            .find(|d| d.endpoint_id.as_str() == trimmed)
+                            .and_then(|d| d.custom_alias)
+                    })
+                    .and_then(|a| normalize_custom_alias(&a)),
+            }
         } else {
             None
         };

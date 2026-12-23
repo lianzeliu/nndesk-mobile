@@ -143,6 +143,24 @@ where
     })
 }
 
+/// `logged_in` 专用：字段缺失（旧服务端）/null/类型漂移一律按已登录，
+/// 只有显式 false/0/"false" 才算已退出，避免旧服务端机器被误挪到其他设备。
+fn de_logged_in<'de, D>(deserializer: D) -> Result<bool, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Ok(match serde_json::Value::deserialize(deserializer)? {
+        serde_json::Value::Bool(b) => b,
+        serde_json::Value::Number(n) => n.as_f64().is_none_or(|v| v != 0.0),
+        serde_json::Value::String(s) => !matches!(s.trim(), "false" | "0" | "no"),
+        _ => true,
+    })
+}
+
+fn default_true() -> bool {
+    true
+}
+
 fn de_lossy_string_vec<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
 where
     D: Deserializer<'de>,
@@ -205,6 +223,10 @@ pub struct ServerMachineDto {
     pub last_seen_at: Option<String>,
     #[serde(default, deserialize_with = "de_lossy_bool")]
     pub online: bool,
+    /// 该机当前是否登录账号：false=已退出（有 alias 时挪到其他设备、无 alias 不显示）。
+    /// 旧服务端不带此字段，默认 true 兼容。
+    #[serde(default = "default_true", deserialize_with = "de_logged_in")]
+    pub logged_in: bool,
 }
 
 /// `GET /api/v1/machines` 响应信封；`skipped` 为单台 DTO 异常被跳过的台数。
@@ -724,6 +746,20 @@ mod tests {
         assert!(env.machines[1].favorite);
         assert!(!env.machines[1].online);
         assert_eq!(env.trusted_endpoint_ids, vec!["ep1", "7"]);
+    }
+
+    #[test]
+    fn machines_logged_in_defaults_true_for_old_server() {
+        // 旧服务端不带 logged_in / 带 null 都按已登录；只有显式 false 才算退出。
+        let raw = br#"{"machines":[
+            {"fingerprint":"fp1","endpoint_id":"ep1","name":"a"},
+            {"fingerprint":"fp2","endpoint_id":"ep2","name":"b","logged_in":null},
+            {"fingerprint":"fp3","endpoint_id":"ep3","name":"c","logged_in":false},
+            {"fingerprint":"fp4","endpoint_id":"ep4","name":"d","logged_in":"false"}
+        ],"trusted_endpoint_ids":[]}"#;
+        let env = ServerMachinesEnvelope::parse(raw).unwrap();
+        let flags: Vec<bool> = env.machines.iter().map(|m| m.logged_in).collect();
+        assert_eq!(flags, vec![true, true, false, false]);
     }
 
     #[test]

@@ -92,23 +92,25 @@ impl MobileCoreRuntime {
         });
     }
 
-    /// 聚合账号同步机器（只读内存列表，全部显示）与本地「其他设备」。
-    /// 本地隐藏只用于其他设备：本地行与同步机器同 endpoint 时隐藏本地行
-    /// （同一台机不双卡）；不跟 alias 走——同 alias 不同 endpoint 的本地行
-    /// 仍作为其他设备显示，由用户自行删除，不自动迁移/删除。
+    /// 聚合账号同步机器（只读内存列表）与本地「其他设备」：
+    /// 已登录机器进我的设备（免密标记），已退出但有自定义 ID 的内存条目进其他设备
+    /// （无免密标记，连接走 ID resolve + 密码）。
+    /// 本地隐藏只用于其他设备：本地行与同步/已退出内存条目同 endpoint 时隐藏本地行
+    /// （同一台机不双卡，内存条目带最新在线状态）；不跟 alias 走——同 alias 不同
+    /// endpoint 的本地行仍作为其他设备显示，由用户自行删除，不自动迁移/删除。
     pub(crate) async fn collect_merged_devices(
         &self,
     ) -> Result<Vec<MobileDeviceItem>, MobileError> {
         let local_ep = self.transport_hub.local_peer_address().endpoint_id;
         let saved = self.device_repo.list_devices().await?;
-        let synced = self.account.synced_devices();
-        let synced_eps: std::collections::HashSet<String> = synced
+        let mut list: Vec<Device> = self.account.synced_devices();
+        list.extend(self.account.logged_out_devices());
+        let memory_eps: std::collections::HashSet<String> = list
             .iter()
             .map(|d| d.endpoint_id.as_str().to_owned())
             .collect();
-        let mut list: Vec<Device> = synced;
         list.extend(saved.into_iter().filter(|dev| {
-            dev.endpoint_id != local_ep && !synced_eps.contains(dev.endpoint_id.as_str())
+            dev.endpoint_id != local_ep && !memory_eps.contains(dev.endpoint_id.as_str())
         }));
         list.sort_by(|a, b| {
             b.favorite

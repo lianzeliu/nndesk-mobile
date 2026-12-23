@@ -79,23 +79,7 @@ impl MobileAccountManager {
             .list_machines(&stored.server_url, &stored.token)
             .await?;
 
-        // 全部机器都显示，不按 role/os 过滤；指纹/endpoint 异常的单台跳过，
-        // 同指纹重复行只留首台，避免同机双卡导致计数与卡片不一致。
-        let mut seen_fingerprints = std::collections::HashSet::new();
-        let mut synced: Vec<(EndpointIdentity, ServerMachineDto, Device)> = Vec::new();
-        for dto in env.machines {
-            let fingerprint = dto.fingerprint.trim().to_owned();
-            if fingerprint.is_empty() || !seen_fingerprints.insert(fingerprint) {
-                continue;
-            }
-            let Ok(ep) = EndpointIdentity::parse(&dto.endpoint_id) else {
-                continue;
-            };
-            let Some(device) = Self::memory_device(&ep, &dto) else {
-                continue;
-            };
-            synced.push((ep, dto, device));
-        }
+        let (synced, logged_out) = partition_machines(env.machines);
         let now_secs = Utc::now().timestamp();
 
         // 代次校验与写回、落盘同临界区：与登录/退出落盘串行，旧凭据不复活。
@@ -106,6 +90,7 @@ impl MobileAccountManager {
                 &mut guard,
                 generation,
                 synced,
+                logged_out,
                 &env.trusted_endpoint_ids,
                 stored.relay_url.as_deref(),
                 now_secs,
@@ -278,6 +263,7 @@ impl MobileAccountManager {
             guard.peer_hints.clear();
             guard.trusted_host_endpoints.clear();
             guard.synced_devices.clear();
+            guard.logged_out_devices.clear();
             guard.synced_fingerprints.clear();
             guard.session = Some(record.clone());
             guard.state_generation = guard.state_generation.wrapping_add(1);
@@ -307,6 +293,7 @@ impl MobileAccountManager {
             guard.peer_hints.clear();
             guard.trusted_host_endpoints.clear();
             guard.synced_devices.clear();
+            guard.logged_out_devices.clear();
             guard.synced_fingerprints.clear();
             guard.state_generation = guard.state_generation.wrapping_add(1);
         }
@@ -316,7 +303,7 @@ impl MobileAccountManager {
     }
 
     /// 服务端机器 DTO 转内存设备视图（确定性 ID 按指纹，endpoint 变更时卡片身份不变）。
-    fn memory_device(ep: &EndpointIdentity, dto: &ServerMachineDto) -> Option<Device> {
+    pub(super) fn memory_device(ep: &EndpointIdentity, dto: &ServerMachineDto) -> Option<Device> {
         let now = Utc::now();
         let os = match dto.os.trim().to_ascii_lowercase().as_str() {
             "windows" => DeviceOs::Windows,
@@ -506,13 +493,56 @@ fn parse_last_seen_at(raw: Option<&str>) -> Option<DateTime<Utc>> {
         .and_then(|secs| Utc.timestamp_opt(secs, 0).single())
 }
 
+type MachineEntry = (EndpointIdentity, ServerMachineDto, Device);
+
+/// 按 `logged_in` 分区：已登录进「我的设备」；已退出且设了自定义 ID 的进
+/// 「其他设备」（内存条目，连接走 ID resolve + 密码）；已退出无 ID 直接不显示。
+/// 不按 role/os 过滤；指纹/endpoint 异常的单台跳过，同指纹重复行只留首台；
+/// 同 endpoint 已有已登录机器时丢弃已退出条目，重新登录不留重复卡。
+fn partition_machines(machines: Vec<ServerMachineDto>) -> (Vec<MachineEntry>, Vec<MachineEntry>) {
+    let mut seen_fingerprints = std::collections::HashSet::new();
+    let mut synced: Vec<MachineEntry> = Vec::new();
+    let mut logged_out: Vec<MachineEntry> = Vec::new();
+    for dto in machines {
+        let fingerprint = dto.fingerprint.trim().to_owned();
+        if fingerprint.is_empty() || !seen_fingerprints.insert(fingerprint) {
+            continue;
+        }
+        let has_alias = dto
+            .alias
+            .as_deref()
+            .is_some_and(|alias| !alias.trim().is_empty());
+        if !dto.logged_in && !has_alias {
+            continue;
+        }
+        let Ok(ep) = EndpointIdentity::parse(&dto.endpoint_id) else {
+            continue;
+        };
+        let Some(device) = MobileAccountManager::memory_device(&ep, &dto) else {
+            continue;
+        };
+        if dto.logged_in {
+            synced.push((ep, dto, device));
+        } else {
+            logged_out.push((ep, dto, device));
+        }
+    }
+    let synced_eps: std::collections::HashSet<&str> =
+        synced.iter().map(|(ep, _, _)| ep.as_str()).collect();
+    logged_out.retain(|(ep, _, _)| !synced_eps.contains(ep.as_str()));
+    (synced, logged_out)
+}
+
 /// 代次匹配才把同步结果写回内存态并返回待落盘会话；代次已变（换账号/退出/清密钥）
 /// 整批丢弃返回 `None`，旧账号机器不进新会话、旧凭据不落盘。
-/// 信任集合 = 服务端 `trusted_endpoint_ids` ∪ 本账号机器 endpoint（同账号免密）。
+/// 信任集合 = 服务端 `trusted_endpoint_ids` ∪ 已登录机器 endpoint（同账号免密）；
+/// 已退出机器只留寻址提示、绝不进信任集合（服务端信任表残留也强制剔除），连接必须输密码。
+#[allow(clippy::too_many_arguments)]
 fn apply_sync_result(
     state: &mut AccountMemoryState,
     generation: u64,
-    synced: Vec<(EndpointIdentity, ServerMachineDto, Device)>,
+    synced: Vec<MachineEntry>,
+    logged_out: Vec<MachineEntry>,
     trusted_endpoint_ids: &[String],
     fallback_relay_url: Option<&str>,
     now_secs: i64,
@@ -532,6 +562,10 @@ fn apply_sync_result(
         }
     }
     state.synced_devices = synced.iter().map(|(_, _, device)| device.clone()).collect();
+    state.logged_out_devices = logged_out
+        .iter()
+        .map(|(_, _, device)| device.clone())
+        .collect();
     state.synced_fingerprints = synced
         .iter()
         .map(|(_, dto, device)| (device.id.to_string(), dto.fingerprint.trim().to_owned()))
@@ -539,6 +573,20 @@ fn apply_sync_result(
     for (ep, dto, _) in synced {
         let ep_str = ep.as_str().to_owned();
         state.trusted_host_endpoints.insert(ep_str.clone());
+        state.peer_hints.insert(
+            ep_str,
+            PeerAddress {
+                endpoint_id: ep,
+                direct_addrs: dto.direct_addrs,
+                relay_url: dto
+                    .relay_url
+                    .or_else(|| fallback_relay_url.map(str::to_owned)),
+            },
+        );
+    }
+    for (ep, dto, _) in logged_out {
+        let ep_str = ep.as_str().to_owned();
+        state.trusted_host_endpoints.remove(&ep_str);
         state.peer_hints.insert(
             ep_str,
             PeerAddress {
@@ -583,7 +631,7 @@ mod tests {
     fn stale_generation_sync_result_is_discarded() {
         // 旧账号同步在途时已换新账号（代次递增）：结果不写回、不落盘。
         let mut state = state_with_session(2);
-        let applied = apply_sync_result(&mut state, 1, Vec::new(), &[], None, 42);
+        let applied = apply_sync_result(&mut state, 1, Vec::new(), Vec::new(), &[], None, 42);
         assert!(applied.is_none());
         assert!(state.synced_devices.is_empty());
         assert_eq!(state.last_synced_unix_secs, None);
@@ -593,7 +641,7 @@ mod tests {
     fn current_generation_sync_result_applies_and_clears_error() {
         let mut state = state_with_session(3);
         state.last_sync_error = Some("旧失败".to_owned());
-        let applied = apply_sync_result(&mut state, 3, Vec::new(), &[], None, 42);
+        let applied = apply_sync_result(&mut state, 3, Vec::new(), Vec::new(), &[], None, 42);
         assert!(applied.is_some());
         assert_eq!(state.last_synced_unix_secs, Some(42));
         assert_eq!(state.last_sync_error, None);
@@ -603,7 +651,71 @@ mod tests {
     fn logged_out_state_discards_sync_result() {
         let mut state = state_with_session(1);
         state.session = None;
-        assert!(apply_sync_result(&mut state, 1, Vec::new(), &[], None, 42).is_none());
+        assert!(apply_sync_result(&mut state, 1, Vec::new(), Vec::new(), &[], None, 42).is_none());
+    }
+
+    fn dto(fp: &str, ep: &str, alias: Option<&str>, logged_in: bool) -> ServerMachineDto {
+        ServerMachineDto {
+            fingerprint: fp.to_owned(),
+            endpoint_id: ep.to_owned(),
+            name: fp.to_owned(),
+            os: "windows".to_owned(),
+            alias: alias.map(str::to_owned),
+            online: true,
+            logged_in,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn partition_logged_in_mine_logged_out_with_alias_other_without_alias_hidden() {
+        let (synced, logged_out) = partition_machines(vec![
+            dto("fp-mine", "endpoint-mine", Some("111"), true),
+            dto("fp-out", "endpoint-out", Some("222"), false),
+            dto("fp-noid", "endpoint-noid", None, false),
+            dto("fp-blank", "endpoint-blank", Some("  "), false),
+        ]);
+        assert_eq!(synced.len(), 1);
+        assert_eq!(synced[0].2.custom_alias.as_deref(), Some("111"));
+        assert_eq!(logged_out.len(), 1);
+        assert_eq!(logged_out[0].2.custom_alias.as_deref(), Some("222"));
+        assert_eq!(logged_out[0].2.status, DeviceStatus::Online);
+    }
+
+    #[test]
+    fn partition_relogin_returns_to_mine_without_duplicate() {
+        // 退出时在其他设备；重新登录后只在我的设备，其他设备不留重复。
+        let (_, out) = partition_machines(vec![dto("fp-a", "endpoint-a", Some("666"), false)]);
+        assert_eq!(out.len(), 1);
+        let (synced, out) = partition_machines(vec![dto("fp-a", "endpoint-a", Some("666"), true)]);
+        assert_eq!(synced.len(), 1);
+        assert!(out.is_empty());
+        // 同 endpoint 双行（一已登录一已退出）只留已登录卡。
+        let (synced, out) = partition_machines(vec![
+            dto("fp-old", "endpoint-a", Some("666"), false),
+            dto("fp-new", "endpoint-a", Some("666"), true),
+        ]);
+        assert_eq!(synced.len(), 1);
+        assert!(out.is_empty());
+    }
+
+    #[test]
+    fn apply_sync_logged_out_not_trusted_even_if_server_trusts_it() {
+        let (synced, logged_out) = partition_machines(vec![
+            dto("fp-mine", "endpoint-mine", Some("111"), true),
+            dto("fp-out", "endpoint-out", Some("222"), false),
+        ]);
+        let mut state = state_with_session(1);
+        // 服务端信任表残留已退出机器 endpoint，也必须剔除（不免密）。
+        let trusted = vec!["endpoint-out".to_owned()];
+        assert!(apply_sync_result(&mut state, 1, synced, logged_out, &trusted, None, 42).is_some());
+        assert_eq!(state.synced_devices.len(), 1);
+        assert_eq!(state.logged_out_devices.len(), 1);
+        assert!(state.trusted_host_endpoints.contains("endpoint-mine"));
+        assert!(!state.trusted_host_endpoints.contains("endpoint-out"));
+        // 寻址提示保留（连接走 ID resolve 时也有直连/中继兜底），指纹表不含已退出机器。
+        assert!(state.peer_hints.contains_key("endpoint-out"));
+        assert_eq!(state.synced_fingerprints.len(), 1);
     }
 
     #[test]
