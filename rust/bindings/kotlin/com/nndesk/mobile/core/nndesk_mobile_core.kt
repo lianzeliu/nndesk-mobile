@@ -1440,10 +1440,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_local_endpoint_id() and 0xFFFF) != 51595) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_login_account() and 0xFFFF) != 20799) {
+    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_login_account() and 0xFFFF) != 50347) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_logout_account() and 0xFFFF) != 32022) {
+    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_logout_account() and 0xFFFF) != 46510) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_notify_network_changed() and 0xFFFF) != 53134) {
@@ -1458,7 +1458,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_probe_server() and 0xFFFF) != 51229) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_register_account() and 0xFFFF) != 13932) {
+    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_register_account() and 0xFFFF) != 11575) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_remove_recent_peer() and 0xFFFF) != 62768) {
@@ -1476,7 +1476,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_set_device_favorite() and 0xFFFF) != 3111) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_sync_account_devices() and 0xFFFF) != 22651) {
+    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_sync_account_devices() and 0xFFFF) != 24905) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_adjust_remote_font_zoom() and 0xFFFF) != 34060) {
@@ -2262,12 +2262,12 @@ public interface MobileCoreRuntimeInterface {
     fun `localEndpointId`(): kotlin.String
     
     /**
-     * 登录自建服务器账号并自动同步受控主机列表与中继配置。
+     * 登录自建服务器账号并自动同步账号机器列表与中继配置。
      */
     suspend fun `loginAccount`(`serverUrl`: kotlin.String, `username`: kotlin.String, `password`: kotlin.String): MobileAccountSnapshot
     
     /**
-     * 退出账号登录并立即从服务端吊销本机免密主控信任。
+     * 退出账号登录并立即从服务端撤销本机免密信任。
      */
     suspend fun `logoutAccount`()
     
@@ -2292,7 +2292,7 @@ public interface MobileCoreRuntimeInterface {
     suspend fun `probeServer`(`serverUrl`: kotlin.String): MobileServerProbe
     
     /**
-     * 注册自建服务器账号并自动同步受控主机列表。
+     * 注册自建服务器账号并自动同步账号机器列表。
      */
     suspend fun `registerAccount`(`serverUrl`: kotlin.String, `username`: kotlin.String, `password`: kotlin.String, `inviteCode`: kotlin.String?): MobileAccountSnapshot
     
@@ -2322,7 +2322,7 @@ public interface MobileCoreRuntimeInterface {
     suspend fun `setDeviceFavorite`(`deviceId`: kotlin.String, `favorite`: kotlin.Boolean): MobileDeviceItem
     
     /**
-     * 立即向自建服刷新本机主控状态并拉取最新受控电脑列表。
+     * 立即上报信任并拉取最新账号机器列表（只读同步）。
      */
     suspend fun `syncAccountDevices`(): List<MobileDeviceItem>
     
@@ -2645,7 +2645,7 @@ open class MobileCoreRuntime: Disposable, AutoCloseable, MobileCoreRuntimeInterf
 
     
     /**
-     * 登录自建服务器账号并自动同步受控主机列表与中继配置。
+     * 登录自建服务器账号并自动同步账号机器列表与中继配置。
      */
     @Throws(MobileException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
@@ -2672,7 +2672,7 @@ open class MobileCoreRuntime: Disposable, AutoCloseable, MobileCoreRuntimeInterf
 
     
     /**
-     * 退出账号登录并立即从服务端吊销本机免密主控信任。
+     * 退出账号登录并立即从服务端撤销本机免密信任。
      */
     @Throws(MobileException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
@@ -2780,7 +2780,7 @@ open class MobileCoreRuntime: Disposable, AutoCloseable, MobileCoreRuntimeInterf
 
     
     /**
-     * 注册自建服务器账号并自动同步受控主机列表。
+     * 注册自建服务器账号并自动同步账号机器列表。
      */
     @Throws(MobileException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
@@ -2918,7 +2918,7 @@ open class MobileCoreRuntime: Disposable, AutoCloseable, MobileCoreRuntimeInterf
 
     
     /**
-     * 立即向自建服刷新本机主控状态并拉取最新受控电脑列表。
+     * 立即上报信任并拉取最新账号机器列表（只读同步）。
      */
     @Throws(MobileException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")

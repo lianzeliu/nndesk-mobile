@@ -722,12 +722,12 @@ public protocol MobileCoreRuntimeProtocol: AnyObject, Sendable {
     func localEndpointId()  -> String
     
     /**
-     * 登录自建服务器账号并自动同步受控主机列表与中继配置。
+     * 登录自建服务器账号并自动同步账号机器列表与中继配置。
      */
     func loginAccount(serverUrl: String, username: String, password: String) async throws  -> MobileAccountSnapshot
     
     /**
-     * 退出账号登录并立即从服务端吊销本机免密主控信任。
+     * 退出账号登录并立即从服务端撤销本机免密信任。
      */
     func logoutAccount() async throws 
     
@@ -752,7 +752,7 @@ public protocol MobileCoreRuntimeProtocol: AnyObject, Sendable {
     func probeServer(serverUrl: String) async throws  -> MobileServerProbe
     
     /**
-     * 注册自建服务器账号并自动同步受控主机列表。
+     * 注册自建服务器账号并自动同步账号机器列表。
      */
     func registerAccount(serverUrl: String, username: String, password: String, inviteCode: String?) async throws  -> MobileAccountSnapshot
     
@@ -782,7 +782,7 @@ public protocol MobileCoreRuntimeProtocol: AnyObject, Sendable {
     func setDeviceFavorite(deviceId: String, favorite: Bool) async throws  -> MobileDeviceItem
     
     /**
-     * 立即向自建服刷新本机主控状态并拉取最新受控电脑列表。
+     * 立即上报信任并拉取最新账号机器列表（只读同步）。
      */
     func syncAccountDevices() async throws  -> [MobileDeviceItem]
     
@@ -1010,7 +1010,7 @@ open func localEndpointId() -> String  {
 }
     
     /**
-     * 登录自建服务器账号并自动同步受控主机列表与中继配置。
+     * 登录自建服务器账号并自动同步账号机器列表与中继配置。
      */
 open func loginAccount(serverUrl: String, username: String, password: String)async throws  -> MobileAccountSnapshot  {
     return
@@ -1029,7 +1029,7 @@ open func loginAccount(serverUrl: String, username: String, password: String)asy
 }
     
     /**
-     * 退出账号登录并立即从服务端吊销本机免密主控信任。
+     * 退出账号登录并立即从服务端撤销本机免密信任。
      */
 open func logoutAccount()async throws   {
     return
@@ -1110,7 +1110,7 @@ open func probeServer(serverUrl: String)async throws  -> MobileServerProbe  {
 }
     
     /**
-     * 注册自建服务器账号并自动同步受控主机列表。
+     * 注册自建服务器账号并自动同步账号机器列表。
      */
 open func registerAccount(serverUrl: String, username: String, password: String, inviteCode: String?)async throws  -> MobileAccountSnapshot  {
     return
@@ -1210,7 +1210,7 @@ open func setDeviceFavorite(deviceId: String, favorite: Bool)async throws  -> Mo
 }
     
     /**
-     * 立即向自建服刷新本机主控状态并拉取最新受控电脑列表。
+     * 立即上报信任并拉取最新账号机器列表（只读同步）。
      */
 open func syncAccountDevices()async throws  -> [MobileDeviceItem]  {
     return
@@ -7572,10 +7572,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_local_endpoint_id() != 51595) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_login_account() != 20799) {
+    if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_login_account() != 50347) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_logout_account() != 32022) {
+    if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_logout_account() != 46510) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_notify_network_changed() != 53134) {
@@ -7590,7 +7590,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_probe_server() != 51229) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_register_account() != 13932) {
+    if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_register_account() != 11575) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_remove_recent_peer() != 62768) {
@@ -7608,7 +7608,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_set_device_favorite() != 3111) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_sync_account_devices() != 22651) {
+    if (uniffi_nndesk_mobile_core_checksum_method_mobilecoreruntime_sync_account_devices() != 24905) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_adjust_remote_font_zoom() != 34060) {

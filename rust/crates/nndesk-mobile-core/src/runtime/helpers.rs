@@ -293,11 +293,9 @@ impl MobileCoreRuntime {
                     .unwrap_or_else(|p| p.into_inner())
                     .clone()
             });
-            let expected_rev = current.revision;
+            let base = current.clone();
             settings.apply_to_app_settings(&mut current, &rt.client_os);
-            rt.settings_store
-                .save_if_revision_matches(&current, expected_rev)
-                .await
+            rt.settings_store.save_merged(&base, &current).await
         })?;
         self.account
             .api
