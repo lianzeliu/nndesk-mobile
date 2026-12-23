@@ -36,6 +36,13 @@ impl MobileAccountManager {
                 })?
         };
         let client = self.client_for_current_certs();
+        if client.access_key().is_none() {
+            // 未填访问密钥：不注册/同步，避免空密钥被服务端拒刷屏；填好密钥保存后自动恢复。
+            // 中继侧同理：transport 对 Custom 策略+空 token 不连中继（桌面 companion 修复）。
+            return Err(MobileError::AuthFailed {
+                reason: "未配置访问密钥，已跳过设备同步（填好密钥后自动同步）".to_owned(),
+            });
+        }
         let outcome = client
             .register_controller_device(
                 &stored.server_url,
@@ -74,6 +81,24 @@ impl MobileAccountManager {
 
         for (ep, dto) in &synced_hosts {
             self.upsert_synced_host_device(ep, dto).await?;
+        }
+
+        // 自动清理：上一轮账号同步集里、本轮云端已消失的主机（服务端按指纹删旧机、
+        // 解绑等）连本地副本一起删，不用手动删、也不残留进「其他设备」。
+        // 手动保存的其他设备从未进过同步集，不受影响。
+        let previous_synced: Vec<String> = {
+            let guard = self.state.lock().unwrap_or_else(|p| p.into_inner());
+            guard.trusted_host_endpoints.iter().cloned().collect()
+        };
+        for prev in previous_synced {
+            if synced_hosts.iter().any(|(ep, _)| ep.as_str() == prev) {
+                continue;
+            }
+            if let Ok(ep) = EndpointIdentity::parse(&prev)
+                && let Some(stale) = self.device_repo.find_by_endpoint(&ep).await?
+            {
+                let _ = self.device_repo.delete_device(stale.id).await;
+            }
         }
 
         let legacy_mode = outcome == ControllerRegisterOutcome::LegacyServerFallback;
