@@ -7,6 +7,7 @@ pub mod adaptive;
 pub mod controls;
 pub mod hid_keymap;
 pub mod lifecycle;
+pub mod network_reconnect;
 pub mod pumps;
 pub mod reconnect;
 pub mod telemetry;
@@ -15,7 +16,7 @@ pub mod viewport_fit;
 use std::{
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicU32},
+        atomic::{AtomicBool, AtomicU32, AtomicU64},
     },
     time::Instant,
 };
@@ -56,6 +57,10 @@ pub struct MobileRemoteSession {
     pub(crate) service_takeover_reconnecting: AtomicBool,
     pub(crate) service_takeover_attempt: AtomicU32,
     pub(crate) service_takeover_in_flight: AtomicBool,
+    pub(crate) network_reconnecting: AtomicBool,
+    pub(crate) network_reconnect_attempt: AtomicU32,
+    pub(crate) network_reconnect_epoch: AtomicU64,
+    pub(crate) network_reconnect_in_flight: AtomicBool,
     pub(crate) reconnect_mutex: tokio::sync::Mutex<()>,
     pub(crate) mirror: Mutex<SessionUiMirrorState>,
     pub(crate) input_tx: mpsc::UnboundedSender<NonBlockingInputCmd>,

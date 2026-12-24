@@ -100,6 +100,8 @@ impl MobileRemoteSession {
         self.service_takeover_reconnecting
             .store(false, Ordering::Release);
         self.service_takeover_attempt.store(0, Ordering::Release);
+        self.network_reconnecting.store(false, Ordering::Release);
+        self.network_reconnect_attempt.store(0, Ordering::Release);
         self.media_engine.detach_surface();
         self.session_closed_cancel.cancel();
         self.rpc_hub.fail_all(&reason);
@@ -129,6 +131,8 @@ impl MobileRemoteSession {
     /// 收到 `HostServiceTakeover` 后断开旧桌面宿主连接并启动后台有界退避自动重连，期间对外呈现 `Reconnecting`。
     async fn begin_service_takeover_reconnect(self: &Arc<Self>) {
         self.rpc_hub.fail_all("被控端正在切换至高权限系统服务");
+        self.network_reconnecting.store(false, Ordering::Release);
+        self.network_reconnect_attempt.store(0, Ordering::Release);
         self.service_takeover_reconnecting
             .store(true, Ordering::Release);
         self.service_takeover_attempt.store(1, Ordering::Release);
@@ -210,7 +214,8 @@ impl MobileRemoteSession {
         Ok(true)
     }
 
-    /// 底层控制流意外中断时按代次触发自动平滑重连；耗尽后完整回收会话句柄。
+    /// 底层控制流意外中断时按代次启动有界自动平滑重连（期间保持 `Reconnecting` 而不立刻弹出失败阻断窗）；
+    /// 仅当全部重试耗尽或遭遇鉴权拒绝时才收敛为 `Failed` 终态。
     pub(crate) async fn on_transport_dropped(
         self: &Arc<Self>,
         dropped_gen: SessionGeneration,
@@ -229,13 +234,10 @@ impl MobileRemoteSession {
             return;
         }
         self.rpc_hub.fail_all(reason);
-        self.listener.on_session_error(reason.to_owned());
-        if let Err(err) = self
-            .trigger_network_reconnect_inner(Some(dropped_gen))
-            .await
-        {
-            self.fail_session_from_remote(err.to_string()).await;
-        }
+        crate::session::network_reconnect::spawn_network_auto_reconnect(
+            Arc::clone(self),
+            Some(dropped_gen),
+        );
     }
 
     /// 执行 Wi-Fi ↔ 5G 切网或手动触发的单飞代次平滑重连，并重新拉起三平面数据泵。
@@ -244,21 +246,24 @@ impl MobileRemoteSession {
     }
 
     /// 单飞串行化切网、断流与手动重连：持有 `reconnect_mutex` 防止并发重入泄漏旧后台泵。
-    async fn trigger_network_reconnect_inner(
+    pub(crate) async fn trigger_network_reconnect_inner(
         self: &Arc<Self>,
         expected_gen: Option<SessionGeneration>,
     ) -> Result<(), MobileError> {
         let _reconnect_guard = self.reconnect_mutex.lock().await;
         let current = self.orchestrator.snapshot();
         let in_service_takeover = self.service_takeover_reconnecting.load(Ordering::Acquire);
+        let in_network_reconnect = self.network_reconnecting.load(Ordering::Acquire);
         if self.closed_by_user.load(Ordering::Acquire)
             || self.session_closed_cancel.is_cancelled()
-            || (current.phase.is_terminal() && !in_service_takeover)
+            || (current.phase.is_terminal() && !in_service_takeover && !in_network_reconnect)
         {
             return Ok(());
         }
+        // 仅当新代次已处于正常推流态时才视为已恢复跳过；若已换代但仍非推流态，必须继续执行重连。
         if let Some(expected) = expected_gen
             && current.generation != expected
+            && current.phase == SessionPhase::Streaming
         {
             return Ok(());
         }
@@ -298,9 +303,7 @@ impl MobileRemoteSession {
                 .await?
         };
 
-        if self.closed_by_user.load(Ordering::Acquire)
-            || self.session_closed_cancel.is_cancelled()
-            || reconnected.phase.is_terminal()
+        if self.closed_by_user.load(Ordering::Acquire) || self.session_closed_cancel.is_cancelled()
         {
             if let Some(old_cancel) = self
                 .mirror
@@ -312,6 +315,18 @@ impl MobileRemoteSession {
                 old_cancel.cancel();
             }
             return Ok(());
+        }
+        if reconnected.phase.is_terminal() {
+            if let Some(old_cancel) = self
+                .mirror
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .pump_cancel
+                .take()
+            {
+                old_cancel.cancel();
+            }
+            return Err(MobileError::network("重连后会话进入终态"));
         }
 
         self.finish_reconnected_session(&reconnected).await;
@@ -328,6 +343,8 @@ impl MobileRemoteSession {
         self.service_takeover_attempt.store(0, Ordering::Release);
         // 新代次被控端音频序号从 0 重启，旧抖动缓冲会把新流判迟到永久丢弃，必须重置。
         self.media_engine.audio().reset_playback();
+        self.network_reconnecting.store(false, Ordering::Release);
+        self.network_reconnect_attempt.store(0, Ordering::Release);
         if let Some(neg) = &reconnected.negotiated {
             self.media_engine
                 .update_stream_params(neg.selected_codec, neg.width, neg.height);

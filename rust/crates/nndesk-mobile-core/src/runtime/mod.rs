@@ -14,7 +14,10 @@ pub mod transport_hub;
 use std::{
     collections::BTreeMap,
     path::PathBuf,
-    sync::{Arc, Mutex, Weak},
+    sync::{
+        Arc, Mutex, Weak,
+        atomic::{AtomicBool, AtomicU64},
+    },
 };
 
 use nndesk_application::{directory::DeviceDirectoryService, ports::storage::AppSettings};
@@ -53,8 +56,11 @@ pub struct MobileCoreRuntime {
     pub(crate) account: Arc<MobileAccountManager>,
     pub(crate) lightweight_pool: Arc<LightweightTransportPool>,
     pub(crate) active_sessions: Mutex<BTreeMap<i64, Weak<MobileRemoteSession>>>,
-    /// 切网重绑合并标志：突发回调只跑一轮，轮内新变化补跑一轮。
-    pub(crate) network_rebind_state: std::sync::atomic::AtomicU8,
+    /// 单飞合并切网通知代次与就绪唤醒器：防止连续 `notify_network_changed` 并发重绑互相打断。
+    pub(crate) network_change_epoch: AtomicU64,
+    pub(crate) network_rebound_epoch: AtomicU64,
+    pub(crate) network_change_in_flight: AtomicBool,
+    pub(crate) network_ready_notify: Arc<tokio::sync::Notify>,
 }
 
 #[uniffi::export]

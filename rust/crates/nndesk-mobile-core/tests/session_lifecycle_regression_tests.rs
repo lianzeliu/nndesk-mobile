@@ -354,6 +354,271 @@ fn service_takeover_pending_deadline_expires_after_15s_ttl() {
     );
 }
 
+#[test]
+fn network_switch_burst_auto_reconnects_without_session_error() {
+    let dir = tempdir().expect("tempdir");
+    let rt = MobileCoreRuntime::create(
+        MobileRuntimeConfig {
+            files_dir: dir.path().join("files").to_string_lossy().into_owned(),
+            cache_dir: dir.path().join("cache").to_string_lossy().into_owned(),
+            device_name: "Android NetSwitchTest".to_owned(),
+            client_os: Some("android".to_owned()),
+        },
+        Arc::new(SessionTestKeychain::default()),
+    )
+    .expect("create runtime");
+
+    let accepted_count = Arc::new(AtomicUsize::new(0));
+    let accepted_host = Arc::clone(&accepted_count);
+
+    let (ready_tx, ready_rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let host_rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
+        host_rt.block_on(async move {
+            let mut cfg = EndpointConfig::loopback();
+            cfg.bind_loopback_only = true;
+            let host_ep = Arc::new(IrohTransportEndpoint::bind(cfg).await.unwrap());
+            let mut addr = host_ep.local_peer_address().unwrap();
+            if addr.direct_addrs.is_empty() {
+                let bound = host_ep.current_endpoint().unwrap().bound_sockets();
+                addr.direct_addrs = bound.into_iter().map(|s| s.to_string()).collect();
+            }
+            let ticket = build_share_ticket(
+                addr,
+                Some("Win11-NetSwitch".to_owned()),
+                Some(DeviceOs::Windows),
+            )
+            .unwrap();
+            ready_tx.send(ticket).unwrap();
+
+            // 接受首次连接以及切网单飞重绑后的重连，保持每条连接在线响应 Ping。
+            for _ in 0..4 {
+                let Ok(Ok(peer_box)) =
+                    tokio::time::timeout(Duration::from_secs(12), host_ep.accept()).await
+                else {
+                    break;
+                };
+                let accepted_inner = Arc::clone(&accepted_host);
+                tokio::spawn(async move {
+                    let peer: Arc<dyn PeerTransport> = Arc::from(peer_box);
+                    complete_handshake(peer.as_ref()).await;
+                    accepted_inner.fetch_add(1, Ordering::SeqCst);
+                    while let Ok(Some(msg)) = peer.recv_control().await {
+                        if let ControlMessage::Ping { seq, client_ts_us } = msg {
+                            let _ = peer
+                                .send_control(&ControlMessage::Pong {
+                                    seq,
+                                    client_ts_us,
+                                    host_rx_us: client_ts_us,
+                                })
+                                .await;
+                        }
+                    }
+                });
+            }
+        });
+    });
+
+    let ticket = ready_rx.recv_timeout(Duration::from_secs(10)).unwrap();
+    let listener = Arc::new(RecordingSessionListener::default());
+    let req = MobileConnectRequest {
+        ticket_or_endpoint: ticket,
+        device_id: None,
+        direct_addrs: Vec::new(),
+        relay_url: None,
+        auth_kind: MobileAuthKind::TrustedPeer,
+        credential: String::new(),
+        initial_interaction_mode: MobileInteractionMode::MousePointer,
+        quality_preset: MobileQualityPreset::Auto,
+        target_fps: 60,
+        audio_enabled: false,
+        max_screen_fps: 60,
+        allow_unattended_fallback: false,
+    };
+
+    block_on_current_thread(async {
+        let session = Arc::clone(&rt)
+            .connect_session(req, listener.clone())
+            .await
+            .expect("connect session");
+
+        // 模拟切网瞬间连续到达的多次网络拓扑变更通知，验证单飞合并与无红框平滑重连。
+        for _ in 0..3 {
+            Arc::clone(&rt).notify_network_changed();
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+        while tokio::time::Instant::now() < deadline {
+            if accepted_count.load(Ordering::SeqCst) >= 2
+                && session.snapshot().phase == MobileSessionPhase::Streaming
+            {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
+
+        assert!(
+            accepted_count.load(Ordering::SeqCst) >= 2,
+            "host should accept reconnected session after network switch burst, got {}",
+            accepted_count.load(Ordering::SeqCst)
+        );
+        assert_eq!(session.snapshot().phase, MobileSessionPhase::Streaming);
+        assert!(
+            listener.errors.lock().unwrap().is_empty(),
+            "network switch auto-reconnect must not emit blocking session errors, got {:?}",
+            listener.errors.lock().unwrap()
+        );
+        assert!(
+            listener
+                .snapshots
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|s| s.phase == MobileSessionPhase::Reconnecting),
+            "network switch auto-reconnect should surface non-blocking Reconnecting phase"
+        );
+
+        Arc::clone(&session)
+            .disconnect("test complete".to_owned())
+            .await
+            .expect("clean disconnect");
+    });
+}
+
+#[test]
+fn network_auto_reconnect_fast_fails_on_auth_rejection() {
+    let dir = tempdir().expect("tempdir");
+    let rt = MobileCoreRuntime::create(
+        MobileRuntimeConfig {
+            files_dir: dir.path().join("files").to_string_lossy().into_owned(),
+            cache_dir: dir.path().join("cache").to_string_lossy().into_owned(),
+            device_name: "Android AuthRejectTest".to_owned(),
+            client_os: Some("android".to_owned()),
+        },
+        Arc::new(SessionTestKeychain::default()),
+    )
+    .expect("create runtime");
+
+    let reject_reason = "远端已撤销信任凭据，请重新验证".to_owned();
+    let reject_reason_host = reject_reason.clone();
+    let accepted_count = Arc::new(AtomicUsize::new(0));
+    let accepted_host = Arc::clone(&accepted_count);
+
+    let (ready_tx, ready_rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let host_rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
+        host_rt.block_on(async move {
+            let mut cfg = EndpointConfig::loopback();
+            cfg.bind_loopback_only = true;
+            let host_ep = Arc::new(IrohTransportEndpoint::bind(cfg).await.unwrap());
+            let mut addr = host_ep.local_peer_address().unwrap();
+            if addr.direct_addrs.is_empty() {
+                let bound = host_ep.current_endpoint().unwrap().bound_sockets();
+                addr.direct_addrs = bound.into_iter().map(|s| s.to_string()).collect();
+            }
+            let ticket = build_share_ticket(
+                addr,
+                Some("Win11-AuthReject".to_owned()),
+                Some(DeviceOs::Windows),
+            )
+            .unwrap();
+            ready_tx.send(ticket).unwrap();
+
+            // 第一次连接正常完成握手；随后重连时拒绝鉴权，验证快速失败而不反复退避重试。
+            if let Ok(Ok(peer_box)) =
+                tokio::time::timeout(Duration::from_secs(10), host_ep.accept()).await
+            {
+                let peer: Arc<dyn PeerTransport> = Arc::from(peer_box);
+                complete_handshake(peer.as_ref()).await;
+                accepted_host.fetch_add(1, Ordering::SeqCst);
+                tokio::time::sleep(Duration::from_millis(80)).await;
+                drop(peer);
+            }
+
+            if let Ok(Ok(peer_box)) =
+                tokio::time::timeout(Duration::from_secs(10), host_ep.accept()).await
+            {
+                let peer: Arc<dyn PeerTransport> = Arc::from(peer_box);
+                accepted_host.fetch_add(1, Ordering::SeqCst);
+                let _ = peer.recv_control().await;
+                let _ = peer
+                    .send_control(&ControlMessage::AuthChallenge {
+                        nonce: [0x55; 32],
+                        methods: vec![AuthMethod::TrustedPeerKey],
+                    })
+                    .await;
+                let _ = peer.recv_control().await;
+                let _ = peer
+                    .send_control(&ControlMessage::AuthResult {
+                        accepted: false,
+                        reason: Some(reject_reason_host),
+                        granted_mode: AccessMode::ViewOnly,
+                    })
+                    .await;
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            }
+        });
+    });
+
+    let ticket = ready_rx.recv_timeout(Duration::from_secs(10)).unwrap();
+    let listener = Arc::new(RecordingSessionListener::default());
+    let req = MobileConnectRequest {
+        ticket_or_endpoint: ticket,
+        device_id: None,
+        direct_addrs: Vec::new(),
+        relay_url: None,
+        auth_kind: MobileAuthKind::TrustedPeer,
+        credential: String::new(),
+        initial_interaction_mode: MobileInteractionMode::MousePointer,
+        quality_preset: MobileQualityPreset::Auto,
+        target_fps: 60,
+        audio_enabled: false,
+        max_screen_fps: 60,
+        allow_unattended_fallback: false,
+    };
+
+    block_on_current_thread(async {
+        let session = Arc::clone(&rt)
+            .connect_session(req, listener.clone())
+            .await
+            .expect("connect session");
+
+        let started = Instant::now();
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(6);
+        while tokio::time::Instant::now() < deadline {
+            if session.snapshot().phase == MobileSessionPhase::Failed {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(30)).await;
+        }
+
+        assert_eq!(
+            session.snapshot().phase,
+            MobileSessionPhase::Failed,
+            "AuthFailed during auto-reconnect must transition to Failed"
+        );
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "AuthFailed must fast-fail without exhausting all 6 backoff rounds"
+        );
+        assert_eq!(accepted_count.load(Ordering::SeqCst), 2);
+        let errors = listener.errors.lock().unwrap().clone();
+        assert!(
+            errors.iter().any(|e| e.contains(&reject_reason)),
+            "on_session_error must surface auth rejection reason, got {errors:?}"
+        );
+    });
+}
+
 async fn complete_handshake(peer: &dyn PeerTransport) {
     let Some(ControlMessage::Hello(_)) = peer.recv_control().await.unwrap() else {
         panic!("expected Hello");

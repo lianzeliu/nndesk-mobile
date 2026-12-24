@@ -196,6 +196,10 @@ impl MobileRemoteSession {
             service_takeover_reconnecting: std::sync::atomic::AtomicBool::new(false),
             service_takeover_attempt: std::sync::atomic::AtomicU32::new(0),
             service_takeover_in_flight: std::sync::atomic::AtomicBool::new(false),
+            network_reconnecting: std::sync::atomic::AtomicBool::new(false),
+            network_reconnect_attempt: std::sync::atomic::AtomicU32::new(0),
+            network_reconnect_epoch: std::sync::atomic::AtomicU64::new(0),
+            network_reconnect_in_flight: std::sync::atomic::AtomicBool::new(false),
             reconnect_mutex: tokio::sync::Mutex::new(()),
             mirror: std::sync::Mutex::new(SessionUiMirrorState {
                 interaction_mode: if crate::types::is_full_control(snap.access_mode) {

@@ -223,10 +223,20 @@ impl MobileRemoteSession {
         let closed_by_user = self.closed_by_user.load(Ordering::Acquire);
         let takeover_reconnecting =
             self.service_takeover_reconnecting.load(Ordering::Acquire) && !closed_by_user;
+        let network_reconnecting =
+            self.network_reconnecting.load(Ordering::Acquire) && !closed_by_user;
         let (phase, reconnect_attempt, last_error) = if takeover_reconnecting {
             (
                 MobileSessionPhase::Reconnecting,
                 self.service_takeover_attempt.load(Ordering::Acquire).max(1) as i32,
+                None,
+            )
+        } else if network_reconnecting {
+            (
+                MobileSessionPhase::Reconnecting,
+                self.network_reconnect_attempt
+                    .load(Ordering::Acquire)
+                    .max(1) as i32,
                 None,
             )
         } else if !closed_by_user && let Some(remote_err) = mirror.remote_failure.clone() {
@@ -363,6 +373,8 @@ impl MobileRemoteSession {
         self.service_takeover_reconnecting
             .store(false, Ordering::Release);
         self.service_takeover_attempt.store(0, Ordering::Release);
+        self.network_reconnecting.store(false, Ordering::Release);
+        self.network_reconnect_attempt.store(0, Ordering::Release);
         self.media_engine.detach_surface();
         self.session_closed_cancel.cancel();
         self.rpc_hub.fail_all(reason);

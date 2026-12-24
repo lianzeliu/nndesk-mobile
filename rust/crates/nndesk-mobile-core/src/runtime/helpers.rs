@@ -36,58 +36,94 @@ impl MobileCoreRuntime {
             .map_err(|err| MobileError::internal(format!("异步任务异常中止：{err}")))?
     }
 
-    /// 后台执行 Wi-Fi ↔ 5G 切网端点重绑与活跃远控会话平滑重连。
+    /// 后台单飞合并执行 Wi-Fi ↔ 5G 切网端点重绑与活跃远控会话平滑重连：
+    /// 连续切网通知仅推进 `network_change_epoch`，由唯一在途任务循环收敛至最新网络，
+    /// 避免并发 `force_rebind` 互相销毁新端点；重绑完成后立即经 `network_ready_notify` 0ms 唤醒等待中的重连循环。
     pub(crate) fn handle_network_changed_bg(self: Arc<Self>) {
         use std::sync::atomic::Ordering;
-        // 合并突发回调（切网时系统常连发多次）：0=空闲 1=已排期/执行中
-        // 2=执行中又有新变化。已排期时只置 2，当前轮结束后补跑一轮。
-        loop {
-            match self.network_rebind_state.load(Ordering::Acquire) {
-                0 => {
-                    if self
-                        .network_rebind_state
-                        .compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire)
-                        .is_ok()
-                    {
-                        break;
-                    }
-                }
-                _ => {
-                    self.network_rebind_state.store(2, Ordering::Release);
-                    return;
+
+        struct NetworkChangeInFlightGuard {
+            runtime: Arc<MobileCoreRuntime>,
+            armed: bool,
+        }
+        impl Drop for NetworkChangeInFlightGuard {
+            fn drop(&mut self) {
+                if self.armed {
+                    self.runtime
+                        .network_change_in_flight
+                        .store(false, Ordering::SeqCst);
                 }
             }
         }
+
+        // Dekker 协议双向均使用 SeqCst，避免 ARM64 StoreLoad 重排导致尾部切网通知丢失。
+        self.network_change_epoch.fetch_add(1, Ordering::SeqCst);
+        if self.network_change_in_flight.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        self.diagnostics.record(
+            "network",
+            "收到宿主网络切换通知，启动单飞端点重绑与会话平滑重连",
+        );
         let rt_clone = Arc::clone(&self);
         self.tokio_rt.spawn(async move {
+            let mut guard = NetworkChangeInFlightGuard {
+                runtime: Arc::clone(&rt_clone),
+                armed: true,
+            };
             loop {
-                // 防抖：等突发回调收敛后再重绑，避免绑到中间态地址。
-                tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+                let observed_epoch = rt_clone.network_change_epoch.load(Ordering::SeqCst);
+                let pre_rebind_sessions: Vec<(
+                    Arc<MobileRemoteSession>,
+                    nndesk_domain::SessionGeneration,
+                )> = rt_clone
+                    .live_sessions()
+                    .into_iter()
+                    .map(|sess| {
+                        let generation = sess.orchestrator.snapshot().generation;
+                        (sess, generation)
+                    })
+                    .collect();
                 rt_clone.lightweight_pool.clear_all().await;
                 let (policy, hint) = rt_clone.effective_relay_policy_and_hint();
-                let _ = rt_clone.transport_hub.force_rebind(policy, hint).await;
+                if let Err(err) = rt_clone.transport_hub.force_rebind(policy, hint).await {
+                    rt_clone
+                        .diagnostics
+                        .record("network", format!("切网重绑端点异常：{err}"));
+                }
+                // 先推进已重绑代次再唤醒等待者，消除退避循环中的 lost-wakeup 窗口。
+                rt_clone
+                    .network_rebound_epoch
+                    .fetch_add(1, Ordering::SeqCst);
+                rt_clone.network_ready_notify.notify_waiters();
                 // 切网后已登录则立即同步一次：重报信任并刷新账号机器列表
                 // （手机不注册设备行、不上报本机地址）。失败记入账号摘要透出。
                 if rt_clone.account.snapshot().signed_in {
                     let _ = rt_clone.account.sync_devices_internal().await;
                 }
-                for sess in rt_clone.live_sessions() {
-                    let _ = sess.trigger_network_reconnect().await;
+                for (sess, old_gen) in pre_rebind_sessions {
+                    crate::session::network_reconnect::spawn_network_auto_reconnect(
+                        sess,
+                        Some(old_gen),
+                    );
                 }
-                // 轮内无新变化才收工；有则降回 1 再跑一轮。
-                if rt_clone
-                    .network_rebind_state
-                    .compare_exchange(1, 0, Ordering::AcqRel, Ordering::Acquire)
-                    .is_ok()
-                {
-                    break;
+                if rt_clone.network_change_epoch.load(Ordering::SeqCst) == observed_epoch {
+                    guard.armed = false;
+                    rt_clone
+                        .network_change_in_flight
+                        .store(false, Ordering::SeqCst);
+                    if rt_clone.network_change_epoch.load(Ordering::SeqCst) == observed_epoch {
+                        break;
+                    }
+                    // 在释放单飞标志前又有新切网到来：尝试重新接管，避免尾部通知丢失。
+                    if rt_clone
+                        .network_change_in_flight
+                        .swap(true, Ordering::SeqCst)
+                    {
+                        break;
+                    }
+                    guard.armed = true;
                 }
-                let _ = rt_clone.network_rebind_state.compare_exchange(
-                    2,
-                    1,
-                    Ordering::AcqRel,
-                    Ordering::Acquire,
-                );
             }
         });
     }
