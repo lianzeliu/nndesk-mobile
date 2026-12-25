@@ -1957,7 +1957,7 @@ public protocol MobileRemoteSessionProtocol: AnyObject, Sendable {
     func releaseAllModifiers() 
     
     /**
-     * 移除指定 `display_id` 的虚拟显示器。
+     * 移除指定 `display_id` 的虚拟显示器（独占屏先成功 detach 再转入物理屏恢复等待）。
      */
     func removeVirtualDisplay(displayId: Int32) async throws 
     
@@ -2035,9 +2035,14 @@ public protocol MobileRemoteSessionProtocol: AnyObject, Sendable {
     func sessionMediaHandle()  -> UInt64
     
     /**
-     * 一键开关「自适应手机屏幕比例虚拟屏」（退出会话时自动拔除清理）。
+     * 一键开关「自适应手机屏幕比例虚拟屏」（默认扩展模式，保留旧 FFI 签名兼容 iOS/Android）。
      */
     func setAdaptiveMobileDisplay(enabled: Bool, phoneWidthPx: Int32, phoneHeightPx: Int32, refreshHz: Int32) async throws 
+    
+    /**
+     * 一键开关「自适应手机屏幕比例虚拟屏」并指定扩展 / Windows 独占超级屏模式。
+     */
+    func setAdaptiveMobileDisplayMode(enabled: Bool, exclusive: Bool, phoneWidthPx: Int32, phoneHeightPx: Int32, refreshHz: Int32) async throws 
     
     /**
      * 设置断开远控时是否自动锁定远端电脑屏幕。
@@ -2305,7 +2310,7 @@ open func releaseAllModifiers()  {try! rustCall() {
 }
     
     /**
-     * 移除指定 `display_id` 的虚拟显示器。
+     * 移除指定 `display_id` 的虚拟显示器（独占屏先成功 detach 再转入物理屏恢复等待）。
      */
 open func removeVirtualDisplay(displayId: Int32)async throws   {
     return
@@ -2543,7 +2548,7 @@ open func sessionMediaHandle() -> UInt64  {
 }
     
     /**
-     * 一键开关「自适应手机屏幕比例虚拟屏」（退出会话时自动拔除清理）。
+     * 一键开关「自适应手机屏幕比例虚拟屏」（默认扩展模式，保留旧 FFI 签名兼容 iOS/Android）。
      */
 open func setAdaptiveMobileDisplay(enabled: Bool, phoneWidthPx: Int32, phoneHeightPx: Int32, refreshHz: Int32)async throws   {
     return
@@ -2551,6 +2556,25 @@ open func setAdaptiveMobileDisplay(enabled: Bool, phoneWidthPx: Int32, phoneHeig
             rustFutureFunc: {
                 uniffi_nndesk_mobile_core_fn_method_mobileremotesession_set_adaptive_mobile_display(
                         self.uniffiCloneHandle(),FfiConverterBool.lower(enabled),FfiConverterInt32.lower(phoneWidthPx),FfiConverterInt32.lower(phoneHeightPx),FfiConverterInt32.lower(refreshHz)
+                )
+            },
+            pollFunc: ffi_nndesk_mobile_core_rust_future_poll_void,
+            completeFunc: ffi_nndesk_mobile_core_rust_future_complete_void,
+            freeFunc: ffi_nndesk_mobile_core_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeMobileError_lift
+        )
+}
+    
+    /**
+     * 一键开关「自适应手机屏幕比例虚拟屏」并指定扩展 / Windows 独占超级屏模式。
+     */
+open func setAdaptiveMobileDisplayMode(enabled: Bool, exclusive: Bool, phoneWidthPx: Int32, phoneHeightPx: Int32, refreshHz: Int32)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_nndesk_mobile_core_fn_method_mobileremotesession_set_adaptive_mobile_display_mode(
+                        self.uniffiCloneHandle(),FfiConverterBool.lower(enabled),FfiConverterBool.lower(exclusive),FfiConverterInt32.lower(phoneWidthPx),FfiConverterInt32.lower(phoneHeightPx),FfiConverterInt32.lower(refreshHz)
                 )
             },
             pollFunc: ffi_nndesk_mobile_core_rust_future_poll_void,
@@ -4912,6 +4936,14 @@ public struct MobileSessionSnapshot: Equatable, Hashable {
     public var displays: [MobileDisplayItem]
     public var adaptiveDisplayEnabled: Bool
     public var adaptiveVirtualDisplayId: Int32?
+    /**
+     * 「自适应手机屏幕比例」是否处于独占超级屏模式（仅 Windows 被控端支持，关闭物理屏并收拢全部窗口）。
+     */
+    public var adaptiveDisplayExclusive: Bool
+    /**
+     * 自适应虚拟屏（含独占切换或退出恢复）是否正处于等待被控端拓扑确认的过渡态。
+     */
+    public var adaptiveDisplayPending: Bool
     public var forceRelay: Bool
     public var localAudioMuted: Bool
     public var micPassthroughEnabled: Bool
@@ -4945,7 +4977,13 @@ public struct MobileSessionSnapshot: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(sessionId: String, phase: MobileSessionPhase, reconnectAttempt: Int32, targetEndpoint: String, remoteHostName: String, remoteOs: MobileDeviceOs, grantedFullControl: Bool, interactionMode: MobileInteractionMode, qualityPreset: MobileQualityPreset, targetFps: Int32, videoWidth: Int32, videoHeight: Int32, activeDisplayId: Int32, displays: [MobileDisplayItem], adaptiveDisplayEnabled: Bool, adaptiveVirtualDisplayId: Int32?, forceRelay: Bool, localAudioMuted: Bool, micPassthroughEnabled: Bool, hostAudioMuted: Bool, privacyCurtainEnabled: Bool, autoLockOnDisconnect: Bool, capabilities: MobileHostCapabilities, telemetry: MobileTelemetry, adjustmentReasons: [String], lastError: String?, 
+    public init(sessionId: String, phase: MobileSessionPhase, reconnectAttempt: Int32, targetEndpoint: String, remoteHostName: String, remoteOs: MobileDeviceOs, grantedFullControl: Bool, interactionMode: MobileInteractionMode, qualityPreset: MobileQualityPreset, targetFps: Int32, videoWidth: Int32, videoHeight: Int32, activeDisplayId: Int32, displays: [MobileDisplayItem], adaptiveDisplayEnabled: Bool, adaptiveVirtualDisplayId: Int32?, 
+        /**
+         * 「自适应手机屏幕比例」是否处于独占超级屏模式（仅 Windows 被控端支持，关闭物理屏并收拢全部窗口）。
+         */adaptiveDisplayExclusive: Bool = false, 
+        /**
+         * 自适应虚拟屏（含独占切换或退出恢复）是否正处于等待被控端拓扑确认的过渡态。
+         */adaptiveDisplayPending: Bool = false, forceRelay: Bool, localAudioMuted: Bool, micPassthroughEnabled: Bool, hostAudioMuted: Bool, privacyCurtainEnabled: Bool, autoLockOnDisconnect: Bool, capabilities: MobileHostCapabilities, telemetry: MobileTelemetry, adjustmentReasons: [String], lastError: String?, 
         /**
          * 原物理屏免驱动「单窗就地自适应」用户开关状态。
          */mobileWindowFitEnabled: Bool = false, 
@@ -4977,6 +5015,8 @@ public struct MobileSessionSnapshot: Equatable, Hashable {
         self.displays = displays
         self.adaptiveDisplayEnabled = adaptiveDisplayEnabled
         self.adaptiveVirtualDisplayId = adaptiveVirtualDisplayId
+        self.adaptiveDisplayExclusive = adaptiveDisplayExclusive
+        self.adaptiveDisplayPending = adaptiveDisplayPending
         self.forceRelay = forceRelay
         self.localAudioMuted = localAudioMuted
         self.micPassthroughEnabled = micPassthroughEnabled
@@ -5026,6 +5066,8 @@ public struct FfiConverterTypeMobileSessionSnapshot: FfiConverterRustBuffer {
                 displays: FfiConverterSequenceTypeMobileDisplayItem.read(from: &buf), 
                 adaptiveDisplayEnabled: FfiConverterBool.read(from: &buf), 
                 adaptiveVirtualDisplayId: FfiConverterOptionInt32.read(from: &buf), 
+                adaptiveDisplayExclusive: FfiConverterBool.read(from: &buf), 
+                adaptiveDisplayPending: FfiConverterBool.read(from: &buf), 
                 forceRelay: FfiConverterBool.read(from: &buf), 
                 localAudioMuted: FfiConverterBool.read(from: &buf), 
                 micPassthroughEnabled: FfiConverterBool.read(from: &buf), 
@@ -5061,6 +5103,8 @@ public struct FfiConverterTypeMobileSessionSnapshot: FfiConverterRustBuffer {
         FfiConverterSequenceTypeMobileDisplayItem.write(value.displays, into: &buf)
         FfiConverterBool.write(value.adaptiveDisplayEnabled, into: &buf)
         FfiConverterOptionInt32.write(value.adaptiveVirtualDisplayId, into: &buf)
+        FfiConverterBool.write(value.adaptiveDisplayExclusive, into: &buf)
+        FfiConverterBool.write(value.adaptiveDisplayPending, into: &buf)
         FfiConverterBool.write(value.forceRelay, into: &buf)
         FfiConverterBool.write(value.localAudioMuted, into: &buf)
         FfiConverterBool.write(value.micPassthroughEnabled, into: &buf)
@@ -7641,7 +7685,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_release_all_modifiers() != 8272) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_remove_virtual_display() != 9897) {
+    if (uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_remove_virtual_display() != 39668) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_request_idr() != 60772) {
@@ -7686,7 +7730,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_session_media_handle() != 13808) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_set_adaptive_mobile_display() != 19089) {
+    if (uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_set_adaptive_mobile_display() != 31557) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_set_adaptive_mobile_display_mode() != 2949) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_set_auto_lock_on_disconnect() != 57199) {

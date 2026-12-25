@@ -317,6 +317,7 @@ fn adaptive_virtual_display_respects_portrait_and_closes_rejection_and_reconnect
         width: lw,
         height: lh,
         refresh_hz: 60,
+        exclusive: false,
     };
     let existing_topology = vec![make_display(0, false), make_display(2, true)];
 
@@ -369,6 +370,123 @@ fn adaptive_virtual_display_respects_portrait_and_closes_rejection_and_reconnect
         }
     );
     assert!(state.pending_attach);
+}
+
+#[test]
+fn exclusive_adaptive_virtual_display_ignores_stale_extend_and_restores_physical_after_detach() {
+    let mut state = AdaptiveDisplayState::with_previous_display(Some(1));
+    let req = AdaptiveDisplayRequest {
+        width: 1920,
+        height: 1080,
+        refresh_hz: 60,
+        exclusive: true,
+    };
+    let stale_extend = vec![make_display(1, false), make_display(2, true)];
+    state.begin_request(req, Some(2), &stale_extend);
+    assert!(state.enabled && state.exclusive && state.is_pending());
+    assert_eq!(state.previous_physical_display_id, Some(1));
+
+    // 切换独占前遗留的旧扩展屏拓扑不得提前触发确认。
+    assert_eq!(
+        state.on_topology(&stale_extend),
+        AdaptiveTopologyAction::None
+    );
+    assert!(state.pending_attach);
+
+    // Windows 屏蔽物理屏后仅保留 slot 0 独占虚拟屏 -> 确认独占并切过去。
+    let exclusive_only = vec![make_display(0, true)];
+    assert_eq!(
+        state.on_topology(&exclusive_only),
+        AdaptiveTopologyAction::SwitchTo(0)
+    );
+    assert_eq!(state.virtual_display_id, Some(0));
+    assert!(!state.is_pending());
+
+    // 退出独占反向顺序：先 detach 成功进入 pending_restore_physical，此时虚拟屏未消失前不切屏。
+    state.mark_exclusive_detached_for_restore();
+    assert!(!state.enabled && !state.exclusive && state.pending_restore_physical);
+    assert!(state.is_pending());
+    assert_eq!(
+        state.on_topology(&exclusive_only),
+        AdaptiveTopologyAction::None
+    );
+
+    // 物理显示器恢复上线后，自动切回原物理屏 1 并结束过渡态。
+    let restored_physical = vec![make_display(0, false), make_display(1, false)];
+    assert_eq!(
+        state.on_topology(&restored_physical),
+        AdaptiveTopologyAction::SwitchTo(1)
+    );
+    assert!(!state.pending_restore_physical && !state.is_pending());
+}
+
+#[test]
+fn exclusive_adaptive_virtual_display_handles_headless_ttl_inflight_and_mode_switch_edges() {
+    use std::time::{Duration, Instant};
+
+    use nndesk_mobile_core::session::adaptive::ADAPTIVE_PENDING_TTL;
+
+    // 1. 无头宿主机退出独占：物理屏为空且独占 slot 0 消失后，必须清除 pending_restore_physical 不锁死 UI。
+    let mut headless = AdaptiveDisplayState::with_previous_display(None);
+    headless.mark_exclusive_detached_for_restore();
+    assert!(headless.is_pending());
+    assert_eq!(headless.on_topology(&[]), AdaptiveTopologyAction::None);
+    assert!(!headless.pending_restore_physical && !headless.is_pending());
+
+    // 2. 过渡态 TTL 到期自动解锁 + DetachVirtualDisplay 被拒绝时清除恢复等待态。
+    let mut ttl_state = AdaptiveDisplayState::with_previous_display(Some(1));
+    ttl_state.mark_exclusive_detached_for_restore();
+    assert!(ttl_state.is_pending_at(Instant::now()));
+    assert!(
+        !ttl_state.is_pending_at(Instant::now() + ADAPTIVE_PENDING_TTL + Duration::from_secs(1))
+    );
+    assert!(ttl_state.on_detach_rejected());
+    assert!(!ttl_state.pending_restore_physical && !ttl_state.is_pending());
+
+    // 3. 在途独占挂载期间（virtual_display_id 仍为 None），forget_if_matches(0) 与 disable() 均必须识别 slot 0。
+    let req_excl = AdaptiveDisplayRequest {
+        width: 1920,
+        height: 1080,
+        refresh_hz: 60,
+        exclusive: true,
+    };
+    let mut inflight = AdaptiveDisplayState::with_previous_display(Some(1));
+    inflight.begin_request(req_excl, Some(1), &[make_display(1, false)]);
+    assert_eq!(inflight.virtual_display_id, None);
+    let (vid, prev) = inflight.disable();
+    assert_eq!(vid, Some(0));
+    assert_eq!(prev, Some(1));
+
+    let mut inflight_forget = AdaptiveDisplayState::with_previous_display(Some(1));
+    inflight_forget.begin_request(req_excl, Some(1), &[make_display(1, false)]);
+    inflight_forget.forget_if_matches(0);
+    assert!(!inflight_forget.enabled && inflight_forget.pending_restore_physical);
+
+    // 4. 独占 -> 扩展切换：begin_request 清空旧 virtual_display_id，且旧独占 slot 0 拓扑不得被扩展分支误匹配。
+    let mut switching = AdaptiveDisplayState::with_previous_display(Some(1));
+    switching.begin_request(req_excl, Some(1), &[make_display(1, false)]);
+    assert_eq!(
+        switching.on_topology(&[make_display(0, true)]),
+        AdaptiveTopologyAction::SwitchTo(0)
+    );
+    assert_eq!(switching.virtual_display_id, Some(0));
+
+    let req_ext = AdaptiveDisplayRequest {
+        width: 1920,
+        height: 1080,
+        refresh_hz: 60,
+        exclusive: false,
+    };
+    switching.begin_request(req_ext, Some(0), &[make_display(0, true)]);
+    assert_eq!(switching.virtual_display_id, None);
+    assert_eq!(
+        switching.on_topology(&[make_display(0, true)]),
+        AdaptiveTopologyAction::None
+    );
+    assert_eq!(
+        switching.on_topology(&[make_display(1, false), make_display(2, true)]),
+        AdaptiveTopologyAction::SwitchTo(2)
+    );
 }
 
 #[test]

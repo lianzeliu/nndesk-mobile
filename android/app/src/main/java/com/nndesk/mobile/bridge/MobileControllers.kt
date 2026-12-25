@@ -100,12 +100,13 @@ interface RemoteSessionController {
     /** 单独卸载指定虚拟显示器。 */
     fun detachVirtualDisplay(displayId: Int)
 
-    /** 开启或关闭自适应本手机屏幕比例的专属虚拟屏。 */
+    /** 开启或关闭自适应本手机屏幕比例的专属虚拟屏（支持扩展副屏与 Windows 独占超级屏）。 */
     fun setPhoneAspectVirtualDisplay(
         enabled: Boolean,
         widthPx: Int,
         heightPx: Int,
         refreshHz: Int = 60,
+        exclusive: Boolean = false,
     )
 
     /** 调整指定远端显示器的系统 DPI 缩放百分比（100/125/150/175/200）。 */

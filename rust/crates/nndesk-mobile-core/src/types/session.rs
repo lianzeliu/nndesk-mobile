@@ -368,6 +368,12 @@ pub struct MobileSessionSnapshot {
     pub displays: Vec<MobileDisplayItem>,
     pub adaptive_display_enabled: bool,
     pub adaptive_virtual_display_id: Option<i32>,
+    /// 「自适应手机屏幕比例」是否处于独占超级屏模式（仅 Windows 被控端支持，关闭物理屏并收拢全部窗口）。
+    #[uniffi(default = false)]
+    pub adaptive_display_exclusive: bool,
+    /// 自适应虚拟屏（含独占切换或退出恢复）是否正处于等待被控端拓扑确认的过渡态。
+    #[uniffi(default = false)]
+    pub adaptive_display_pending: bool,
     pub force_relay: bool,
     pub local_audio_muted: bool,
     pub mic_passthrough_enabled: bool,

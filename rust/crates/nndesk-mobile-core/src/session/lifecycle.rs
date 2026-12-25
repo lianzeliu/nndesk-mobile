@@ -327,6 +327,8 @@ impl MobileRemoteSession {
             displays: core.displays.iter().map(MobileDisplayItem::from).collect(),
             adaptive_display_enabled: mirror.adaptive.enabled,
             adaptive_virtual_display_id: mirror.adaptive.virtual_display_id.map(i32::from),
+            adaptive_display_exclusive: mirror.adaptive.exclusive,
+            adaptive_display_pending: mirror.adaptive.is_pending(),
             force_relay: core.force_relay,
             local_audio_muted: self.media_engine.audio().is_local_muted(),
             mic_passthrough_enabled: mirror.mic_passthrough_enabled,

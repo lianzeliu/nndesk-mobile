@@ -231,6 +231,8 @@ data class RemoteSessionUiState(
     ),
     val activeDisplayId: Int = 0,
     val phoneAspectVirtualDisplayEnabled: Boolean = false,
+    val phoneAspectVirtualDisplayExclusive: Boolean = false,
+    val phoneAspectVirtualDisplayPending: Boolean = false,
     val videoWidth: Int = 1920,
     val videoHeight: Int = 1080,
     val localAudioMuted: Boolean = false,

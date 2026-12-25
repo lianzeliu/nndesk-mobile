@@ -245,6 +245,8 @@ internal object RustCoreMappers {
             displays = uiDisplays,
             activeDisplayId = activeDisplayId,
             phoneAspectVirtualDisplayEnabled = adaptiveDisplayEnabled,
+            phoneAspectVirtualDisplayExclusive = adaptiveDisplayExclusive,
+            phoneAspectVirtualDisplayPending = adaptiveDisplayPending,
             videoWidth = videoWidth.coerceAtLeast(1),
             videoHeight = videoHeight.coerceAtLeast(1),
             localAudioMuted = localAudioMuted,

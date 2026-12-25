@@ -44,7 +44,13 @@ internal class UnreadyRemoteSessionController(initial: RemoteSessionUiState) : R
     /** 当前会话没有可卸载的显示器。 */
     override fun detachVirtualDisplay(displayId: Int) = Unit
     /** 自适应尺寸只对已连接的设备有效。 */
-    override fun setPhoneAspectVirtualDisplay(enabled: Boolean, widthPx: Int, heightPx: Int, refreshHz: Int) = Unit
+    override fun setPhoneAspectVirtualDisplay(
+        enabled: Boolean,
+        widthPx: Int,
+        heightPx: Int,
+        refreshHz: Int,
+        exclusive: Boolean,
+    ) = Unit
     /** 不将缩放请求带入后续连接。 */
     override fun setDisplayDpiScale(displayId: Int, scalePercent: Int) = Unit
     /** 没有视频流可供调节。 */

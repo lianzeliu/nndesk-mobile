@@ -976,6 +976,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_set_adaptive_mobile_display(
     ): Int
+    external fun uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_set_adaptive_mobile_display_mode(
+    ): Int
     external fun uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_set_auto_lock_on_disconnect(
     ): Int
     external fun uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_set_control_interaction_mode(
@@ -1178,6 +1180,8 @@ internal object UniffiLib {
     external fun uniffi_nndesk_mobile_core_fn_method_mobileremotesession_session_media_handle(`ptr`: Long,uniffi_out_err: Pointer, 
     ): Long
     external fun uniffi_nndesk_mobile_core_fn_method_mobileremotesession_set_adaptive_mobile_display(`ptr`: Long,`enabled`: Byte,`phoneWidthPx`: Int,`phoneHeightPx`: Int,`refreshHz`: Int,
+    ): Long
+    external fun uniffi_nndesk_mobile_core_fn_method_mobileremotesession_set_adaptive_mobile_display_mode(`ptr`: Long,`enabled`: Byte,`exclusive`: Byte,`phoneWidthPx`: Int,`phoneHeightPx`: Int,`refreshHz`: Int,
     ): Long
     external fun uniffi_nndesk_mobile_core_fn_method_mobileremotesession_set_auto_lock_on_disconnect(`ptr`: Long,`enabled`: Byte,
     ): Long
@@ -1509,7 +1513,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_release_all_modifiers() and 0xFFFF) != 8272) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_remove_virtual_display() and 0xFFFF) != 9897) {
+    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_remove_virtual_display() and 0xFFFF) != 39668) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_request_idr() and 0xFFFF) != 60772) {
@@ -1554,7 +1558,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_session_media_handle() and 0xFFFF) != 13808) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_set_adaptive_mobile_display() and 0xFFFF) != 19089) {
+    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_set_adaptive_mobile_display() and 0xFFFF) != 31557) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_set_adaptive_mobile_display_mode() and 0xFFFF) != 2949) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_nndesk_mobile_core_checksum_method_mobileremotesession_set_auto_lock_on_disconnect() and 0xFFFF) != 57199) {
@@ -4064,7 +4071,7 @@ public interface MobileRemoteSessionInterface {
     fun `releaseAllModifiers`()
     
     /**
-     * 移除指定 `display_id` 的虚拟显示器。
+     * 移除指定 `display_id` 的虚拟显示器（独占屏先成功 detach 再转入物理屏恢复等待）。
      */
     suspend fun `removeVirtualDisplay`(`displayId`: kotlin.Int)
     
@@ -4142,9 +4149,14 @@ public interface MobileRemoteSessionInterface {
     fun `sessionMediaHandle`(): kotlin.ULong
     
     /**
-     * 一键开关「自适应手机屏幕比例虚拟屏」（退出会话时自动拔除清理）。
+     * 一键开关「自适应手机屏幕比例虚拟屏」（默认扩展模式，保留旧 FFI 签名兼容 iOS/Android）。
      */
     suspend fun `setAdaptiveMobileDisplay`(`enabled`: kotlin.Boolean, `phoneWidthPx`: kotlin.Int, `phoneHeightPx`: kotlin.Int, `refreshHz`: kotlin.Int)
+    
+    /**
+     * 一键开关「自适应手机屏幕比例虚拟屏」并指定扩展 / Windows 独占超级屏模式。
+     */
+    suspend fun `setAdaptiveMobileDisplayMode`(`enabled`: kotlin.Boolean, `exclusive`: kotlin.Boolean, `phoneWidthPx`: kotlin.Int, `phoneHeightPx`: kotlin.Int, `refreshHz`: kotlin.Int)
     
     /**
      * 设置断开远控时是否自动锁定远端电脑屏幕。
@@ -4520,7 +4532,7 @@ open class MobileRemoteSession: Disposable, AutoCloseable, MobileRemoteSessionIn
 
     
     /**
-     * 移除指定 `display_id` 的虚拟显示器。
+     * 移除指定 `display_id` 的虚拟显示器（独占屏先成功 detach 再转入物理屏恢复等待）。
      */
     @Throws(MobileException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
@@ -4833,7 +4845,7 @@ open class MobileRemoteSession: Disposable, AutoCloseable, MobileRemoteSessionIn
 
     
     /**
-     * 一键开关「自适应手机屏幕比例虚拟屏」（退出会话时自动拔除清理）。
+     * 一键开关「自适应手机屏幕比例虚拟屏」（默认扩展模式，保留旧 FFI 签名兼容 iOS/Android）。
      */
     @Throws(MobileException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
@@ -4844,6 +4856,36 @@ open class MobileRemoteSession: Disposable, AutoCloseable, MobileRemoteSessionIn
                 uniffiHandle,
                 
         FfiConverterBoolean.lower(`enabled`),
+        FfiConverterInt.lower(`phoneWidthPx`),
+        FfiConverterInt.lower(`phoneHeightPx`),
+        FfiConverterInt.lower(`refreshHz`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_nndesk_mobile_core_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_nndesk_mobile_core_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_nndesk_mobile_core_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        MobileException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * 一键开关「自适应手机屏幕比例虚拟屏」并指定扩展 / Windows 独占超级屏模式。
+     */
+    @Throws(MobileException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `setAdaptiveMobileDisplayMode`(`enabled`: kotlin.Boolean, `exclusive`: kotlin.Boolean, `phoneWidthPx`: kotlin.Int, `phoneHeightPx`: kotlin.Int, `refreshHz`: kotlin.Int) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_nndesk_mobile_core_fn_method_mobileremotesession_set_adaptive_mobile_display_mode(
+                uniffiHandle,
+                
+        FfiConverterBoolean.lower(`enabled`),
+        FfiConverterBoolean.lower(`exclusive`),
         FfiConverterInt.lower(`phoneWidthPx`),
         FfiConverterInt.lower(`phoneHeightPx`),
         FfiConverterInt.lower(`refreshHz`),
@@ -7399,6 +7441,16 @@ data class MobileSessionSnapshot (
     , 
     var `adaptiveVirtualDisplayId`: kotlin.Int?
     , 
+    /**
+     * 「自适应手机屏幕比例」是否处于独占超级屏模式（仅 Windows 被控端支持，关闭物理屏并收拢全部窗口）。
+     */
+    var `adaptiveDisplayExclusive`: kotlin.Boolean = false 
+    , 
+    /**
+     * 自适应虚拟屏（含独占切换或退出恢复）是否正处于等待被控端拓扑确认的过渡态。
+     */
+    var `adaptiveDisplayPending`: kotlin.Boolean = false 
+    , 
     var `forceRelay`: kotlin.Boolean
     , 
     var `localAudioMuted`: kotlin.Boolean
@@ -7481,6 +7533,8 @@ public object FfiConverterTypeMobileSessionSnapshot: FfiConverterRustBuffer<Mobi
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
             FfiConverterTypeMobileHostCapabilities.read(buf),
             FfiConverterTypeMobileTelemetry.read(buf),
             FfiConverterSequenceString.read(buf),
@@ -7510,6 +7564,8 @@ public object FfiConverterTypeMobileSessionSnapshot: FfiConverterRustBuffer<Mobi
             FfiConverterSequenceTypeMobileDisplayItem.allocationSize(value.`displays`) +
             FfiConverterBoolean.allocationSize(value.`adaptiveDisplayEnabled`) +
             FfiConverterOptionalInt.allocationSize(value.`adaptiveVirtualDisplayId`) +
+            FfiConverterBoolean.allocationSize(value.`adaptiveDisplayExclusive`) +
+            FfiConverterBoolean.allocationSize(value.`adaptiveDisplayPending`) +
             FfiConverterBoolean.allocationSize(value.`forceRelay`) +
             FfiConverterBoolean.allocationSize(value.`localAudioMuted`) +
             FfiConverterBoolean.allocationSize(value.`micPassthroughEnabled`) +
@@ -7544,6 +7600,8 @@ public object FfiConverterTypeMobileSessionSnapshot: FfiConverterRustBuffer<Mobi
             FfiConverterSequenceTypeMobileDisplayItem.write(value.`displays`, buf)
             FfiConverterBoolean.write(value.`adaptiveDisplayEnabled`, buf)
             FfiConverterOptionalInt.write(value.`adaptiveVirtualDisplayId`, buf)
+            FfiConverterBoolean.write(value.`adaptiveDisplayExclusive`, buf)
+            FfiConverterBoolean.write(value.`adaptiveDisplayPending`, buf)
             FfiConverterBoolean.write(value.`forceRelay`, buf)
             FfiConverterBoolean.write(value.`localAudioMuted`, buf)
             FfiConverterBoolean.write(value.`micPassthroughEnabled`, buf)

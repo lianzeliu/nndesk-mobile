@@ -595,6 +595,12 @@ async fn handle_inbound_control(
             {
                 session.emit_snapshot_changed();
             }
+            if !accepted
+                && action == SystemControlKind::DetachVirtualDisplay
+                && session.with_adaptive(|state| state.on_detach_rejected())
+            {
+                session.emit_snapshot_changed();
+            }
             if is_service_takeover_ack(action, accepted, detail.as_deref()) {
                 session.arm_service_takeover_deadline();
             }

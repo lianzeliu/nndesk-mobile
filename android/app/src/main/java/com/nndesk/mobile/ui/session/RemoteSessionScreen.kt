@@ -206,6 +206,19 @@ fun RemoteSessionScreen(
             controller = controller,
         )
 
+        SessionAdaptiveDisplayAutoSyncEffect(
+            enabled = uiState.phoneAspectVirtualDisplayEnabled,
+            exclusive = uiState.phoneAspectVirtualDisplayExclusive,
+            pending = uiState.phoneAspectVirtualDisplayPending,
+            supportsVirtualDisplay = uiState.capabilities.supportsVirtualDisplay,
+            canMutate = uiState.canMutateRemote,
+            landscapeLocked = uiState.landscapeLocked,
+            fullWidthPx = fullWidthPx,
+            fullHeightPx = fullHeightPx,
+            deviceMaxRefreshHz = deviceMaxRefreshHz,
+            controller = controller,
+        )
+
         var measuredVisibleHeightPx by remember(fullHeightPx) { mutableFloatStateOf(fullHeightPx) }
         val rawBottomOccludedPx = (fullHeightPx - measuredVisibleHeightPx).coerceAtLeast(0f)
 

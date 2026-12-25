@@ -191,8 +191,15 @@ class FakeRemoteSessionController(
         widthPx: Int,
         heightPx: Int,
         refreshHz: Int,
+        exclusive: Boolean,
     ) {
-        _state.update { it.copy(phoneAspectVirtualDisplayEnabled = enabled) }
+        _state.update {
+            it.copy(
+                phoneAspectVirtualDisplayEnabled = enabled,
+                phoneAspectVirtualDisplayExclusive = enabled && exclusive,
+                phoneAspectVirtualDisplayPending = false,
+            )
+        }
         if (enabled) {
             attachVirtualDisplay(widthPx.coerceAtLeast(1280), heightPx.coerceAtLeast(720), refreshHz)
         }

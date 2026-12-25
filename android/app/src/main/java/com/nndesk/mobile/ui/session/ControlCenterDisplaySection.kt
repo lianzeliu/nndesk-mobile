@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nndesk.mobile.bridge.DeviceOsKind
 import com.nndesk.mobile.bridge.RemoteDisplayInfo
 import com.nndesk.mobile.bridge.RemoteSessionController
 import com.nndesk.mobile.bridge.RemoteSessionUiState
@@ -75,6 +76,55 @@ internal fun SessionWindowFitAutoSyncEffect(
         if (prev != null && prev != current) {
             delay(120L)
             controller.setMobileWindowFit(true, widthPt, heightPt, dprX100, isTablet)
+        }
+    }
+}
+
+/**
+ * 监听横竖屏/折叠屏内外屏画布尺寸变化：当「自适应手机屏幕比例」（扩展或独占超级屏）处于激活且非过渡态时，
+ * 经 `350ms` 防抖自动按最新屏幕比例重同步虚拟屏分辨率，避免折叠屏展开/折叠后画面比例错位。
+ */
+@Composable
+internal fun SessionAdaptiveDisplayAutoSyncEffect(
+    enabled: Boolean,
+    exclusive: Boolean,
+    pending: Boolean,
+    supportsVirtualDisplay: Boolean,
+    canMutate: Boolean,
+    landscapeLocked: Boolean,
+    fullWidthPx: Float,
+    fullHeightPx: Float,
+    deviceMaxRefreshHz: Float,
+    controller: RemoteSessionController,
+) {
+    val (targetW, targetH) = SessionViewportGeometry.computeAdaptiveMobileResolution(
+        screenWidthPx = fullWidthPx.roundToInt().coerceAtLeast(1280),
+        screenHeightPx = fullHeightPx.roundToInt().coerceAtLeast(720),
+        isLandscape = landscapeLocked,
+    )
+    val targetHz = deviceMaxRefreshHz.roundToInt().coerceIn(30, 120)
+    var lastSyncedTarget by remember { mutableStateOf<Triple<Int, Int, Boolean>?>(null) }
+
+    LaunchedEffect(enabled, exclusive, pending, supportsVirtualDisplay, canMutate, targetW, targetH, targetHz) {
+        if (!enabled || !supportsVirtualDisplay || !canMutate) {
+            lastSyncedTarget = null
+            return@LaunchedEffect
+        }
+        if (pending) {
+            return@LaunchedEffect
+        }
+        val current = Triple(targetW, targetH, exclusive)
+        val prev = lastSyncedTarget
+        lastSyncedTarget = current
+        if (prev != null && prev != current && prev.third == exclusive) {
+            delay(350L)
+            controller.setPhoneAspectVirtualDisplay(
+                enabled = true,
+                widthPx = targetW,
+                heightPx = targetH,
+                refreshHz = targetHz,
+                exclusive = exclusive,
+            )
         }
     }
 }
@@ -238,7 +288,18 @@ internal fun DisplayManagementSection(
 
         ControlSwitchRow(
             title = "自适应手机屏幕比例",
-            subtitle = "自动创建贴合本机全面屏比例的无黑边专属桌面",
+            subtitle = when {
+                uiState.phoneAspectVirtualDisplayPending && uiState.phoneAspectVirtualDisplayExclusive ->
+                    "正在切换 Windows 独占虚拟屏并收拢窗口…"
+                uiState.phoneAspectVirtualDisplayPending && !uiState.phoneAspectVirtualDisplayEnabled ->
+                    "正在卸载独占虚拟屏并恢复物理显示器…"
+                uiState.phoneAspectVirtualDisplayPending ->
+                    "正在挂载自适应虚拟屏…"
+                uiState.phoneAspectVirtualDisplayEnabled && uiState.phoneAspectVirtualDisplayExclusive ->
+                    "已独占虚拟屏：物理屏已关闭，全部窗口已收拢至此屏幕"
+                else ->
+                    "自动创建贴合本机全面屏比例的无黑边专属桌面"
+            },
             checked = uiState.phoneAspectVirtualDisplayEnabled,
             enabled = uiState.capabilities.supportsVirtualDisplay &&
                 (canMutate || uiState.phoneAspectVirtualDisplayEnabled),
@@ -257,9 +318,59 @@ internal fun DisplayManagementSection(
                     widthPx = targetW,
                     heightPx = targetH,
                     refreshHz = targetHz,
+                    exclusive = if (enable) uiState.phoneAspectVirtualDisplayExclusive else false,
                 )
             },
         )
+
+        if (uiState.capabilities.supportsVirtualDisplay && uiState.peerOs == DeviceOsKind.WINDOWS) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SelectableChipButton(
+                    text = "扩展副屏",
+                    selected = uiState.phoneAspectVirtualDisplayEnabled && !uiState.phoneAspectVirtualDisplayExclusive,
+                    enabled = canMutate && !uiState.phoneAspectVirtualDisplayPending,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        val (targetW, targetH, targetHz) = computeAdaptiveParams()
+                        controller.setPhoneAspectVirtualDisplay(
+                            enabled = true,
+                            widthPx = targetW,
+                            heightPx = targetH,
+                            refreshHz = targetHz,
+                            exclusive = false,
+                        )
+                    },
+                )
+                SelectableChipButton(
+                    text = if (uiState.phoneAspectVirtualDisplayPending && uiState.phoneAspectVirtualDisplayExclusive) {
+                        "独占切换中…"
+                    } else {
+                        "独占超级屏（仅 Win）"
+                    },
+                    selected = uiState.phoneAspectVirtualDisplayEnabled && uiState.phoneAspectVirtualDisplayExclusive,
+                    enabled = canMutate && !uiState.phoneAspectVirtualDisplayPending,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        val (targetW, targetH, targetHz) = computeAdaptiveParams()
+                        controller.setPhoneAspectVirtualDisplay(
+                            enabled = true,
+                            widthPx = targetW,
+                            heightPx = targetH,
+                            refreshHz = targetHz,
+                            exclusive = true,
+                        )
+                    },
+                )
+            }
+            Text(
+                text = "独占模式会先卸载已有扩展虚拟屏、关闭物理显示器并把窗口自动收拢到虚拟屏；断开时按被控端策略恢复物理屏。",
+                style = typography.micro,
+                color = colors.subtle,
+            )
+        }
 
         if (uiState.capabilities.supportsDpiScale && activeDisplay != null) {
             Text(text = "远端系统缩放 (DPI)", style = typography.xs, color = colors.subtle)

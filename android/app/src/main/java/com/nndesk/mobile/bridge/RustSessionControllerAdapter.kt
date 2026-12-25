@@ -275,10 +275,17 @@ internal class RustSessionControllerAdapter(
     override fun switchDisplay(displayId: Int) = launchControl { it.switchDisplay(displayId) }
     override fun attachVirtualDisplay(width: Int, height: Int, refreshHz: Int) = launchMutation { it.createVirtualDisplay(width, height, refreshHz) }
     override fun detachVirtualDisplay(displayId: Int) = launchMutation { it.removeVirtualDisplay(displayId) }
-    override fun setPhoneAspectVirtualDisplay(enabled: Boolean, widthPx: Int, heightPx: Int, refreshHz: Int) {
+    override fun setPhoneAspectVirtualDisplay(
+        enabled: Boolean,
+        widthPx: Int,
+        heightPx: Int,
+        refreshHz: Int,
+        exclusive: Boolean,
+    ) {
         // 开启须可操控；关闭在观看模式下也放行。
         if (enabled && !_state.value.canMutateRemote) return
-        launchControl { it.setAdaptiveMobileDisplay(enabled, widthPx, heightPx, refreshHz) }
+        launchControl {
+        it.setAdaptiveMobileDisplayMode(enabled, exclusive, widthPx, heightPx, refreshHz)
     }
     override fun setDisplayDpiScale(displayId: Int, scalePercent: Int) = launchMutation { it.setDisplayDpiScale(displayId, scalePercent) }
     override fun setStreamQuality(tier: StreamQualityTier, targetFps: Int) = launchControl { it.setStreamQuality(tier.toCorePreset(), targetFps) }

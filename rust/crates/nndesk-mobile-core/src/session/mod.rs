@@ -238,7 +238,7 @@ impl MobileRemoteSession {
             .await
     }
 
-    /// 移除指定 `display_id` 的虚拟显示器。
+    /// 移除指定 `display_id` 的虚拟显示器（独占屏先成功 detach 再转入物理屏恢复等待）。
     pub async fn remove_virtual_display(
         self: Arc<Self>,
         display_id: i32,
@@ -247,15 +247,15 @@ impl MobileRemoteSession {
         self.runtime
             .spawn_on_tokio(async move {
                 let target = display_id.max(0) as u16;
-                s.with_adaptive(|state| state.forget_if_matches(target));
                 s.orchestrator.detach_virtual_display(target).await?;
+                s.with_adaptive(|state| state.forget_if_matches(target));
                 s.emit_snapshot_changed();
                 Ok(())
             })
             .await
     }
 
-    /// 一键开关「自适应手机屏幕比例虚拟屏」（退出会话时自动拔除清理）。
+    /// 一键开关「自适应手机屏幕比例虚拟屏」（默认扩展模式，保留旧 FFI 签名兼容 iOS/Android）。
     pub async fn set_adaptive_mobile_display(
         self: Arc<Self>,
         enabled: bool,
@@ -263,11 +263,36 @@ impl MobileRemoteSession {
         phone_height_px: i32,
         refresh_hz: i32,
     ) -> Result<(), MobileError> {
+        self.set_adaptive_mobile_display_mode(
+            enabled,
+            false,
+            phone_width_px,
+            phone_height_px,
+            refresh_hz,
+        )
+        .await
+    }
+
+    /// 一键开关「自适应手机屏幕比例虚拟屏」并指定扩展 / Windows 独占超级屏模式。
+    pub async fn set_adaptive_mobile_display_mode(
+        self: Arc<Self>,
+        enabled: bool,
+        exclusive: bool,
+        phone_width_px: i32,
+        phone_height_px: i32,
+        refresh_hz: i32,
+    ) -> Result<(), MobileError> {
         let s = Arc::clone(&self);
         self.runtime
             .spawn_on_tokio(async move {
-                s.apply_adaptive_display_inner(enabled, phone_width_px, phone_height_px, refresh_hz)
-                    .await
+                s.apply_adaptive_display_inner(
+                    enabled,
+                    exclusive,
+                    phone_width_px,
+                    phone_height_px,
+                    refresh_hz,
+                )
+                .await
             })
             .await
     }
