@@ -487,6 +487,45 @@ fn exclusive_adaptive_virtual_display_handles_headless_ttl_inflight_and_mode_swi
         switching.on_topology(&[make_display(1, false), make_display(2, true)]),
         AdaptiveTopologyAction::SwitchTo(2)
     );
+
+    // 5. 两段式重挂（折叠屏外屏 <-> 内屏）：旧屏未消失前不得提前发 Reattach；
+    // 旧屏消失（物理屏回来）后才触发 Reattach(新分辨率)，随后新独占屏上线立即 SwitchTo(0)。
+    let mut foldable = AdaptiveDisplayState::with_previous_display(Some(1));
+    let outer_req = AdaptiveDisplayRequest {
+        width: 1024,
+        height: 2400,
+        refresh_hz: 120,
+        exclusive: true,
+    };
+    let inner_req = AdaptiveDisplayRequest {
+        width: 2160,
+        height: 2400,
+        refresh_hz: 120,
+        exclusive: true,
+    };
+    foldable.begin_request(outer_req, Some(1), &[make_display(1, false)]);
+    assert_eq!(
+        foldable.on_topology(&[make_display(0, true)]),
+        AdaptiveTopologyAction::SwitchTo(0)
+    );
+    foldable.begin_reattach(0, inner_req, Some(0), &[make_display(0, true)]);
+    // 旧屏 0 仍在拓扑中 -> 严禁提前 Reattach
+    assert_eq!(
+        foldable.on_topology(&[make_display(0, true)]),
+        AdaptiveTopologyAction::None
+    );
+    // 宿主机卸载旧屏 0 完成，物理屏 1 回来 -> 触发 Reattach(inner_req)
+    assert_eq!(
+        foldable.on_topology(&[make_display(1, false)]),
+        AdaptiveTopologyAction::Reattach(inner_req)
+    );
+    assert!(foldable.pending_attach && foldable.pending_reattach.is_none());
+    // 新独占屏 0 上线 -> 立即 SwitchTo(0)
+    assert_eq!(
+        foldable.on_topology(&[make_display(0, true)]),
+        AdaptiveTopologyAction::SwitchTo(0)
+    );
+    assert!(!foldable.is_pending() && foldable.virtual_display_id == Some(0));
 }
 
 #[test]
