@@ -241,7 +241,11 @@ impl AdaptiveDisplayState {
             self.known_virtual_ids = virtual_ids;
             self.pending_attach = true;
             self.pending_deadline = Some(Instant::now() + ADAPTIVE_PENDING_TTL);
-            return AdaptiveTopologyAction::Reattach(reattach_req);
+            self.attach_seq = self.attach_seq.wrapping_add(1);
+            return AdaptiveTopologyAction::Reattach {
+                request: reattach_req,
+                seq: self.attach_seq,
+            };
         }
 
         if self.pending_attach {
@@ -586,11 +590,7 @@ impl MobileRemoteSession {
             });
             self.emit_snapshot_changed();
             if let Err(err) = self.send_adaptive_attach(request).await {
-                if prev_exclusive_vid.is_some() {
-                    self.with_adaptive(AdaptiveDisplayState::mark_exclusive_detached_for_restore);
-                } else {
-                    self.with_adaptive(|state| state.on_attach_timeout(seq));
-                }
+                self.with_adaptive(|state| state.on_attach_timeout(seq));
                 self.emit_snapshot_changed();
                 return Err(err);
             }

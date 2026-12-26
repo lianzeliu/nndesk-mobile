@@ -61,10 +61,6 @@ impl MobileCoreRuntime {
         if self.network_change_in_flight.swap(true, Ordering::SeqCst) {
             return;
         }
-        self.diagnostics.record(
-            "network",
-            "收到宿主网络切换通知，启动单飞端点重绑与会话平滑重连",
-        );
         let rt_clone = Arc::clone(&self);
         self.tokio_rt.spawn(async move {
             let mut guard = NetworkChangeInFlightGuard {
@@ -86,11 +82,7 @@ impl MobileCoreRuntime {
                     .collect();
                 rt_clone.lightweight_pool.clear_all().await;
                 let (policy, hint) = rt_clone.effective_relay_policy_and_hint();
-                if let Err(err) = rt_clone.transport_hub.force_rebind(policy, hint).await {
-                    rt_clone
-                        .diagnostics
-                        .record("network", format!("切网重绑端点异常：{err}"));
-                }
+                let _ = rt_clone.transport_hub.force_rebind(policy, hint).await;
                 // 先推进已重绑代次再唤醒等待者，消除退避循环中的 lost-wakeup 窗口。
                 rt_clone
                     .network_rebound_epoch

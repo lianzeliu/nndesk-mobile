@@ -515,10 +515,10 @@ fn exclusive_adaptive_virtual_display_handles_headless_ttl_inflight_and_mode_swi
         AdaptiveTopologyAction::None
     );
     // 宿主机卸载旧屏 0 完成，物理屏 1 回来 -> 触发 Reattach(inner_req)
-    assert_eq!(
+    assert!(matches!(
         foldable.on_topology(&[make_display(1, false)]),
-        AdaptiveTopologyAction::Reattach(inner_req)
-    );
+        AdaptiveTopologyAction::Reattach { request, .. } if request == inner_req
+    ));
     assert!(foldable.pending_attach && foldable.pending_reattach.is_none());
     // 新独占屏 0 上线 -> 立即 SwitchTo(0)
     assert_eq!(
