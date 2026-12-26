@@ -294,6 +294,15 @@ internal fun DisplayManagementSection(
             )
         }
 
+        val computeAdaptiveParams = {
+            val (targetW, targetH) = SessionViewportGeometry.computeAdaptiveMobileResolution(
+                screenWidthPx = containerWidthPx.roundToInt().coerceAtLeast(1),
+                screenHeightPx = containerHeightPx.roundToInt().coerceAtLeast(1),
+                isLandscape = containerWidthPx >= containerHeightPx,
+            )
+            Triple(targetW, targetH, deviceMaxRefreshHz.roundToInt().coerceIn(30, 120))
+        }
+
         ControlSwitchRow(
             title = "自适应手机屏幕比例",
             subtitle = when {
