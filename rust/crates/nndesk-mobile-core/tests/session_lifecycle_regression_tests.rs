@@ -437,7 +437,6 @@ fn network_switch_burst_auto_reconnects_without_session_error() {
         target_fps: 60,
         audio_enabled: false,
         max_screen_fps: 60,
-        allow_unattended_fallback: false,
     };
 
     block_on_current_thread(async {
@@ -583,7 +582,6 @@ fn network_auto_reconnect_fast_fails_on_auth_rejection() {
         target_fps: 60,
         audio_enabled: false,
         max_screen_fps: 60,
-        allow_unattended_fallback: false,
     };
 
     block_on_current_thread(async {

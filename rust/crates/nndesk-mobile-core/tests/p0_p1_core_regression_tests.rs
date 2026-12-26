@@ -554,6 +554,7 @@ fn adaptive_cancelled_attach_orphan_detached_and_steady_state_never_claims_manua
         width: 1080,
         height: 2400,
         refresh_hz: 60,
+        exclusive: false,
     };
     let mut orphan = make_display(5, true);
     orphan.width = req.width;
