@@ -285,7 +285,8 @@ internal class RustSessionControllerAdapter(
         // 开启须可操控；关闭在观看模式下也放行。
         if (enabled && !_state.value.canMutateRemote) return
         launchControl {
-        it.setAdaptiveMobileDisplayMode(enabled, exclusive, widthPx, heightPx, refreshHz)
+            it.setAdaptiveMobileDisplayMode(enabled, exclusive, widthPx, heightPx, refreshHz)
+        }
     }
     override fun setDisplayDpiScale(displayId: Int, scalePercent: Int) = launchMutation { it.setDisplayDpiScale(displayId, scalePercent) }
     override fun setStreamQuality(tier: StreamQualityTier, targetFps: Int) = launchControl { it.setStreamQuality(tier.toCorePreset(), targetFps) }
