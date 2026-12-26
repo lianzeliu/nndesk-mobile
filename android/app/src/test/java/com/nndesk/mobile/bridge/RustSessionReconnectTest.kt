@@ -441,6 +441,7 @@ class RustSessionReconnectTest {
         override suspend fun sendPowerAction(action: MobilePowerAction) = Unit
         override fun sendText(text: String) = Unit
         override suspend fun setAdaptiveMobileDisplay(enabled: Boolean, phoneWidthPx: Int, phoneHeightPx: Int, refreshHz: Int) = Unit
+        override suspend fun setAdaptiveMobileDisplayMode(enabled: Boolean, exclusive: Boolean, phoneWidthPx: Int, phoneHeightPx: Int, refreshHz: Int) = Unit
         override suspend fun setAutoLockOnDisconnect(enabled: Boolean) = Unit
         override fun setControlInteractionMode(mode: MobileInteractionMode) = Unit
         override suspend fun setDisplayDpiScale(displayId: Int, scalePercent: Int) = Unit
